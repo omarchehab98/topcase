@@ -1,7 +1,9 @@
 package com.example.deskpad
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -35,6 +37,8 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var statusDot: View
     private lateinit var lockButton: Button
+    private lateinit var micButton: Button
+    private lateinit var dictation: Dictation
     private lateinit var lockOverlay: FrameLayout
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var kbStatus: TextView
@@ -47,6 +51,8 @@ class MainActivity : Activity() {
     private val pollRunnable = Runnable { pollForService() }
     private var unlockHold: Runnable? = null
     private var wiredService: DeskPadA11yService? = null
+    private var resumed = false
+    private var yieldingFocus = false
     private var shiftOn = false
     private var page = LETTERS // LETTERS, SYMBOLS, or MORE_SYMBOLS
     private var shiftKey: Button? = null
@@ -57,27 +63,73 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
+        dictation = Dictation(
+            this,
+            onWords = { words, final -> service?.dictate(words, final) },
+            onListening = { on ->
+                micButton.text = if (on) "⏹" else "🎤"
+                micButton.contentDescription = if (on) "Stop dictation" else "Dictate"
+            },
+            onProblem = { toast(it) },
+        )
     }
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         handler.removeCallbacks(pollRunnable)
         pollForService()
     }
 
     override fun onPause() {
         super.onPause()
+        resumed = false
+        dictation.cancel()
+        yieldFocus(false)
+        applyKeyboardPolicy()
         wiredService?.onState = null
+        wiredService?.onManualInput = null
         wiredService = null
         handler.removeCallbacksAndMessages(null)
+    }
+
+    // ---- input focus ----
+    //
+    // Android shows the system keyboard only for the window that has input focus, and there is one
+    // such window across all displays. Clicking a desktop field gives the desktop focus; touching
+    // this window would take it back and close Gboard there. So once the desktop has focus, this
+    // window stops accepting it. It still receives touches.
+    //
+    // It is not permanent, because key events (Back, volume) sent to a display whose app has no
+    // focusable window make Android report the app as not responding.
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // A recent desktop touch tells this apart from losing focus to the notification shade.
+        if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) yieldFocus(true)
+    }
+
+    private fun yieldFocus(yield: Boolean) {
+        if (yield == yieldingFocus) return
+        yieldingFocus = yield
+        val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        if (yield) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    /** Gboard is off while the in-app keyboard is on screen, and normal otherwise. */
+    private fun applyKeyboardPolicy() {
+        service?.setSystemKeyboardHidden(resumed && keyboardPanel.visibility == View.VISIBLE)
     }
 
     private fun pollForService() {
         val svc = service
         if (svc !== wiredService) {
             wiredService?.onState = null
+            wiredService?.onManualInput = null
             wiredService = svc
             if (svc != null) {
+                svc.onManualInput = { dictation.cancel() }
+                applyKeyboardPolicy()
                 touchpad.onPadFrame = { service?.submitPadFrame(it) }
                 svc.onState = { renderState(it) }
             }
@@ -86,11 +138,13 @@ class MainActivity : Activity() {
             statusDot.setBackgroundColor(WARN)
             statusText.text = "Tap here to enable DeskPad in Accessibility"
         }
+        if (yieldingFocus && (svc == null || svc.phoneSystemUiFocused())) yieldFocus(false)
         handler.postDelayed(pollRunnable, POLL_MS)
     }
 
     private fun renderState(s: DeskPadA11yService.State) {
         val ready = s.external != null
+        if (!ready) yieldFocus(false)
         statusDot.setBackgroundColor(if (ready) GOOD else WARN)
         statusText.text = when {
             s.external == null -> "Enabled · connect a display (Desktop mode)"
@@ -115,8 +169,36 @@ class MainActivity : Activity() {
     private fun toggleKeyboard() {
         val show = keyboardPanel.visibility != View.VISIBLE
         keyboardPanel.visibility = if (show) View.VISIBLE else View.GONE
-        if (show) refreshKbStatus()
+        applyKeyboardPolicy()
+        if (show) {
+            service?.resyncIfChanged()
+            refreshKbStatus()
+        }
     }
+
+    // ---- dictation ----
+
+    private fun toggleDictation() {
+        val svc = service
+        when {
+            dictation.active -> dictation.stop()
+            locked() -> Unit
+            svc == null -> toast("Enable DeskPad in Accessibility first")
+            !svc.hasFocusedField -> toast("Click a text field on the monitor first")
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+            else -> dictation.start()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_MIC) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) toast("Tap the mic again to dictate")
+        else toast("Dictation needs the microphone permission")
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun onKey(c: Char) {
         if (locked()) return
@@ -370,6 +452,8 @@ class MainActivity : Activity() {
         }
         bar.addView(statusText, LinearLayout.LayoutParams(0, WRAP, 1f))
         bar.addView(iconButton("⌨") { toggleKeyboard() })
+        micButton = iconButton("🎤") { toggleDictation() }.apply { contentDescription = "Dictate" }
+        bar.addView(micButton)
         lockButton = iconButton("🔓") { service?.setLocked(true) }
         bar.addView(lockButton)
         return bar
@@ -418,6 +502,8 @@ class MainActivity : Activity() {
     private companion object {
         const val UNLOCK_HOLD_MS = 600L
         const val POLL_MS = 1500L
+        const val FOCUS_MOVE_MS = 1000L
+        const val REQUEST_MIC = 1
         const val LETTERS = 0
         const val SYMBOLS = 1
         const val MORE_SYMBOLS = 2

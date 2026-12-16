@@ -7,14 +7,18 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.example.deskpad.core.Bounds
 import com.example.deskpad.core.CursorController
+import com.example.deskpad.core.DictationSpan
 import com.example.deskpad.core.DisplayInfo
 import com.example.deskpad.core.DisplayTargetResolver
+import com.example.deskpad.core.GestureAction
 import com.example.deskpad.core.GestureRecognizer
 import com.example.deskpad.core.InputPipeline
 import com.example.deskpad.core.LockController
@@ -47,6 +51,12 @@ class DeskPadA11yService : AccessibilityService() {
     private lateinit var pipeline: InputPipeline
     private lateinit var displayManager: DisplayManager
     private val main = Handler(Looper.getMainLooper())
+
+    /** Called when the user clicks, types or locks, any of which ends a dictation in progress. */
+    var onManualInput: (() -> Unit)? = null
+
+    private var span: DictationSpan? = null
+    private var lastDesktopTouchMs = 0L
 
     @Volatile private var targetDisplayId = INVALID
     private var lastClick: com.example.deskpad.core.Point? = null
@@ -90,7 +100,9 @@ class DeskPadA11yService : AccessibilityService() {
         for (action in gestures.onFrame(frame)) {
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
-            if (action == com.example.deskpad.core.GestureAction.LeftClick) {
+            if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
+            if (action == GestureAction.LeftClick) {
+                manualInput()
                 lastClick = cursor.positionFor(displayId)
                 syncBuffer()
             }
@@ -99,12 +111,30 @@ class DeskPadA11yService : AccessibilityService() {
     }
 
     fun setLocked(locked: Boolean) {
-        if (locked) lock.lock() else lock.unlock()
+        if (locked) { manualInput(); lock.lock() } else lock.unlock()
         overlay.setDimmed(locked)
         notifyState()
     }
 
     val isLocked: Boolean get() = lock.isLocked
+
+    // ---- input focus and the system keyboard ----
+
+    /** Whether a tap, scroll or drag was sent to the desktop within the last [ms]. */
+    fun touchedDesktopWithin(ms: Long) = SystemClock.uptimeMillis() - lastDesktopTouchMs <= ms
+
+    /** Whether system UI on the phone itself (e.g. the notification shade) has input focus. */
+    fun phoneSystemUiFocused(): Boolean =
+        windowsOnAllDisplays.get(Display.DEFAULT_DISPLAY).orEmpty()
+            .any { it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.isFocused }
+
+    /**
+     * Keep the system keyboard (Gboard) off every display, or hand control back to Android, which
+     * then re-shows it if a focused field still wants it. Android resets this if the service stops.
+     */
+    fun setSystemKeyboardHidden(hidden: Boolean) {
+        softKeyboardController.setShowMode(if (hidden) SHOW_MODE_HIDDEN else SHOW_MODE_AUTO)
+    }
 
     // ---- keyboard (accessibility edits on the focused desktop field) ----
     //
@@ -126,9 +156,47 @@ class DeskPadA11yService : AccessibilityService() {
         caret = buffer.length
     }
 
+    /**
+     * Pick up edits made outside DeskPad (typing in Gboard) so the next write doesn't erase them.
+     * Passwords read back as dots, so those keep the local copy.
+     */
+    fun resyncIfChanged() {
+        val n = targetField() ?: return
+        if (n.isPassword) return
+        val text = currentText(n)
+        if (text == buffer.toString()) return
+        buffer.setLength(0)
+        buffer.append(text)
+        caret = if (n.isFocused && n.textSelectionEnd in 0..text.length) n.textSelectionEnd else text.length
+    }
+
+    /** Write the recognizer's current guess for this utterance, replacing its previous guess. */
+    fun dictate(words: String, final: Boolean) {
+        if (!lock.isLocked && words.isNotBlank()) {
+            targetField()?.let { n ->
+                val s = span ?: run {
+                    resyncIfChanged()
+                    DictationSpan(buffer.toString(), caret).also { span = it }
+                }
+                val out = s.render(words)
+                buffer.setLength(0)
+                buffer.append(out.text)
+                caret = out.caret
+                setText(n, out.text, out.caret)
+            }
+        }
+        if (final) span = null
+    }
+
+    private fun manualInput() {
+        span = null
+        onManualInput?.invoke()
+    }
+
     /** Insert [insert] at the caret and push the buffer to the clicked desktop field. */
     fun typeText(insert: CharSequence): Boolean {
         if (lock.isLocked) return false
+        manualInput()
         val n = targetField() ?: return false
         val c = caret.coerceIn(0, buffer.length)
         buffer.insert(c, insert)
@@ -151,6 +219,7 @@ class DeskPadA11yService : AccessibilityService() {
     /** Delete the selection, or the char before the caret. */
     fun backspace(): Boolean {
         if (lock.isLocked) return false
+        manualInput()
         val n = targetField() ?: return false
         val c = caret.coerceIn(0, buffer.length)
         if (c > 0) { buffer.deleteCharAt(c - 1); caret = c - 1 }
@@ -169,6 +238,7 @@ class DeskPadA11yService : AccessibilityService() {
      */
     fun enter(): Boolean {
         if (lock.isLocked) return false
+        manualInput()
         val n = targetField() ?: return false
         // 1) A send/submit button on the field's own row (chat, search) — the most reliable submit,
         //    and it needs no input focus.
@@ -222,6 +292,7 @@ class DeskPadA11yService : AccessibilityService() {
     /** Clipboard / selection actions: ACTION_COPY / ACTION_PASTE / ACTION_CUT. */
     fun editAction(actionId: Int): Boolean {
         if (lock.isLocked) return false
+        manualInput()
         val ok = targetField()?.performAction(actionId) ?: false
         syncBuffer() // paste/cut change the field's text — re-read it
         return ok
@@ -229,6 +300,7 @@ class DeskPadA11yService : AccessibilityService() {
 
     fun selectAll(): Boolean {
         if (lock.isLocked) return false
+        manualInput()
         val n = targetField() ?: return false
         val len = n.text?.length ?: 0
         return n.performAction(

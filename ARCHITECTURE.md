@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 33 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 39 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -101,6 +101,20 @@ While DeskPad is foreground on the phone, **nothing on the desktop is input-focu
 - On-screen keys are `Button`s (they never take input focus), so clicking them doesn't steal the
   desktop field's selection. The keyboard layout mirrors Gboard (letters / `?123` / `=\<` pages).
 
+### Who has input focus, and when Gboard shows
+
+One window across all displays has input focus, and Gboard shows only for it. When a click moves focus
+to the desktop, `MainActivity` sets `FLAG_NOT_FOCUSABLE` on itself so trackpad touches don't take focus
+back and close Gboard. The flag is cleared when the activity pauses, the display goes away, or phone
+system UI takes focus, since key events sent to an app with no focusable window cause an ANR. While the
+in-app keyboard is showing, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`, otherwise `AUTO`.
+
+### Dictation
+
+`Dictation` wraps `SpeechRecognizer`; `DictationSpan` (core) replaces each partial guess with the next,
+written through the same `ACTION_SET_TEXT` path as the keys. Text typed in Gboard is re-read first so it
+isn't overwritten.
+
 ### Enter that actually submits
 
 `ACTION_IME_ENTER` returns `true` even on an unfocused field while doing nothing — a false positive.
@@ -155,5 +169,6 @@ key events); it is inert unless explicitly selected as the system keyboard.
 - **AccessibilityService** — the only meaningful permission; scoped to `canPerformGestures`,
   `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, observing **no** accessibility
   events.
+- **RECORD_AUDIO** — requested the first time the mic button is used.
 - **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW`, root, or Shizuku.
 - The service and IME exports are gated by their system-only `BIND_*` signature permissions.

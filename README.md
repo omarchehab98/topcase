@@ -86,6 +86,12 @@ The drag follows your finger live — press, then keep sliding, and lift to drop
    - A **Copy / Paste / Cut / All** row for quick editing.
    - Each key gives a little pop-up preview and a haptic tap as you press it.
 
+While this keyboard is showing, Gboard stays hidden. With it collapsed, Gboard works normally on the
+monitor and using the trackpad doesn't dismiss it.
+
+**Dictation:** click a desktop text field, then tap **🎤** next to the keyboard icon and speak. Tap
+**⏹** to stop; it also stops on silence, or when you click or type.
+
 **Enter actually sends.** In a chat box it presses Send; in a browser address bar or a search box it
 submits (Go / Search) — just like a real keyboard's Enter.
 
@@ -114,9 +120,11 @@ set the phone down. To unlock, press and **hold** the "Hold to unlock" button.
 
 DeskPad is deliberately minimal:
 
-- **No internet permission** — it can't send anything anywhere. Everything stays on your phone.
+- **No internet permission** — DeskPad itself can't send anything anywhere.
+- **Microphone** is used only while dictating. Speech goes to the phone's on-device recognizer, or to
+  its default speech service (which may use the network) if on-device doesn't support your language.
 - **No "Display over other apps," no background service, no notifications, no root.**
-- The one permission it uses (Accessibility) is scoped to exactly what it needs: dispatching taps to
+- Its main permission (Accessibility) is scoped to exactly what it needs: dispatching taps to
   the external display and reading/writing the text field you're typing into. It watches **no**
   other accessibility events.
 - The cursor is drawn using an accessibility overlay, so it needs no extra "draw over apps"
@@ -127,7 +135,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **33 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **39 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 
