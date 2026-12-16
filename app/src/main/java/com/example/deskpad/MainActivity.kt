@@ -51,11 +51,16 @@ class MainActivity : Activity() {
     private lateinit var keysArea: LinearLayout
     private lateinit var clipArea: ScrollView
     private var listening = false
+    private var buffering = false // dictating with no text field to type into yet
     private var clipboardOpen = false
     private lateinit var dictation: Dictation
     private lateinit var lockOverlay: FrameLayout
     private lateinit var keyboardPanel: LinearLayout
-    private lateinit var kbStatus: TextView
+    private lateinit var toolbarTitle: TextView
+    private lateinit var pendingCard: LinearLayout
+    private lateinit var pendingText: TextView
+    private lateinit var pendingHint: TextView
+    private var lastToast: Toast? = null
     private lateinit var statusBar: LinearLayout
     private lateinit var rowsContainer: LinearLayout
     private lateinit var root: FrameLayout
@@ -85,7 +90,8 @@ class MainActivity : Activity() {
             onWords = { words, final -> service?.dictate(words, final) },
             onListening = { on ->
                 listening = on
-                refreshMic()
+                if (!on) buffering = false
+                refreshDictation()
             },
             onProblem = { toast(it) },
         )
@@ -106,6 +112,7 @@ class MainActivity : Activity() {
         applyKeyboardPolicy()
         wiredService?.onState = null
         wiredService?.onManualInput = null
+        wiredService?.onPendingDictation = null
         wiredService = null
         handler.removeCallbacksAndMessages(null)
     }
@@ -143,9 +150,12 @@ class MainActivity : Activity() {
         if (svc !== wiredService) {
             wiredService?.onState = null
             wiredService?.onManualInput = null
+            wiredService?.onPendingDictation = null
             wiredService = svc
             if (svc != null) {
                 svc.onManualInput = { dictation.cancel() }
+                svc.onPendingDictation = { refreshDictation() }
+                refreshDictation()
                 applyKeyboardPolicy()
                 touchpad.onPadFrame = { service?.submitPadFrame(it) }
                 svc.onState = { renderState(it) }
@@ -188,32 +198,69 @@ class MainActivity : Activity() {
         keyboardPanel.visibility = if (show) View.VISIBLE else View.GONE
         if (clipboardOpen) showClipboard(false)
         applyKeyboardPolicy()
-        if (show) {
-            service?.resyncIfChanged()
-            refreshKbStatus()
-        }
+        if (show) service?.resyncIfChanged()
     }
 
     // ---- dictation ----
 
-    private fun refreshMic() {
+    /** The mic shows as stop while listening, and while there are words waiting that it would clear. */
+    private fun refreshDictation() {
+        val pending = service?.pendingDictation.orEmpty()
+        val stop = listening || pending.isNotBlank()
         for (b in listOf(micButton, toolbarMicButton)) {
-            b.setImageResource(if (listening) R.drawable.ic_stop else R.drawable.ic_mic)
-            b.setColorFilter(if (listening) WARN else MUTED)
-            b.contentDescription = if (listening) "Stop dictation" else "Dictate"
+            b.setImageResource(if (stop) R.drawable.ic_stop else R.drawable.ic_mic)
+            b.setColorFilter(if (stop) WARN else MUTED)
+            b.contentDescription = when {
+                pending.isNotBlank() || buffering -> "Clear dictation"
+                listening -> "Stop dictation"
+                else -> "Dictate"
+            }
         }
+        pendingCard.visibility = if (pending.isNotBlank() || buffering) View.VISIBLE else View.GONE
+        pendingText.text = pending.ifBlank { "Listening…" }
+        pendingHint.text = "Click a text field on the monitor to insert · stop clears" +
+            if (listening) "" else " · tap here to keep talking"
+    }
+
+    /** Words dictated before choosing a field, shown under the top bar. */
+    private fun buildPendingCard() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(12).toFloat() }
+        pendingText = TextView(context).apply {
+            setTextColor(TEXT); textSize = 16f
+            maxLines = 5; gravity = Gravity.BOTTOM // past five lines, show the latest words
+        }
+        pendingHint = TextView(context).apply { setTextColor(MUTED); textSize = 11f; setPadding(0, dp(6), 0, 0) }
+        addView(pendingText); addView(pendingHint)
+        setOnClickListener { if (!dictation.active) startDictation() }
     }
 
     private fun toggleDictation() {
         val svc = service
         when {
+            buffering || !svc?.pendingDictation.isNullOrBlank() -> {
+                dictation.cancel()
+                svc?.clearPendingDictation()
+            }
             dictation.active -> dictation.stop()
+            else -> startDictation()
+        }
+    }
+
+    private fun startDictation() {
+        val svc = service
+        when {
             locked() -> Unit
             svc == null -> toast("Enable DeskPad in Accessibility first")
-            !svc.canType -> toast("Click a text field on the monitor first")
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
-            else -> dictation.start()
+            else -> {
+                buffering = svc.pendingDictation.isNotBlank() || !svc.canType
+                dictation.start()
+                refreshDictation()
+            }
         }
     }
 
@@ -224,16 +271,18 @@ class MainActivity : Activity() {
         else toast("Dictation needs the microphone permission")
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun toast(text: String) {
+        lastToast?.cancel() // so repeated key presses don't queue up toasts
+        lastToast = Toast.makeText(this, text, Toast.LENGTH_LONG).also { it.show() }
+    }
 
     private fun onKey(c: Char) {
         if (locked()) return
         val ch = if (shiftOn && c in 'a'..'z') c.uppercaseChar() else c
         val mods = takeModifiers()
-        if (mods.isEmpty()) service?.typeText(ch.toString())
+        if (mods.isEmpty()) keyResult(service?.typeText(ch.toString()) == true)
         else service?.pressChar(ch, mods, ::keyResult)
         if (shiftOn) { shiftOn = false; refreshShift() }
-        refreshKbStatus()
     }
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
@@ -248,7 +297,7 @@ class MainActivity : Activity() {
         }
         val mods = heldModifiers
         when {
-            mods.isEmpty() && keyCode == AndroidKey.DEL -> service?.backspace()
+            mods.isEmpty() && keyCode == AndroidKey.DEL -> keyResult(service?.backspace() == true, quiet = repeat)
             mods.isEmpty() && keyCode == AndroidKey.ENTER -> service?.enter()
             else -> service?.pressKey(keyCode, mods) { keyResult(it, quiet = repeat) }
         }
@@ -259,7 +308,7 @@ class MainActivity : Activity() {
     private fun keyResult(sent: Boolean, quiet: Boolean) {
         if (sent || quiet) return
         toast(
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) "That key needs Android 13 or newer"
+            if (service == null) "Enable DeskPad in Accessibility first"
             else "Click a text field on the monitor first"
         )
     }
@@ -279,19 +328,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Shows what the accessibility service can actually see — the key on-device signal. */
-    private fun refreshKbStatus() {
-        if (!::kbStatus.isInitialized || clipboardOpen) return
-        val svc = service
-        if (svc == null) { setKb("enable DeskPad accessibility first", WARN); return }
-        val diag = svc.keyboardDiagnostics()
-        setKb(diag, if (diag.startsWith("●")) GOOD else WARN)
-    }
-
-    private fun setKb(text: String, color: Int) {
-        kbStatus.text = text; kbStatus.setTextColor(color)
-    }
-
     private fun buildKeyboardPanel(): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -299,10 +335,9 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(12))
             visibility = View.GONE
         }
-        kbStatus = TextView(this).apply {
-            text = "click a desktop text field first"
-            setTextColor(MUTED); textSize = 11f; typeface = Typeface.MONOSPACE
-            maxLines = 2; gravity = Gravity.CENTER_VERTICAL
+        toolbarTitle = TextView(this).apply {
+            setTextColor(TEXT); textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), 0, dp(6), 0)
         }
         clipButton = iconButton(R.drawable.ic_clipboard, "Clipboard") { showClipboard(!clipboardOpen) }
@@ -310,7 +345,7 @@ class MainActivity : Activity() {
         panel.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(clipButton)
-            addView(kbStatus, LinearLayout.LayoutParams(0, MATCH, 1f))
+            addView(toolbarTitle, LinearLayout.LayoutParams(0, MATCH, 1f))
             addView(toolbarMicButton)
             for (b in listOf(clipButton, toolbarMicButton)) b.layoutParams.height = keyHeight(TOOLBAR_DP)
         })
@@ -335,14 +370,13 @@ class MainActivity : Activity() {
         clipboardOpen = show
         clipButton.setImageResource(if (show) R.drawable.ic_back else R.drawable.ic_clipboard)
         clipButton.contentDescription = if (show) "Back to keyboard" else "Clipboard"
+        toolbarTitle.text = if (show) "Clipboard" else ""
         if (show) {
-            setKb("Clipboard", TEXT)
             clipArea.layoutParams = FrameLayout.LayoutParams(MATCH, keysArea.height)
             populateClips()
         }
         clipArea.visibility = if (show) View.VISIBLE else View.GONE
         keysArea.visibility = if (show) View.INVISIBLE else View.VISIBLE
-        if (!show) refreshKbStatus()
     }
 
     private fun populateClips() {
@@ -584,7 +618,12 @@ class MainActivity : Activity() {
         root.addView(touchpad, FrameLayout.LayoutParams(MATCH, MATCH))
 
         statusBar = buildStatusBar()
-        root.addView(statusBar, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
+        pendingCard = buildPendingCard()
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(statusBar, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(pendingCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), 0, dp(12), 0) })
+        }, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
 
         keyboardPanel = buildKeyboardPanel()
         root.addView(keyboardPanel, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
@@ -617,8 +656,7 @@ class MainActivity : Activity() {
         keyboardPanel = buildKeyboardPanel().apply { visibility = old.visibility }
         root.addView(keyboardPanel, index, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         refreshModifiers()
-        refreshMic()
-        if (old.visibility == View.VISIBLE) refreshKbStatus()
+        refreshDictation()
         root.requestApplyInsets()
     }
 

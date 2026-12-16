@@ -21,6 +21,7 @@ import com.example.deskpad.core.AndroidKey
 import com.example.deskpad.core.Bounds
 import com.example.deskpad.core.ClipHistory
 import com.example.deskpad.core.CursorController
+import com.example.deskpad.core.DictationBuffer
 import com.example.deskpad.core.DictationSpan
 import com.example.deskpad.core.DisplayInfo
 import com.example.deskpad.core.DisplayTargetResolver
@@ -63,6 +64,13 @@ class DeskPadA11yService : AccessibilityService() {
 
     /** Called when the user clicks, types or locks, any of which ends a dictation in progress. */
     var onManualInput: (() -> Unit)? = null
+
+    /** Called when [pendingDictation] changes. */
+    var onPendingDictation: (() -> Unit)? = null
+
+    private val pending = DictationBuffer()
+    private var flushTries = 0
+    private val flushPending = Runnable { tryFlush() }
 
     private var span: DictationSpan? = null
     private var lastDesktopTouchMs = 0L
@@ -129,6 +137,11 @@ class DeskPadA11yService : AccessibilityService() {
                 syncBuffer()
             }
             pipeline.dispatch(displayId, action)
+            if (action == GestureAction.LeftClick && !pending.isEmpty && !lock.isLocked) {
+                flushTries = 0
+                main.removeCallbacks(flushPending)
+                main.postDelayed(flushPending, FLUSH_RETRY_MS)
+            }
         }
     }
 
@@ -208,7 +221,10 @@ class DeskPadA11yService : AccessibilityService() {
     fun dictate(words: String, final: Boolean) {
         if (!lock.isLocked && words.isNotBlank()) {
             val n = targetField()
-            if (n != null) {
+            if (!pending.isEmpty || (n == null && inputConnection() == null)) {
+                pending.add(words, final)
+                onPendingDictation?.invoke()
+            } else if (n != null) {
                 val s = span ?: run {
                     refreshIfStale(n)
                     resyncIfChanged()
@@ -221,11 +237,42 @@ class DeskPadA11yService : AccessibilityService() {
                 commitText("$words ") // e.g. a terminal, which has no text to revise
             }
         }
-        if (final) span = null
+        if (final) { span = null; pending.endUtterance() }
+    }
+
+    /** Words dictated with no text field to go to. The next clicked field gets them. */
+    val pendingDictation: String get() = pending.text
+
+    fun clearPendingDictation() {
+        main.removeCallbacks(flushPending)
+        pending.clear()
+        onPendingDictation?.invoke()
+    }
+
+    /**
+     * After a click, put the pending words into the field it focused: the one clicked, or one the
+     * click opened (a search icon, say). That takes a moment, so retry for a while. If no field turns
+     * up, the words stay pending.
+     */
+    private fun tryFlush() {
+        if (pending.isEmpty || lock.isLocked) return
+        val last = ++flushTries >= FLUSH_TRIES
+        val n = targetField() ?: focusedNode()?.takeIf { it.isEditable }?.also { followFocus = true }
+        val ready = if (n != null) n.isFocused || last else inputConnection() != null
+        if (!ready) {
+            if (!last) main.postDelayed(flushPending, FLUSH_RETRY_MS)
+            return
+        }
+        // Insert at the caret the click placed; an unfocused field has none, so that appends.
+        if (n != null) { if (n.isFocused) stale = true else syncBuffer() }
+        val words = pending.text
+        clearPendingDictation()
+        dictate(words, final = true)
     }
 
     private fun manualInput() {
         span = null
+        pending.endUtterance()
         onManualInput?.invoke()
     }
 
@@ -239,19 +286,6 @@ class DeskPadA11yService : AccessibilityService() {
         val n = targetField() ?: return commitText(insert)
         refreshIfStale(n)
         return write(n, edit.insert(insert))
-    }
-
-    /** A user-facing summary of what the accessibility service can see, for on-device debugging. */
-    fun keyboardDiagnostics(): String {
-        val all = windowsOnAllDisplays
-        val ids = (0 until all.size()).map { all.keyAt(it) }
-        val external = ids.filter { it != Display.DEFAULT_DISPLAY }
-        return when {
-            external.isEmpty() -> "a11y sees displays $ids — external display not visible"
-            hasFocusedField -> "● field ready on display $external — type"
-            canType -> "● app ready on display $external — type"
-            else -> "sees display $external — click a text field there"
-        }
     }
 
     /** Delete the selection, or the char before the caret. */
@@ -550,6 +584,8 @@ class DeskPadA11yService : AccessibilityService() {
     companion object {
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
+        private const val FLUSH_RETRY_MS = 250L
+        private const val FLUSH_TRIES = 10
         private val SUBMIT_HINTS = listOf("send", "search", "go", "submit", "post", "reply", "return")
 
         /** Set while the service is connected; the UI talks to it through this. */

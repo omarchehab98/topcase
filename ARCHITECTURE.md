@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 52 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 55 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -120,7 +120,8 @@ marked stale and typing follows input focus instead of the last click, since TAB
 
 `Dictation` wraps `SpeechRecognizer`; `DictationSpan` (core) replaces each partial guess with the next,
 written through the same `ACTION_SET_TEXT` path as the keys. Text typed in Gboard is re-read first so it
-isn't overwritten.
+isn't overwritten. With no field to write to, words go to `DictationBuffer` and are flushed after the next
+click that focuses one.
 
 ### Enter that actually submits
 

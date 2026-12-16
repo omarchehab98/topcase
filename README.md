@@ -98,6 +98,8 @@ is kept in memory only.
 
 **Dictation:** click a desktop text field, then tap the **mic** and speak. Tap it
 again to stop; it also stops on silence, or when you click or type.
+With no text field focused, your words collect in a preview under the top bar. Click a field to insert
+them, or tap stop to clear them.
 
 **Enter actually sends.** In a chat box it presses Send; in a browser address bar or a search box it
 submits (Go / Search) — just like a real keyboard's Enter.
@@ -142,7 +144,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **52 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **55 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 
