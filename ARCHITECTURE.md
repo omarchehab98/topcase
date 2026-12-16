@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 39 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 52 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -108,6 +108,13 @@ to the desktop, `MainActivity` sets `FLAG_NOT_FOCUSABLE` on itself so trackpad t
 back and close Gboard. The flag is cleared when the activity pauses, the display goes away, or phone
 system UI takes focus, since key events sent to an app with no focusable window cause an ANR. While the
 in-app keyboard is showing, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`, otherwise `AUTO`.
+
+### Real key events
+
+ESC, TAB, arrows and CTRL/ALT combos can't be expressed as text edits. They go through the accessibility
+input connection (`flagInputMethodEditor`, API 33+), which sends `KeyEvent`s to the focused editor.
+Plain arrows fall back to `GLOBAL_ACTION_DPAD_*` outside a text field. Afterwards the text mirror is
+marked stale and typing follows input focus instead of the last click, since TAB can move it.
 
 ### Dictation
 

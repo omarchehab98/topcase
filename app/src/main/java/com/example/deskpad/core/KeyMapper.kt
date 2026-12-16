@@ -12,6 +12,9 @@ object AndroidKey {
     const val SHIFT_LEFT = 59; const val CTRL_LEFT = 113; const val ALT_LEFT = 57
     const val COMMA = 55; const val PERIOD = 56; const val MINUS = 69; const val SLASH = 76
 
+    const val ESCAPE = 111; const val MOVE_HOME = 122; const val MOVE_END = 123
+    const val PAGE_UP = 92; const val PAGE_DOWN = 93
+
     const val META_SHIFT_ON = 0x1
     const val META_ALT_ON = 0x2
     const val META_CTRL_ON = 0x1000

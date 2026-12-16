@@ -77,27 +77,34 @@ The drag follows your finger live — press, then keep sliding, and lift to drop
 
 ### Keyboard
 
-1. Tap the **⌨ keyboard icon** in the top bar to show the keyboard.
+1. Tap the **keyboard icon** in the top bar to show the keyboard.
 2. **Click the text field you want on the desktop first** (with the trackpad) — that's where your
    typing goes.
 3. Type. The layout is the familiar Gboard-style keyboard:
-   - Letters, with **Shift** and a **?123** symbols page (and a further **=\<** page).
-   - **Backspace**, **Space**, and **Enter**.
+   - A number row and letters, with **Shift** and a **?123** symbols page (and a further **=\<** page).
+     Hold a letter for the symbol in its corner.
+   - **Backspace** (hold to keep deleting), **Space**, and **Enter**.
    - A **Copy / Paste / Cut / All** row for quick editing.
+   - Termux-style extra keys: ESC, TAB, HOME, END, PGUP, PGDN and arrows. **CTRL** and **ALT** apply to
+     the next key you press. These need Android 13 or newer and a focused field on the monitor.
    - Each key gives a little pop-up preview and a haptic tap as you press it.
 
 While this keyboard is showing, Gboard stays hidden. With it collapsed, Gboard works normally on the
 monitor and using the trackpad doesn't dismiss it.
 
-**Dictation:** click a desktop text field, then tap **🎤** next to the keyboard icon and speak. Tap
-**⏹** to stop; it also stops on silence, or when you click or type.
+**Clipboard:** the clipboard button above the keys shows text you copied or cut through DeskPad. Tap an
+item to paste it, or hold it to remove it. Android doesn't let DeskPad see what other apps copy. The list
+is kept in memory only.
+
+**Dictation:** click a desktop text field, then tap the **mic** and speak. Tap it
+again to stop; it also stops on silence, or when you click or type.
 
 **Enter actually sends.** In a chat box it presses Send; in a browser address bar or a search box it
 submits (Go / Search) — just like a real keyboard's Enter.
 
 ### Lock (so nothing happens by accident)
 
-Tap the **🔓 padlock** in the top bar to **lock**. It changes to **🔒**, and a "Touchpad locked"
+Tap the **padlock** in the top bar to **lock**. It closes, and a "Touchpad locked"
 overlay appears — no taps, drags, scrolls, or keystrokes reach the desktop. This is handy when you
 set the phone down. To unlock, press and **hold** the "Hold to unlock" button.
 
@@ -135,7 +142,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **39 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **52 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 
@@ -163,6 +170,7 @@ threading model.
 
 ## License
 
-Released under the [MIT License](LICENSE) — free to use, modify, and distribute.
+Released under the [MIT License](LICENSE) — free to use, modify, and distribute. Icons are Google's
+[Material Symbols](https://github.com/google/material-design-icons), under the Apache License 2.0.
 
 *DeskPad is a self-authored app (version 0.2). minSdk 30 · compileSdk 35 · Kotlin.*

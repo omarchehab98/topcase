@@ -4,11 +4,12 @@
    - canPerformGestures        → the trackpad (cursor moves, taps, scroll, drag)
    - canRetrieveWindowContent  → the keyboard relay: find + set the text of the focused desktop field
    - flagRetrieveInteractiveWindows → reach the external display's windows to find that field
+   - flagInputMethodEditor          → send real keys (ESC, arrows, CTRL combos) to the focused field
   No accessibility event types are requested (onAccessibilityEvent is unused).
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagInputMethodEditor"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="100" />

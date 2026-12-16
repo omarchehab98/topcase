@@ -4,16 +4,22 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.example.deskpad.core.AndroidKey
 import com.example.deskpad.core.Bounds
+import com.example.deskpad.core.ClipHistory
 import com.example.deskpad.core.CursorController
 import com.example.deskpad.core.DictationSpan
 import com.example.deskpad.core.DisplayInfo
@@ -21,8 +27,11 @@ import com.example.deskpad.core.DisplayTargetResolver
 import com.example.deskpad.core.GestureAction
 import com.example.deskpad.core.GestureRecognizer
 import com.example.deskpad.core.InputPipeline
+import com.example.deskpad.core.KeyMapper
 import com.example.deskpad.core.LockController
+import com.example.deskpad.core.Modifier
 import com.example.deskpad.core.PadFrame
+import com.example.deskpad.core.TextEdit
 
 /**
  * The hub for the no-adb build. As an enabled AccessibilityService it runs whenever the user has
@@ -63,8 +72,20 @@ class DeskPadA11yService : AccessibilityService() {
 
     // Local mirror of the clicked field's text, so typing is deterministic (SET_TEXT is async, so
     // re-reading the node every keystroke could drop characters). Synced when the field is clicked.
-    private val buffer = StringBuilder()
-    private var caret = 0
+    private var edit = TextEdit()
+
+    // Set when something other than our own text edits may have changed the field or its selection;
+    // the next edit re-reads it first.
+    private var stale = false
+
+    // Set once a real key was sent: TAB and the like can move focus, so follow it rather than the
+    // last click.
+    private var followFocus = false
+
+    private val keyMapper = KeyMapper()
+
+    /** Text copied or cut through DeskPad. Android won't let it read what other apps copy. */
+    val clips = ClipHistory()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -103,6 +124,7 @@ class DeskPadA11yService : AccessibilityService() {
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
             if (action == GestureAction.LeftClick) {
                 manualInput()
+                followFocus = false
                 lastClick = cursor.positionFor(displayId)
                 syncBuffer()
             }
@@ -148,12 +170,26 @@ class DeskPadA11yService : AccessibilityService() {
     private fun currentText(n: AccessibilityNodeInfo): String =
         if (n.isShowingHintText) "" else (n.text?.toString() ?: "")
 
-    /** Load the clicked field's current text into the local buffer. */
+    /** Load the clicked field's current text into the local copy. */
     private fun syncBuffer() {
-        val n = targetField()
-        buffer.setLength(0)
-        buffer.append(n?.let { currentText(it) } ?: "")
-        caret = buffer.length
+        edit = TextEdit(targetField()?.let { currentText(it) } ?: "")
+        stale = false
+    }
+
+    /** Re-read [n]'s text and selection if they may have changed since our last edit. */
+    private fun refreshIfStale(n: AccessibilityNodeInfo) {
+        if (!stale) return
+        stale = false
+        n.refresh()
+        val text = if (n.isPassword) edit.text else currentText(n) // passwords read back as dots
+        val a = n.textSelectionStart
+        val b = n.textSelectionEnd
+        edit = if (a in 0..text.length && b in 0..text.length) TextEdit(text, a, b) else TextEdit(text)
+    }
+
+    private fun write(n: AccessibilityNodeInfo, next: TextEdit): Boolean {
+        edit = next
+        return setText(n, next.text, next.start)
     }
 
     /**
@@ -164,25 +200,25 @@ class DeskPadA11yService : AccessibilityService() {
         val n = targetField() ?: return
         if (n.isPassword) return
         val text = currentText(n)
-        if (text == buffer.toString()) return
-        buffer.setLength(0)
-        buffer.append(text)
-        caret = if (n.isFocused && n.textSelectionEnd in 0..text.length) n.textSelectionEnd else text.length
+        if (text == edit.text) return
+        edit = TextEdit(text, if (n.isFocused && n.textSelectionEnd in 0..text.length) n.textSelectionEnd else text.length)
     }
 
     /** Write the recognizer's current guess for this utterance, replacing its previous guess. */
     fun dictate(words: String, final: Boolean) {
         if (!lock.isLocked && words.isNotBlank()) {
-            targetField()?.let { n ->
+            val n = targetField()
+            if (n != null) {
                 val s = span ?: run {
+                    refreshIfStale(n)
                     resyncIfChanged()
-                    DictationSpan(buffer.toString(), caret).also { span = it }
+                    if (edit.start != edit.end) edit = edit.insert("") // speech replaces a selection
+                    DictationSpan(edit.text, edit.start).also { span = it }
                 }
                 val out = s.render(words)
-                buffer.setLength(0)
-                buffer.append(out.text)
-                caret = out.caret
-                setText(n, out.text, out.caret)
+                write(n, TextEdit(out.text, out.caret))
+            } else if (final) {
+                commitText("$words ") // e.g. a terminal, which has no text to revise
             }
         }
         if (final) span = null
@@ -197,11 +233,12 @@ class DeskPadA11yService : AccessibilityService() {
     fun typeText(insert: CharSequence): Boolean {
         if (lock.isLocked) return false
         manualInput()
-        val n = targetField() ?: return false
-        val c = caret.coerceIn(0, buffer.length)
-        buffer.insert(c, insert)
-        caret = c + insert.length
-        return setText(n, buffer.toString(), caret)
+        // After a real key the caret may have moved, and apps can be slow to report where to. The
+        // input connection always types at the real caret.
+        if (followFocus && commitText(insert)) return true
+        val n = targetField() ?: return commitText(insert)
+        refreshIfStale(n)
+        return write(n, edit.insert(insert))
     }
 
     /** A user-facing summary of what the accessibility service can see, for on-device debugging. */
@@ -212,6 +249,7 @@ class DeskPadA11yService : AccessibilityService() {
         return when {
             external.isEmpty() -> "a11y sees displays $ids — external display not visible"
             hasFocusedField -> "● field ready on display $external — type"
+            canType -> "● app ready on display $external — type"
             else -> "sees display $external — click a text field there"
         }
     }
@@ -220,10 +258,95 @@ class DeskPadA11yService : AccessibilityService() {
     fun backspace(): Boolean {
         if (lock.isLocked) return false
         manualInput()
-        val n = targetField() ?: return false
-        val c = caret.coerceIn(0, buffer.length)
-        if (c > 0) { buffer.deleteCharAt(c - 1); caret = c - 1 }
-        return setText(n, buffer.toString(), caret)
+        if (followFocus && sendKey(AndroidKey.DEL, emptySet())) return true
+        val n = targetField() ?: return sendKey(AndroidKey.DEL, emptySet())
+        refreshIfStale(n)
+        val next = edit.backspace()
+        return next === edit || write(n, next)
+    }
+
+    // ---- real key events (extra keys, CTRL/ALT combos) ----
+    //
+    // Text edits can't express ESC, TAB, arrows or CTRL+C. Those go through the accessibility input
+    // connection (Android 13+), which delivers key events to the field that has input focus. Focus
+    // stays on the desktop because MainActivity yields it.
+
+    /** Whether keys have somewhere to go: an editable field, or an app such as a terminal. */
+    val canType: Boolean get() = hasFocusedField || inputConnection() != null
+
+    private fun inputConnection() =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
+        else inputMethod?.let { im ->
+            im.currentInputConnection.takeIf {
+                im.currentInputStarted && im.currentInputEditorInfo?.packageName != packageName
+            }
+        }
+
+    private fun commitText(text: CharSequence): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        (inputConnection() ?: return false).commitText(text, 1, null)
+        stale = true
+        return true
+    }
+
+    private fun sendKey(keyCode: Int, modifiers: Set<Modifier>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val ic = inputConnection() ?: return false
+        val now = SystemClock.uptimeMillis()
+        for (s in keyMapper.forCombo(modifiers, keyCode)) {
+            ic.sendKeyEvent(
+                KeyEvent(
+                    now, now, if (s.down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, s.keyCode, 0,
+                    s.metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                    KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE, InputDevice.SOURCE_KEYBOARD,
+                )
+            )
+        }
+        stale = true
+        followFocus = true
+        return true
+    }
+
+    /**
+     * Press a key on the desktop. [onResult] gets false if nothing there could take it. If the clicked
+     * field isn't focused yet, focuses it and retries once the input connection is up.
+     */
+    fun pressKey(keyCode: Int, modifiers: Set<Modifier>, onResult: (Boolean) -> Unit) {
+        if (lock.isLocked) return
+        manualInput()
+        if (sendKey(keyCode, modifiers)) return onResult(true)
+        val n = targetField()
+        if (n == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return onResult(dpad(keyCode, modifiers))
+        }
+        n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        main.postDelayed({ onResult(!lock.isLocked && sendKey(keyCode, modifiers)) }, IME_ENTER_RETRY_MS)
+    }
+
+    /** Press the key that types [c], e.g. for CTRL+C. */
+    fun pressChar(c: Char, modifiers: Set<Modifier>, onResult: (Boolean) -> Unit) {
+        if (lock.isLocked) return
+        if (modifiers == setOf(Modifier.CTRL) && c.lowercaseChar() in "cx") rememberSelection()
+        val key = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(charArrayOf(c))
+            ?.firstOrNull { it.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(it.keyCode) }
+            ?: return onResult(false)
+        pressKey(key.keyCode, if (key.isShiftPressed) modifiers + Modifier.SHIFT else modifiers, onResult)
+    }
+
+    /** Plain arrows also work outside text fields, via Android's own D-pad action. */
+    private fun dpad(keyCode: Int, modifiers: Set<Modifier>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || modifiers.isNotEmpty()) return false
+        // It goes to the focused display, so without this it could move around DeskPad itself.
+        if (windowsOnAllDisplays.get(targetDisplayId).orEmpty().none { it.isFocused }) return false
+        return performGlobalAction(
+            when (keyCode) {
+                AndroidKey.DPAD_UP -> GLOBAL_ACTION_DPAD_UP
+                AndroidKey.DPAD_DOWN -> GLOBAL_ACTION_DPAD_DOWN
+                AndroidKey.DPAD_LEFT -> GLOBAL_ACTION_DPAD_LEFT
+                AndroidKey.DPAD_RIGHT -> GLOBAL_ACTION_DPAD_RIGHT
+                else -> return false
+            }
+        )
     }
 
     /**
@@ -239,7 +362,7 @@ class DeskPadA11yService : AccessibilityService() {
     fun enter(): Boolean {
         if (lock.isLocked) return false
         manualInput()
-        val n = targetField() ?: return false
+        val n = targetField() ?: return sendKey(AndroidKey.ENTER, emptySet())
         // 1) A send/submit button on the field's own row (chat, search) — the most reliable submit,
         //    and it needs no input focus.
         if (clickSubmitNear(n)) { syncBuffer(); return true }
@@ -293,9 +416,21 @@ class DeskPadA11yService : AccessibilityService() {
     fun editAction(actionId: Int): Boolean {
         if (lock.isLocked) return false
         manualInput()
+        if (actionId != AccessibilityNodeInfo.ACTION_PASTE) rememberSelection()
         val ok = targetField()?.performAction(actionId) ?: false
-        syncBuffer() // paste/cut change the field's text — re-read it
+        stale = true // paste/cut change the field's text
         return ok
+    }
+
+    /** Add the field's selected text to [clips]. Password fields are skipped. */
+    private fun rememberSelection() {
+        val n = targetField() ?: return
+        n.refresh()
+        if (n.isPassword) return
+        val text = currentText(n)
+        val from = minOf(n.textSelectionStart, n.textSelectionEnd)
+        val to = maxOf(n.textSelectionStart, n.textSelectionEnd)
+        if (from in 0 until to && to <= text.length) clips.add(text.substring(from, to))
     }
 
     fun selectAll(): Boolean {
@@ -303,6 +438,7 @@ class DeskPadA11yService : AccessibilityService() {
         manualInput()
         val n = targetField() ?: return false
         val len = n.text?.length ?: 0
+        stale = true
         return n.performAction(
             AccessibilityNodeInfo.ACTION_SET_SELECTION,
             Bundle().apply {
@@ -338,6 +474,7 @@ class DeskPadA11yService : AccessibilityService() {
      * focus, because the desktop field is never truly input-focused while this app is foreground.
      */
     private fun targetField(): AccessibilityNodeInfo? {
+        if (followFocus) focusedNode()?.let { return it.takeIf { n -> n.isEditable } }
         val p = lastClick ?: return null
         val displayId = targetDisplayId
         if (displayId == INVALID) return null
@@ -351,6 +488,11 @@ class DeskPadA11yService : AccessibilityService() {
         }
         return null
     }
+
+    /** Whatever has input focus on the external display, editable or not. */
+    private fun focusedNode(): AccessibilityNodeInfo? =
+        windowsOnAllDisplays.get(targetDisplayId).orEmpty()
+            .firstNotNullOfOrNull { it.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
 
     /** Deepest editable node whose on-screen bounds contain (x, y). */
     private fun editableAtPoint(node: AccessibilityNodeInfo, x: Int, y: Int): AccessibilityNodeInfo? {

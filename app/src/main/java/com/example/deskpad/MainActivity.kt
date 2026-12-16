@@ -4,15 +4,17 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
@@ -20,9 +22,15 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.example.deskpad.core.AndroidKey
+import com.example.deskpad.core.LongPressSymbols
+import com.example.deskpad.core.Modifier
 
 /**
  * Option A — full-bleed trackpad. Touches drive [DeskPadA11yService] (cursor + gestures on the
@@ -36,8 +44,14 @@ class MainActivity : Activity() {
     private lateinit var touchpad: TouchpadView
     private lateinit var statusText: TextView
     private lateinit var statusDot: View
-    private lateinit var lockButton: Button
-    private lateinit var micButton: Button
+    private lateinit var lockButton: ImageButton
+    private lateinit var micButton: ImageButton        // top bar
+    private lateinit var toolbarMicButton: ImageButton // keyboard toolbar
+    private lateinit var clipButton: ImageButton
+    private lateinit var keysArea: LinearLayout
+    private lateinit var clipArea: ScrollView
+    private var listening = false
+    private var clipboardOpen = false
     private lateinit var dictation: Dictation
     private lateinit var lockOverlay: FrameLayout
     private lateinit var keyboardPanel: LinearLayout
@@ -55,7 +69,10 @@ class MainActivity : Activity() {
     private var yieldingFocus = false
     private var shiftOn = false
     private var page = LETTERS // LETTERS, SYMBOLS, or MORE_SYMBOLS
-    private var shiftKey: Button? = null
+    private var shiftKey: KeyButton? = null
+    private val armed = mutableSetOf<Modifier>() // CTRL / ALT waiting for the next key
+    private var heldModifiers = emptySet<Modifier>()
+    private val modifierKeys = mutableMapOf<Modifier, KeyButton>()
 
     private val service get() = DeskPadA11yService.instance
 
@@ -67,8 +84,8 @@ class MainActivity : Activity() {
             this,
             onWords = { words, final -> service?.dictate(words, final) },
             onListening = { on ->
-                micButton.text = if (on) "⏹" else "🎤"
-                micButton.contentDescription = if (on) "Stop dictation" else "Dictate"
+                listening = on
+                refreshMic()
             },
             onProblem = { toast(it) },
         )
@@ -150,8 +167,8 @@ class MainActivity : Activity() {
             s.external == null -> "Enabled · connect a display (Desktop mode)"
             else -> "Ready · display ${s.external.id} · ${s.external.width}×${s.external.height}"
         }
-        lockButton.text = if (s.locked) "🔒" else "🔓"
-        lockButton.setTextColor(if (s.locked) WARN else MUTED)
+        lockButton.setImageResource(if (s.locked) R.drawable.ic_lock else R.drawable.ic_lock_open)
+        lockButton.setColorFilter(if (s.locked) WARN else MUTED)
         lockOverlay.visibility = if (s.locked) View.VISIBLE else View.GONE
     }
 
@@ -169,6 +186,7 @@ class MainActivity : Activity() {
     private fun toggleKeyboard() {
         val show = keyboardPanel.visibility != View.VISIBLE
         keyboardPanel.visibility = if (show) View.VISIBLE else View.GONE
+        if (clipboardOpen) showClipboard(false)
         applyKeyboardPolicy()
         if (show) {
             service?.resyncIfChanged()
@@ -178,13 +196,21 @@ class MainActivity : Activity() {
 
     // ---- dictation ----
 
+    private fun refreshMic() {
+        for (b in listOf(micButton, toolbarMicButton)) {
+            b.setImageResource(if (listening) R.drawable.ic_stop else R.drawable.ic_mic)
+            b.setColorFilter(if (listening) WARN else MUTED)
+            b.contentDescription = if (listening) "Stop dictation" else "Dictate"
+        }
+    }
+
     private fun toggleDictation() {
         val svc = service
         when {
             dictation.active -> dictation.stop()
             locked() -> Unit
             svc == null -> toast("Enable DeskPad in Accessibility first")
-            !svc.hasFocusedField -> toast("Click a text field on the monitor first")
+            !svc.canType -> toast("Click a text field on the monitor first")
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             else -> dictation.start()
@@ -203,14 +229,59 @@ class MainActivity : Activity() {
     private fun onKey(c: Char) {
         if (locked()) return
         val ch = if (shiftOn && c in 'a'..'z') c.uppercaseChar() else c
-        service?.typeText(ch.toString())
+        val mods = takeModifiers()
+        if (mods.isEmpty()) service?.typeText(ch.toString())
+        else service?.pressChar(ch, mods, ::keyResult)
         if (shiftOn) { shiftOn = false; refreshShift() }
         refreshKbStatus()
     }
 
+    /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
+    private fun onSpecial(keyCode: Int, repeat: Boolean) {
+        if (locked()) return
+        if (!repeat) {
+            heldModifiers = takeModifiers()
+            if (shiftOn && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
+                heldModifiers = heldModifiers + Modifier.SHIFT // e.g. shift+arrow selects
+                shiftOn = false; refreshShift()
+            }
+        }
+        val mods = heldModifiers
+        when {
+            mods.isEmpty() && keyCode == AndroidKey.DEL -> service?.backspace()
+            mods.isEmpty() && keyCode == AndroidKey.ENTER -> service?.enter()
+            else -> service?.pressKey(keyCode, mods) { keyResult(it, quiet = repeat) }
+        }
+    }
+
+    private fun keyResult(sent: Boolean) = keyResult(sent, quiet = false)
+
+    private fun keyResult(sent: Boolean, quiet: Boolean) {
+        if (sent || quiet) return
+        toast(
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) "That key needs Android 13 or newer"
+            else "Click a text field on the monitor first"
+        )
+    }
+
+    /** CTRL and ALT apply to one key, then switch off. */
+    private fun takeModifiers(): Set<Modifier> = armed.toSet().also { armed.clear(); refreshModifiers() }
+
+    private fun toggleModifier(m: Modifier) {
+        if (!armed.remove(m)) armed.add(m)
+        refreshModifiers()
+    }
+
+    private fun refreshModifiers() {
+        for ((m, key) in modifierKeys) {
+            key.setBackgroundColor(if (m in armed) SHIFT_ON else SPECIAL_BG)
+            key.setTextColor(if (m in armed) TEXT else MUTED)
+        }
+    }
+
     /** Shows what the accessibility service can actually see — the key on-device signal. */
     private fun refreshKbStatus() {
-        if (!::kbStatus.isInitialized) return
+        if (!::kbStatus.isInitialized || clipboardOpen) return
         val svc = service
         if (svc == null) { setKb("enable DeskPad accessibility first", WARN); return }
         val diag = svc.keyboardDiagnostics()
@@ -231,24 +302,96 @@ class MainActivity : Activity() {
         kbStatus = TextView(this).apply {
             text = "click a desktop text field first"
             setTextColor(MUTED); textSize = 11f; typeface = Typeface.MONOSPACE
-            setPadding(dp(6), 0, 0, dp(2))
+            maxLines = 2; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), 0, dp(6), 0)
         }
-        panel.addView(kbStatus)
+        clipButton = iconButton(R.drawable.ic_clipboard, "Clipboard") { showClipboard(!clipboardOpen) }
+        toolbarMicButton = iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }
+        panel.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(clipButton)
+            addView(kbStatus, LinearLayout.LayoutParams(0, MATCH, 1f))
+            addView(toolbarMicButton)
+            for (b in listOf(clipButton, toolbarMicButton)) b.layoutParams.height = keyHeight(TOOLBAR_DP)
+        })
+
+        keysArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        keysArea.addView(actionsRow())
+        for (r in extraKeyRows()) keysArea.addView(r)
         rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        panel.addView(rowsContainer)
+        keysArea.addView(rowsContainer)
         populateRows()
-        panel.addView(actionsRow())
+
+        clipArea = ScrollView(this).apply { visibility = View.GONE; isFocusable = false }
+        clipboardOpen = false
+        panel.addView(FrameLayout(this).apply { addView(keysArea); addView(clipArea) })
         return panel
     }
 
+    // ---- clipboard view ----
+
+    /** Swap the keys for the clipboard tiles, or back. The panel keeps its size. */
+    private fun showClipboard(show: Boolean) {
+        clipboardOpen = show
+        clipButton.setImageResource(if (show) R.drawable.ic_back else R.drawable.ic_clipboard)
+        clipButton.contentDescription = if (show) "Back to keyboard" else "Clipboard"
+        if (show) {
+            setKb("Clipboard", TEXT)
+            clipArea.layoutParams = FrameLayout.LayoutParams(MATCH, keysArea.height)
+            populateClips()
+        }
+        clipArea.visibility = if (show) View.VISIBLE else View.GONE
+        keysArea.visibility = if (show) View.INVISIBLE else View.VISIBLE
+        if (!show) refreshKbStatus()
+    }
+
+    private fun populateClips() {
+        clipArea.removeAllViews()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val clips = service?.clips?.items.orEmpty()
+        for (pair in clips.chunked(2)) {
+            list.addView(row {
+                for (clip in pair) addView(clipTile(clip))
+                // MATCH like the tile: if the heights differ in kind, the row measures as zero tall.
+                if (pair.size == 1) addView(spacer(1f).apply { layoutParams.height = MATCH })
+            })
+        }
+        list.addView(TextView(this).apply {
+            text = if (clips.isEmpty()) {
+                "Nothing copied yet.\n\nText you copy or cut with DeskPad's keys appears here. " +
+                    "Android doesn't let DeskPad see what other apps copy."
+            } else "Tap to paste · hold to remove"
+            setTextColor(MUTED); textSize = 12f; gravity = Gravity.CENTER
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        })
+        clipArea.addView(list)
+    }
+
+    private fun clipTile(clip: String) = TextView(this).apply {
+        text = clip.trim().take(300)
+        setTextColor(TEXT); textSize = 14f; maxLines = 4; ellipsize = TextUtils.TruncateAt.END
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(10).toFloat() }
+        layoutParams = LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = dp(4) }
+        minHeight = dp(56)
+        setOnClickListener {
+            if (locked()) return@setOnClickListener
+            if (service?.typeText(clip) != true) toast("Click a text field on the monitor first")
+            else showClipboard(false)
+        }
+        setOnLongClickListener { service?.clips?.remove(clip); populateClips(); true }
+    }
+
+    /** Every page has the same number of rows, so switching pages doesn't resize the keyboard. */
     private fun populateRows() {
         rowsContainer.removeAllViews()
         letterKeys.clear()
         shiftKey = null
+        rowsContainer.addView(keyRow("1234567890"))
         when (page) {
             SYMBOLS -> {
-                rowsContainer.addView(keyRow("1234567890"))
                 rowsContainer.addView(keyRow("@#\$_&-+()/"))
+                rowsContainer.addView(keyRow("%^=~<>[]{}"))
                 rowsContainer.addView(row {
                     addView(specialKey("=\\<", 1.5f) { page = MORE_SYMBOLS; populateRows() })
                     for (c in "*\"':;!?") addView(charKey(c))
@@ -264,11 +407,11 @@ class MainActivity : Activity() {
                     addView(backspaceKey())
                 })
             }
-            else -> { // LETTERS — Gboard's default layout (no persistent number row)
+            else -> { // LETTERS — Gboard's layout with its number row on
                 rowsContainer.addView(keyRow("qwertyuiop"))
                 rowsContainer.addView(centeredKeyRow("asdfghjkl"))
                 rowsContainer.addView(row {
-                    shiftKey = specialKey("⇧", 1.5f) { shiftOn = !shiftOn; refreshShift() }
+                    shiftKey = iconKey(R.drawable.ic_shift, "Shift") { shiftOn = !shiftOn; refreshShift() }
                     addView(shiftKey)
                     for (c in "zxcvbnm") addView(charKey(c))
                     addView(backspaceKey())
@@ -289,19 +432,48 @@ class MainActivity : Activity() {
         addView(charKey(if (page == MORE_SYMBOLS) '<' else ','))
         addView(specialKey("space", 5f) { onKey(' ') })
         addView(charKey(if (page == MORE_SYMBOLS) '>' else '.'))
-        addView(specialKey("⏎", 1.5f) { if (!locked()) service?.enter() })
+        addView(iconKey(R.drawable.ic_enter, "Enter") { onSpecial(AndroidKey.ENTER, repeat = false) })
     }
 
-    private fun backspaceKey() = specialKey("⌫", 1.5f) { if (!locked()) service?.backspace() }
+    private fun backspaceKey() = heldKey("", 1.5f, AndroidKey.DEL, KEY_DP).apply {
+        icon = getDrawable(R.drawable.ic_backspace); contentDescription = "Backspace"
+    }
+
+    private fun iconKey(iconRes: Int, label: String, onClick: () -> Unit) =
+        specialKey("", 1.5f, onClick = onClick).apply { icon = getDrawable(iconRes); contentDescription = label }
 
     private fun actionsRow() = row {
-        addView(specialKey("Copy", 1f) { if (!locked()) service?.editAction(AccessibilityNodeInfo.ACTION_COPY) })
-        addView(specialKey("Paste", 1f) { if (!locked()) service?.editAction(AccessibilityNodeInfo.ACTION_PASTE) })
-        addView(specialKey("Cut", 1f) { if (!locked()) service?.editAction(AccessibilityNodeInfo.ACTION_CUT) })
-        addView(specialKey("All", 1f) { if (!locked()) service?.selectAll() })
+        fun action(label: String, run: () -> Unit) =
+            addView(specialKey(label, 1f, SMALL_KEY_DP) { if (!locked()) run() })
+        action("Copy") { service?.editAction(AccessibilityNodeInfo.ACTION_COPY) }
+        action("Paste") { service?.editAction(AccessibilityNodeInfo.ACTION_PASTE) }
+        action("Cut") { service?.editAction(AccessibilityNodeInfo.ACTION_CUT) }
+        action("All") { service?.selectAll() }
     }
 
-    private val letterKeys = mutableListOf<Button>()
+    /** Termux's extra-keys bar. */
+    private fun extraKeyRows(): List<LinearLayout> {
+        fun LinearLayout.tap(label: String, keyCode: Int) =
+            addView(specialKey(label, 1f, SMALL_KEY_DP) { onSpecial(keyCode, repeat = false) })
+        fun LinearLayout.held(label: String, keyCode: Int) = addView(heldKey(label, 1f, keyCode, SMALL_KEY_DP))
+        fun LinearLayout.char(c: Char) = addView(specialKey(c.toString(), 1f, SMALL_KEY_DP) { onKey(c) })
+        fun LinearLayout.modifier(label: String, m: Modifier) =
+            addView(specialKey(label, 1f, SMALL_KEY_DP) { toggleModifier(m) }.also { modifierKeys[m] = it })
+        return listOf(
+            row {
+                tap("ESC", AndroidKey.ESCAPE); char('/'); char('-')
+                tap("HOME", AndroidKey.MOVE_HOME); held("↑", AndroidKey.DPAD_UP); tap("END", AndroidKey.MOVE_END)
+                held("PGUP", AndroidKey.PAGE_UP)
+            },
+            row {
+                tap("TAB", AndroidKey.TAB); modifier("CTRL", Modifier.CTRL); modifier("ALT", Modifier.ALT)
+                held("←", AndroidKey.DPAD_LEFT); held("↓", AndroidKey.DPAD_DOWN); held("→", AndroidKey.DPAD_RIGHT)
+                held("PGDN", AndroidKey.PAGE_DOWN)
+            },
+        )
+    }
+
+    private val letterKeys = mutableListOf<KeyButton>()
 
     private fun keyRow(chars: String) = row { for (c in chars) addView(charKey(c)) }
 
@@ -320,48 +492,45 @@ class MainActivity : Activity() {
 
     private fun row(block: LinearLayout.() -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
+        isBaselineAligned = false // keys of different text sizes line up by their edges
         layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) }
         block()
     }
 
-    private fun charKey(c: Char): Button {
-        val b = Button(this).apply {
-            text = c.toString(); textSize = 13f; setTextColor(TEXT); isAllCaps = false
-            setBackgroundColor(0xFF1B2531.toInt())
-            layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(3) }
-            setPadding(0, dp(10), 0, dp(10))
-            setOnClickListener { onKey(c) }
-            // Gboard-style feedback: haptic + a magnified character bubble while the key is held.
-            setOnTouchListener { v, e ->
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { hapticTap(v); showKeyPreview(v, displayLabel(c)) }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> hideKeyPreview()
-                }
-                false // don't consume — let the button fire its click (the actual keystroke)
-            }
-        }
+    /** Keys shrink on short screens (landscape) so the panel leaves some trackpad free. */
+    private fun keyHeight(dp: Int): Int {
+        val room = resources.configuration.screenHeightDp * MAX_PANEL_FRACTION
+        return dp((dp * (room / PANEL_DP).coerceAtMost(1f)).toInt())
+    }
+
+    private fun KeyButton.style(weight: Float, heightDp: Int, special: Boolean) = apply {
+        textSize = if (special) 12f else 17f
+        setTextColor(if (special) MUTED else TEXT)
+        setBackgroundColor(if (special) SPECIAL_BG else KEY_BG)
+        layoutParams = LinearLayout.LayoutParams(0, keyHeight(heightDp), weight).apply { marginEnd = dp(3) }
+    }
+
+    private fun charKey(c: Char): KeyButton {
+        val symbol = LongPressSymbols.of(c)
+        val b = KeyButton(
+            this,
+            hint = symbol?.toString(),
+            onHold = symbol?.let { { onKey(it) } },
+            onPreview = { key, label -> if (label == null) hideKeyPreview() else showKeyPreview(key, label) },
+        ) { onKey(c) }
+        b.text = c.toString()
+        b.style(1f, KEY_DP, special = false)
         if (c in 'a'..'z') letterKeys.add(b)
         return b
     }
 
-    /** The glyph shown in the preview bubble — uppercased while shift is engaged. */
-    private fun displayLabel(c: Char) =
-        if (shiftOn && c in 'a'..'z') c.uppercaseChar().toString() else c.toString()
+    private fun specialKey(label: String, weight: Float, heightDp: Int = KEY_DP, onClick: () -> Unit) =
+        KeyButton(this) { onClick() }.apply { text = label }.style(weight, heightDp, special = true)
 
-    private fun specialKey(label: String, weight: Float, onClick: () -> Unit) = Button(this).apply {
-        text = label; textSize = 12f; setTextColor(MUTED); isAllCaps = false
-        setBackgroundColor(0xFF141B24.toInt())
-        layoutParams = LinearLayout.LayoutParams(0, WRAP, weight).apply { marginEnd = dp(3) }
-        setPadding(0, dp(10), 0, dp(10))
-        setOnClickListener { v -> hapticTap(v); onClick() }
-    }
-
-    private fun hapticTap(v: View) {
-        v.performHapticFeedback(
-            HapticFeedbackConstants.KEYBOARD_TAP,
-            HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
-        )
-    }
+    /** A key that repeats while held. */
+    private fun heldKey(label: String, weight: Float, keyCode: Int, heightDp: Int) =
+        KeyButton(this, repeats = true) { repeat -> onSpecial(keyCode, repeat) }
+            .apply { text = label }.style(weight, heightDp, special = true)
 
     // ---- key-preview bubble (Gboard-style) ----
 
@@ -400,8 +569,9 @@ class MainActivity : Activity() {
         letterKeys.forEach { it.text = if (shiftOn) it.text.toString().uppercase() else it.text.toString().lowercase() }
         // Filled key when shift is engaged, outline when not — the Gboard cue.
         shiftKey?.apply {
-            text = if (shiftOn) "⬆" else "⇧"
-            setBackgroundColor(if (shiftOn) SHIFT_ON else 0xFF141B24.toInt())
+            icon = getDrawable(if (shiftOn) R.drawable.ic_shift_on else R.drawable.ic_shift)
+            setTextColor(if (shiftOn) TEXT else MUTED)
+            setBackgroundColor(if (shiftOn) SHIFT_ON else SPECIAL_BG)
         }
     }
 
@@ -438,6 +608,20 @@ class MainActivity : Activity() {
         return root
     }
 
+    /** Rotating doesn't recreate the activity, so rebuild the keyboard at the new key height. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val old = keyboardPanel
+        val index = root.indexOfChild(old)
+        root.removeView(old)
+        keyboardPanel = buildKeyboardPanel().apply { visibility = old.visibility }
+        root.addView(keyboardPanel, index, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
+        refreshModifiers()
+        refreshMic()
+        if (old.visibility == View.VISIBLE) refreshKbStatus()
+        root.requestApplyInsets()
+    }
+
     private fun buildStatusBar(): LinearLayout {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -445,17 +629,17 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(14), dp(14), dp(10))
             setOnClickListener { openAccessibilitySettings() }
         }
+        lockButton = iconButton(R.drawable.ic_lock_open, "Lock trackpad") { service?.setLocked(true) }
+        bar.addView(lockButton)
         statusDot = View(this)
         bar.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
         statusText = TextView(this).apply {
             text = "Starting…"; setTextColor(TEXT); textSize = 12f; typeface = Typeface.MONOSPACE
         }
         bar.addView(statusText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        bar.addView(iconButton("⌨") { toggleKeyboard() })
-        micButton = iconButton("🎤") { toggleDictation() }.apply { contentDescription = "Dictate" }
+        bar.addView(iconButton(R.drawable.ic_keyboard, "Keyboard") { toggleKeyboard() })
+        micButton = iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }
         bar.addView(micButton)
-        lockButton = iconButton("🔓") { service?.setLocked(true) }
-        bar.addView(lockButton)
         return bar
     }
 
@@ -464,8 +648,10 @@ class MainActivity : Activity() {
             setBackgroundColor(0xD1080C12.toInt()); visibility = View.GONE; isClickable = true
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        col.addView(ImageView(this).apply { setImageResource(R.drawable.ic_lock); setColorFilter(WARN) },
+            LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(8) })
         col.addView(TextView(this).apply {
-            text = "🔒 Touchpad locked"; setTextColor(TEXT); textSize = 16f; gravity = Gravity.CENTER
+            text = "Touchpad locked"; setTextColor(TEXT); textSize = 16f; gravity = Gravity.CENTER
         })
         col.addView(TextView(this).apply {
             text = "no input reaches the desktop"
@@ -491,9 +677,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun iconButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; setTextColor(MUTED); textSize = 16f
-        setBackgroundColor(Color.TRANSPARENT); minWidth = dp(44)
+    private fun iconButton(iconRes: Int, label: String, onClick: () -> Unit) = ImageButton(this).apply {
+        setImageResource(iconRes); setColorFilter(MUTED); contentDescription = label
+        setBackgroundColor(Color.TRANSPARENT); isFocusable = false
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
         setOnClickListener { onClick() }
     }
 
@@ -517,6 +704,15 @@ class MainActivity : Activity() {
         val MUTED = 0xFF7D8894.toInt()
         val WARN = 0xFFD29922.toInt()
         val GOOD = 0xFF3FB950.toInt()
+        // Key heights, and the whole panel's height at full size, in dp.
+        const val KEY_DP = 46
+        const val SMALL_KEY_DP = 36
+        const val TOOLBAR_DP = 40
+        const val PANEL_DP = 5 * 46 + 3 * 36 + 8 * 4 + 40 + 20
+        const val MAX_PANEL_FRACTION = 0.7f
+
+        val KEY_BG = 0xFF1B2531.toInt()
+        val SPECIAL_BG = 0xFF141B24.toInt()
         val SHIFT_ON = 0xFF2D3B4E.toInt()
     }
 }
