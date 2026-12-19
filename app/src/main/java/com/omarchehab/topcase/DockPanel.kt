@@ -65,7 +65,11 @@ class DockPanel(
         if (appList.isShown) appList.fill()
     }
 
-    fun openAppList() = appList.open(height)
+    fun openAppList() {
+        // The Dock may only just have been shown, and not have its height yet.
+        measure(MeasureSpec.makeMeasureSpec(surface.width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        appList.open(measuredHeight)
+    }
 
     private fun open(app: AppCatalog.App) {
         if (!onOpen(app.id)) return
@@ -196,8 +200,8 @@ class DockPanel(
 
     private fun actions(app: AppCatalog.App) = buildList {
         if (isOpen(app.id)) add(DockMenu.Item(R.drawable.ic_close, "Quit") { onQuit(app.id) })
-        if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Remove") { dock = dock.remove(app.id); arrange() })
-        else if (!dock.full) add(DockMenu.Item(R.drawable.ic_add, "Keep") { dock = dock.pin(app.id, dock.pinned.size); arrange() })
+        if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Unpin") { dock = dock.unpin(app.id); arrange() })
+        else if (!dock.full) add(DockMenu.Item(R.drawable.ic_add, "Pin") { dock = dock.pin(app.id, dock.pinned.size); arrange() })
     }
 
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {

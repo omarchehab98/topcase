@@ -41,7 +41,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     /** The keys press themselves, so a touch there only gets its light: a burst under each finger as it lands. */
     var keys: View? = null
 
-    /** Stays dark, for the lock screen. */
+    /** Stays dark, while paused. */
     var quiet = false
         set(value) { field = value; if (value) { glow.clear(); invalidate() } }
 

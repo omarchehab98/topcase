@@ -9,30 +9,30 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 
-/** A padlock in a ring. The ring fills while it is held, and [onUnlock] runs once it is full. */
+/** A play mark in a ring. The ring fills while it is held, and [onResume] runs once it is full. */
 @SuppressLint("ViewConstructor")
-class HoldToUnlock(
+class HoldToResume(
     context: Context,
     private val iconColor: Int,
     private val trackColor: Int,
     private val fillColor: Int,
-    private val onUnlock: () -> Unit,
+    private val onResume: () -> Unit,
 ) : View(context) {
 
     private val stroke = 3 * resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
-    private val icon = context.getDrawable(R.drawable.ic_lock)!!.mutate().apply { setTint(iconColor) }
+    private val icon = context.getDrawable(R.drawable.ic_resume)!!.mutate().apply { setTint(iconColor) }
     private var heldSince = 0L // 0 when not held
-    private val unlock = Runnable { release(); performHapticFeedback(HapticFeedbackConstants.CONFIRM); onUnlock() }
+    private val resume = Runnable { release(); performHapticFeedback(HapticFeedbackConstants.CONFIRM); onResume() }
 
-    init { contentDescription = "Hold to unlock" }
+    init { contentDescription = "Hold to resume" }
 
-    @SuppressLint("ClickableViewAccessibility") // a plain click must not unlock
+    @SuppressLint("ClickableViewAccessibility") // a plain click must not resume
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 heldSince = SystemClock.uptimeMillis()
-                postDelayed(unlock, HOLD_MS)
+                postDelayed(resume, HOLD_MS)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE ->
@@ -43,7 +43,7 @@ class HoldToUnlock(
     }
 
     private fun release() {
-        removeCallbacks(unlock)
+        removeCallbacks(resume)
         heldSince = 0L
         invalidate()
     }

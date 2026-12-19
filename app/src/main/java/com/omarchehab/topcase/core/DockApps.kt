@@ -19,6 +19,9 @@ data class DockApps(val pinned: List<String> = emptyList(), val recent: List<Str
         return DockApps(others.take(at) + id + others.drop(at), recent - id)
     }
 
+    fun unpin(id: String) = copy(pinned = pinned - id)
+
+    /** Off the Dock, pinned or recent. */
     fun remove(id: String) = DockApps(pinned - id, recent - id)
 
     /** Without apps that were uninstalled. */

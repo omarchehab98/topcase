@@ -23,7 +23,8 @@ class DockAppsTest {
         assertTrue(six.full); assertEquals(six, six.pin("x", 0)); assertEquals(listOf("2", "1", "3", "4", "5", "6"), six.pin("1", 1).pinned)
     }
 
-    @Test fun `removed and uninstalled apps are gone`() {
+    @Test fun `unpinned, removed and uninstalled apps are gone`() {
+        assertEquals(DockApps(listOf("a", "c"), listOf("x")), dock.opened("x").unpin("b")); assertEquals(dock, dock.pin("x", 1).unpin("x"))
         assertEquals(DockApps(listOf("a", "c")), dock.remove("b")); assertEquals(dock, dock.opened("x").remove("x"))
         assertEquals(DockApps(listOf("c"), listOf("x")), dock.opened("y").opened("x").only(setOf("c", "x")))
     }

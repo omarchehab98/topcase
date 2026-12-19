@@ -3,6 +3,7 @@ package com.omarchehab.topcase
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -68,6 +69,7 @@ class MainActivity : Activity() {
     private var state: TopcaseService.State? = null
     private lateinit var panelButton: ImageButton
     private lateinit var menu: FrameLayout
+    private lateinit var menuScroll: ScrollView
     private lateinit var menuCard: LinearLayout
     private lateinit var micButton: ImageButton        // top bar
     private lateinit var toolbarMicButton: ImageButton // keyboard toolbar
@@ -79,7 +81,7 @@ class MainActivity : Activity() {
     private var buffering = false // dictating with no text field to type into yet
     private var clipboardOpen = false
     private lateinit var dictation: Dictation
-    private lateinit var lockOverlay: FrameLayout
+    private lateinit var pausedOverlay: FrameLayout
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var dockPanel: DockPanel
     private val catalog by lazy { AppCatalog(applicationContext) }
@@ -209,13 +211,13 @@ class MainActivity : Activity() {
 
     private fun nextPanel() = show(panel.next())
 
-    private fun show(next: Panel) {
+    private fun show(next: Panel, say: Boolean = true) {
         panel = next
         if (clipboardOpen) showClipboard(false)
         refreshPanel()
         applyKeyboardPolicy()
         if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift() }
-        toast(panel.label, Toast.LENGTH_SHORT)
+        if (say) toast(panel.label, Toast.LENGTH_SHORT)
     }
 
     private fun refreshPanel() {
@@ -262,8 +264,8 @@ class MainActivity : Activity() {
         if (!ready) yieldFocus(false)
         state = s
         refreshStatus()
-        root.quiet = s.locked
-        lockOverlay.visibility = if (s.locked) View.VISIBLE else View.GONE
+        root.quiet = s.paused
+        pausedOverlay.visibility = if (s.paused) View.VISIBLE else View.GONE
     }
 
     /** The dot is a red light while recording. The words still say if something needs doing first. */
@@ -290,7 +292,7 @@ class MainActivity : Activity() {
 
     // ---- keyboard ----
 
-    private fun locked() = service?.isLocked == true
+    private fun paused() = service?.isPaused == true
 
     // ---- dictation ----
 
@@ -342,7 +344,7 @@ class MainActivity : Activity() {
     private fun startDictation() {
         val svc = service
         when {
-            locked() -> Unit
+            paused() -> Unit
             svc == null -> openAccessibilitySettings()
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
@@ -367,7 +369,7 @@ class MainActivity : Activity() {
     }
 
     private fun onKey(c: Char) {
-        if (locked()) return
+        if (paused()) return
         val ch = if (shift.on && c in 'a'..'z') c.uppercaseChar() else c
         val mods = takeModifiers()
         if (mods.isEmpty()) keyResult(service?.typeText(ch.toString()) == true)
@@ -402,7 +404,7 @@ class MainActivity : Activity() {
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
-        if (locked()) return
+        if (paused()) return
         if (!repeat) {
             heldModifiers = takeModifiers()
             if (shift.on && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
@@ -475,7 +477,7 @@ class MainActivity : Activity() {
 
         keysArea = KeySurface(this, previous = ::oddsAfter, moveCaret = { right ->
             lastLetter = null
-            if (!locked()) service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
+            if (!paused()) service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
         })
         root.keys = keysArea
         for (r in extraKeyRows()) keysArea.addView(r)
@@ -539,7 +541,7 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = dp(4) }
         minHeight = dp(56)
         setOnClickListener {
-            if (locked()) return@setOnClickListener
+            if (paused()) return@setOnClickListener
             if (service?.typeText(clip) != true) toast("Click a text field")
             else showClipboard(false)
         }
@@ -609,7 +611,7 @@ class MainActivity : Activity() {
     /** On top of the clipboard. Copy and cut stay, so the new clip shows; paste goes back to typing. */
     private fun actionsRow() = row {
         fun action(label: String, run: () -> Boolean) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
-            if (locked()) return@specialKey
+            if (paused()) return@specialKey
             if (!run()) toast("Click a text field")
             else if (label == "Paste") { lastLetter = null; showClipboard(false); autoShift() }
             else populateClips()
@@ -772,15 +774,15 @@ class MainActivity : Activity() {
         root.addView(dockPanel.menu, FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
 
-        // Above the keyboard panel so the bubble is never clipped by it; below the lock overlay.
+        // Above the keyboard panel so the bubble is never clipped by it; below the paused overlay.
         keyPreview = makeKeyPreview()
         root.addView(keyPreview)
 
         menu = buildMenu()
         root.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        lockOverlay = buildLockOverlay()
-        root.addView(lockOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        pausedOverlay = buildPausedOverlay()
+        root.addView(pausedOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
         refreshPanel()
 
@@ -839,7 +841,7 @@ class MainActivity : Activity() {
     }
 
     private fun freePad(): Pair<Float, Float>? {
-        if (locked() || menu.isShown || dockPanel.appList.isShown) return null
+        if (paused() || menu.isShown || dockPanel.appList.isShown) return null
         val top = statusBar.bottom + if (pendingCard.isShown) pendingCard.height else 0
         val bottom = panels().firstOrNull { it.isShown }?.top ?: (root.height - navInset)
         return top.toFloat() to bottom.toFloat()
@@ -849,12 +851,12 @@ class MainActivity : Activity() {
         this, root, catalog, prefs,
         onOpen = { id ->
             val opened = service?.openApp(id) == true
-            if (!opened && !locked()) toast(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
+            if (!opened && !paused()) toast(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
             opened
         },
         isOpen = { service?.isOpen(it) == true },
-        onQuit = { id -> service?.quitApp(id) { if (!it && !locked()) toast("Couldn't quit") } },
-        onPlace = { if (service?.placeWindow(it) != true && !locked()) toast("No window") },
+        onQuit = { id -> service?.quitApp(id) { if (!it && !paused()) toast("Couldn't quit") } },
+        onPlace = { if (service?.placeWindow(it) != true && !paused()) toast("No window") },
         say = { toast(it) },
     )
 
@@ -889,10 +891,14 @@ class MainActivity : Activity() {
         menuCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
-            setPadding(0, dp(6), 0, dp(6))
-            background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(12).toFloat() }
+            setPadding(0, dp(6), 0, 0)
         }
-        addView(menuCard, FrameLayout.LayoutParams(dp(240), WRAP).apply { leftMargin = dp(14) })
+        menuScroll = ScrollView(context).apply { // a phone on its side is too short for all of it
+            background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(12).toFloat() }
+            clipToOutline = true; isFocusable = false; isVerticalScrollBarEnabled = false
+            addView(menuCard)
+        }
+        addView(menuScroll, FrameLayout.LayoutParams(dp(240), WRAP).apply { leftMargin = dp(14) })
     }
 
     private fun closeMenu() {
@@ -901,16 +907,22 @@ class MainActivity : Activity() {
     }
 
     private fun openMenu() = usage.size { bytes ->
-        (menuCard.layoutParams as FrameLayout.LayoutParams).topMargin = statusBar.bottom
+        (menuScroll.layoutParams as FrameLayout.LayoutParams).apply { topMargin = statusBar.bottom; bottomMargin = navInset + dp(8) }
         fillMenu(bytes)
+        menuScroll.scrollTo(0, 0)
         menu.visibility = View.VISIBLE
     }
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
         menuItem(R.drawable.ic_notifications, "Notifications") { service?.openNotifications() ?: openAccessibilitySettings() }
-        if (dockPanel.isShown) menuItem(R.drawable.ic_apps, "Applications") { dockPanel.openAppList() }
-        menuItem(R.drawable.ic_lock, "Lock") { service?.setLocked(true) ?: openAccessibilitySettings() }
+        menuItem(R.drawable.ic_apps, "Applications") {
+            if (panel != Panel.DOCK) show(Panel.DOCK, say = false)
+            dockPanel.openAppList()
+        }
+        menuItem(R.drawable.ic_pause, "Pause") { service?.setPaused(true) ?: openAccessibilitySettings() }
+        menuItem(R.drawable.ic_feedback, "Feedback") { openLink("$REPO/issues") }
+        menuDivider()
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
             service?.applyUsageRecording()
@@ -923,13 +935,25 @@ class MainActivity : Activity() {
             menuItem(R.drawable.ic_share, "Share logs", size, some) { shareLogs() }
             menuItem(R.drawable.ic_delete, "Delete logs", enabled = some) { confirmDelete(size) }
         }
-        menuCard.addView(View(this).apply { setBackgroundColor(ENGAGED) },
-            LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(6), 0, 0) })
-        menuCard.addView(TextView(this).apply {
-            text = "Topcase ${BuildConfig.VERSION_NAME}"
-            setTextColor(MUTED); textSize = 12f
-            setPadding(dp(16), dp(10), dp(16), dp(6))
-        })
+        menuDivider()
+        menuCard.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_github); setColorFilter(MUTED) },
+                LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(8) })
+            addView(TextView(context).apply { text = "Topcase ${BuildConfig.VERSION_NAME}"; setTextColor(MUTED); textSize = 12f })
+            setOnClickListener { closeMenu(); openLink(REPO) }
+        }, LinearLayout.LayoutParams(MATCH, dp(48)))
+    }
+
+    private fun menuDivider() = menuCard.addView(View(this).apply { setBackgroundColor(ENGAGED) },
+        LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(6), 0, dp(6)) })
+
+    /** On the monitor if there is one, so Topcase stays here to scroll and type with. */
+    private fun openLink(url: String) {
+        val page = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        if (service?.openLink(page) == true) return
+        try { startActivity(page) } catch (e: ActivityNotFoundException) { toast("Couldn't open") }
     }
 
     private fun confirmDelete(size: String) {
@@ -972,14 +996,14 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Covers everything, so a locked phone is dark and has one thing to do. */
-    private fun buildLockOverlay() = FrameLayout(this).apply {
+    /** Covers everything, so a paused phone is dark and has one thing to do. */
+    private fun buildPausedOverlay() = FrameLayout(this).apply {
         setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(HoldToUnlock(context, Look.LOCK_ICON, Look.LOCK_TRACK, Look.LOCK_FILL) { service?.setLocked(false) },
+            addView(HoldToResume(context, Look.PAUSED_ICON, Look.PAUSED_TRACK, Look.PAUSED_FILL) { service?.setPaused(false) },
                 LinearLayout.LayoutParams(dp(112), dp(112)))
-            addView(TextView(context).apply { text = "Hold to unlock"; setTextColor(Look.LOCK_ICON); textSize = 14f },
+            addView(TextView(context).apply { text = "Hold to resume"; setTextColor(Look.PAUSED_ICON); textSize = 14f },
                 LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(20) })
         }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
     }
@@ -994,6 +1018,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val REPO = "https://github.com/omarchehab98/topcase"
         const val POLL_MS = 1500L
         const val FOCUS_MOVE_MS = 1000L
         const val REQUEST_MIC = 1

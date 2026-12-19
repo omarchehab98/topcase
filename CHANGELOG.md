@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2
+I used to call it Lock. It never locked anything. Today I'm owning that: it's **Pause** now, and you hold to resume.
+Also in the menu: Applications, from wherever you are, and a Feedback button, because growth happens outside the trackpad. 💬
+
 ## 1.1.3
 I used to be a phone. Today I'm humbled to announce that Topcase is open source. 🚀
 Here's what wearing two hats (trackpad, keyboard) taught me about leadership: have no internet permission, and tell everyone

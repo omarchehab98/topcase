@@ -19,13 +19,15 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Dock | Pinned apps, recent apps and the window buttons | |
 | Slot | Room for one pinned app; an empty one is outlined | |
 | Pinned, recent | Put on the Dock by the user; there because it was opened last | |
+| Pin, unpin | Put an app on the Dock to stay, or no longer | keep |
 | App list | Every app, over the whole screen. "Applications" on screen | selector |
 | Place | Where a window goes: left half, full screen, right half | |
 | Menu | The card under the top left button. A Dock icon has its own | popover |
 | Quit | Close an app's windows on the monitor | close app |
 | Rest | A finger kept still on the trackpad | long press |
 | Fan | The buttons that open around a resting finger | radial menu |
-| Lock | The trackpad does nothing until held to unlock | |
+| Pause, resume | The trackpad and keys do nothing until a hold resumes them. It protects nothing | lock, unlock |
+| Feedback | What the person tells the project, as a GitHub issue | |
 | Dictation | Speaking instead of typing | voice |
 | Usage, log | What is recorded, when the user turns it on; the file it is in | |
 
