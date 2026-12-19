@@ -5,18 +5,19 @@
 **Your phone was always a computer.** Topcase lets it act like one: plug it into a monitor and the phone is the trackpad,
 keyboard, Dock and microphone. Nothing else to carry, and no fight with the phone's own interface.
 
-It began as a fork of DeskPad and is built with Claude for one person's daily use. When a choice would suit a general
-audience but not that person, the person wins.
+It began as a fork of DeskPad and is built with Claude, in the open. It has opinions: what helps someone who uses it every day
+beats what would look good in a list of features.
 
 ## Principles
 
 The first two are limits. The rest are weighed against each other.
 
 1. **The person is in charge.** Topcase acts only on what they start, and they can stop it at any moment by moving against it.
-2. **Private.** What happens on the phone stays on the phone unless the person sends it.
+2. **Private.** What happens on the phone stays on the phone unless the person sends it. Trust comes from being checkable: take
+   the least access, say plainly what it is for, and keep both in the open.
 3. **Intent first.** Start from what the person is trying to do, not from what a feature or its parts need. The intent outlives
    the state: when the usual way is missing, do the nearest thing that still serves it, instead of refusing or disappearing. Carry it all the way through;
-   a step Topcase can take is never left to them. If it can't be served well, leave it out.
+   a step Topcase can take is never left to them. Offer only what can be served well; once offered, it never goes dead.
 4. **Natural.** Behave as the hand already expects from the best of what it uses daily.
 5. **Minimal.** Everything on screen, every word and every setting has to earn its place. Start empty, and let the empty place
    show what goes there.

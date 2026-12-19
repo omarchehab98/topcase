@@ -25,7 +25,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.omarchehab.topcase
-├── core/                     ← pure Kotlin. NO android.* imports. 122 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -211,4 +211,5 @@ tap can't re-enable input.
   and going (so the Dock knows what can quit) and, while the user records usage, of scrolling.
 - **RECORD_AUDIO** — requested the first time the microphone button is used.
 - **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW` or root.
+- What each is used for, and what is kept, is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - The service export is gated by the system-only `BIND_ACCESSIBILITY_SERVICE` permission.

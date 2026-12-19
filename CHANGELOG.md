@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.1.3
+I used to be a phone. Today I'm humbled to announce that Topcase is open source. 🚀
+Here's what wearing two hats (trackpad, keyboard) taught me about leadership: have no internet permission, and tell everyone
+exactly [what you can see](docs/PRIVACY.md).
+
+## 1.1
+Nobody is coming to bring you the buttons. So I had the buttons come to you: rest a finger on the trackpad and they fan out around
+it. Also launching a light theme, because I believe in transparency. Agree? ☀️
+
+## 1.0
+Some personal news: after an incredible journey as DeskPad, I'm starting a new role as **Topcase**. New name, new icon,
+same thumb. Forever grateful to [the team that raised me](https://github.com/auxiliaryutils/deskpad-app).
+
+Earlier versions were too busy building to post.

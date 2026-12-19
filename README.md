@@ -30,23 +30,27 @@ You need an Android phone with desktop mode, such as a recent Pixel.
 
 ## Private
 
-No internet permission. What you type or say is not saved. Recording how you use the trackpad is off until you turn it
-on, holds no text, and stays on the phone unless you share it. Dictation uses Android's speech service,
-which may use the network.
+Topcase has no internet permission, so it can't send anything anywhere. What you type, say or copy is never stored.
+Dictation uses Android's speech service, on the phone wherever it can.
+To click and type on the monitor it needs Android's accessibility permission, which is a lot of trust:
+[here is exactly what it sees and keeps](docs/PRIVACY.md), and the code to check it.
 
-## Build
+## Build and contribute
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleDebug   # JDK 17 or newer
+tools/uicheck/run.sh                                  # draws every screen, no phone needed
 ```
 
-[Vision](docs/VISION.md) · [Language](docs/LANGUAGE.md) · [Architecture](ARCHITECTURE.md) · [Usage data](docs/USAGE_DATA.md)
+[Feedback and ideas](https://github.com/omarchehab98/topcase/issues) are as welcome as code. Start with the [vision](docs/VISION.md), which
+decides what belongs, then [architecture](ARCHITECTURE.md), [language](docs/LANGUAGE.md) and [usage data](docs/USAGE_DATA.md).
+[AGENTS.md](AGENTS.md) is for coding agents, and not bad for people.
 
 ## Credits
 
 **Vibecoded with [Claude](https://claude.com/claude-code).** Claude designed and wrote Topcase in conversation with
-its owner.
+the person who uses it.
 
 It began as a fork of [DeskPad](https://github.com/auxiliaryutils/deskpad-app) by auxiliaryutils. [MIT license](LICENSE).
 Icons are Google's [Material Symbols](https://github.com/google/material-design-icons), Apache License 2.0.

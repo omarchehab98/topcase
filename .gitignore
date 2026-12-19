@@ -13,3 +13,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+
+# This machine's own instructions, and recordings of someone's use
+AGENTS.local.md
+usage-*.csv
+*.zip

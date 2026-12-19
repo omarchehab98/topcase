@@ -16,7 +16,7 @@ Recording is off until the user turns it on in the menu. `UsageRecorder.kt` docu
 | Context | App package names, monitor size, Topcase version |
 
 Never recorded: typed or dictated text, the clipboard, on-screen words, window titles, view ids or
-screenshots. Adding any of these needs the user's explicit yes.
+screenshots. Adding any of these needs the user's explicit yes. [PRIVACY.md](PRIVACY.md) says the same to the person recorded.
 
 ## Signs that something went wrong
 
