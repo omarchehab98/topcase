@@ -29,7 +29,7 @@ class KeyButton(
 ) : Button(context) {
 
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF7D8894.toInt()
+        color = Look.MUTED
         textAlign = Paint.Align.RIGHT
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9f, resources.displayMetrics)
     }

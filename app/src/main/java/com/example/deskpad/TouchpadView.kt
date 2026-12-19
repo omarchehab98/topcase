@@ -1,8 +1,6 @@
 package com.example.deskpad
 
 import android.content.Context
-import android.graphics.Canvas
-import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -23,13 +21,6 @@ class TouchpadView @JvmOverloads constructor(
     /** Sees every touch first, including the points Android batches between frames. */
     var onRawTouch: ((MotionEvent) -> Unit)? = null
 
-    private val glow = TouchGlow(resources.displayMetrics.density)
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (glow.draw(canvas, SystemClock.uptimeMillis())) postInvalidateOnAnimation()
-    }
-
     override fun onTouchEvent(event: MotionEvent): Boolean {
         onRawTouch?.invoke(event)
         val phase = when (event.actionMasked) {
@@ -40,8 +31,6 @@ class TouchpadView @JvmOverloads constructor(
         }
         if (phase == PadPhase.UP) performClick()
         val frame = PadFrame(phase, event.pointerCount, event.getX(0), event.getY(0), event.eventTime)
-        glow.touch(event, frame)
-        invalidate()
         onPadFrame?.invoke(frame)
         return true
     }

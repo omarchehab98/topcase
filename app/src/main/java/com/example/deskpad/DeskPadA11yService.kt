@@ -122,6 +122,7 @@ class DeskPadA11yService : AccessibilityService() {
 
     private fun teardown() {
         if (instance === this) instance = null
+        topEdge.set(0) {}
         if (::displayManager.isInitialized) runCatching { displayManager.unregisterDisplayListener(displayListener) }
         if (::overlay.isInitialized) runCatching { overlay.detach() }
     }
@@ -158,6 +159,11 @@ class DeskPadA11yService : AccessibilityService() {
         overlay.setDimmed(locked)
         notifyState()
     }
+
+    private val topEdge by lazy { TopEdgeGuard(this) }
+
+    /** Takes the phone's top [height] px away from the notification shade; 0 gives it back. */
+    fun guardTopEdge(height: Int, onTouch: (android.view.MotionEvent) -> Unit) = topEdge.set(height, onTouch)
 
     val hasDisplay: Boolean get() = targetDisplayId != INVALID
 

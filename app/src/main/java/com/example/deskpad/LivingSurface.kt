@@ -1,0 +1,149 @@
+package com.example.deskpad
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import com.example.deskpad.core.PadFrame
+import com.example.deskpad.core.PadPhase
+
+/**
+ * The whole screen. It sees every touch first, so the light and the press behave the same everywhere and
+ * no control needs code for them.
+ *
+ * Whatever the first finger lands on owns the touch until the last finger lifts:
+ *  - the pad: it stays a trackpad wherever it wanders. Controls stay dark and don't react, not even to
+ *    a second finger, and there is one soft tick on reaching them, for someone not looking.
+ *  - a control: it gives under the finger and gathers the light. Sliding off lets it go.
+ */
+@SuppressLint("ViewConstructor")
+class LivingSurface(context: Context) : FrameLayout(context) {
+
+    private val glow = TouchGlow(resources.displayMetrics.density)
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+
+    /** Where a touch is a trackpad touch. */
+    var pad: View? = null
+
+    /** Panels full of controls, which tick once as a whole rather than at each key. */
+    var panels: List<View> = emptyList()
+
+    /** Stays dark, for the lock screen. */
+    var quiet = false
+        set(value) { field = value; if (value) { glow.clear(); invalidate() } }
+
+    /** The warning on wandering from the pad onto a control. */
+    var tick: () -> Unit = {
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+    }
+
+    private var control: View? = null
+    private var letGo = true
+    private var onPad = false
+    private var over: View? = null
+
+    /** Whether fingers are down. */
+    var touched = false
+        private set
+
+    init {
+        // Otherwise a second finger landing on a button would press it during a scroll.
+        isMotionEventSplittingEnabled = false
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        touched = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        if (!quiet) follow(e)
+        return super.dispatchTouchEvent(e)
+    }
+
+    private fun follow(e: MotionEvent) {
+        val x = e.x; val y = e.y
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val hit = viewAt(this, x, y)
+                onPad = hit === pad
+                control = hit?.takeIf { it !== pad && it.width < width } // not a backdrop
+                over = null
+                control?.let(::press)
+            }
+            MotionEvent.ACTION_MOVE -> if (onPad) {
+                val now = viewAt(this, x, y)?.takeIf { it !== pad }?.let { v -> panels.firstOrNull { it.isShown && holds(it, v) } ?: v }
+                if (now != null && now !== over) tick()
+                over = now
+            }
+        }
+        val phase = when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> PadPhase.DOWN
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> PadPhase.UP
+            else -> PadPhase.MOVE
+        }
+        val held = control
+        val on = held != null && !letGo && e.actionMasked != MotionEvent.ACTION_CANCEL && within(held, x, y)
+        glow.touch(e, PadFrame(phase, e.pointerCount, x, y, e.eventTime), if (held == null) null else on)
+        if (held != null && !letGo && (!on || e.actionMasked == MotionEvent.ACTION_UP)) release(held)
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) control = null
+        invalidate()
+    }
+
+    private fun press(v: View) {
+        letGo = false
+        val by = if (v.width > width / 2) 0.98f else 0.9f
+        v.animate().scaleX(by).scaleY(by).setDuration(60).setInterpolator(null).start()
+        // Keys have their own.
+        if (v !is KeyButton) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+    }
+
+    private fun release(v: View) {
+        letGo = true
+        v.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(OvershootInterpolator()).start()
+    }
+
+    /** Light from the pad lies under the controls, so they stay dark; a press shines over them. */
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        val more = super.drawChild(canvas, child, drawingTime)
+        if (child === pad) light(canvas, over = false)
+        return more
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        light(canvas, over = true)
+    }
+
+    private fun light(canvas: Canvas, over: Boolean) {
+        if (!quiet && glow.draw(canvas, SystemClock.uptimeMillis(), over)) postInvalidateOnAnimation()
+    }
+
+    /** The topmost control at a point, or the pad, or null for something that takes no touches. */
+    private fun viewAt(group: ViewGroup, x: Float, y: Float): View? {
+        for (i in group.childCount - 1 downTo 0) {
+            val v = group.getChildAt(i)
+            val cx = x + group.scrollX - v.left; val cy = y + group.scrollY - v.top
+            if (v.visibility != VISIBLE || cx < 0 || cy < 0 || cx >= v.width || cy >= v.height) continue
+            (v as? ViewGroup)?.let { g -> viewAt(g, cx, cy) }?.let { return it }
+            if (v === pad || v.isClickable) return v
+        }
+        return null
+    }
+
+    private fun holds(panel: View, v: View): Boolean {
+        var p: Any? = v
+        while (p is View) { if (p === panel) return true; p = p.parent }
+        return false
+    }
+
+    private fun within(v: View, x: Float, y: Float): Boolean {
+        val a = IntArray(2); val b = IntArray(2)
+        v.getLocationInWindow(a); getLocationInWindow(b)
+        val left = a[0] - b[0]; val top = a[1] - b[1]
+        return x >= left - slop && y >= top - slop && x <= left + v.width + slop && y <= top + v.height + slop
+    }
+}

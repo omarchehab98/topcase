@@ -77,6 +77,8 @@ the service is on, both the trackpad and keyboard work.
 | Two fingers down while it coasts | Stop it there, with the pointer over it |
 | Tap, then press again and slide | **Grab and drag** (move a window, select text, drag a file) |
 
+Swiping down from the top of the phone doesn't open its notifications while DeskPad is open.
+
 A soft light under your fingers shows what DeskPad made of the touch: gray for moving, blue for a click, purple
 for a right click, teal for scrolling, amber for dragging.
 

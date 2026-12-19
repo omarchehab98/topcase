@@ -125,7 +125,7 @@ class UiCheck {
         val lit = listOf(210 to 290, 210 to 250, 130 to 250, 290 to 260, 210 to 290)
         for ((i, act) in acts.withIndex()) {
             one = if (i == 2 || i == 3) 130f else 210f
-            val pad = TouchpadView(a); val f = FrameLayout(a); a.setContentView(f); f.addView(pad, w, 500); idle(50); act(pad)
+            val inner = TouchpadView(a); val pad = LivingSurface(a).apply { addView(inner); this.pad = inner }; val f = FrameLayout(a); a.setContentView(f); f.addView(pad, w, 500); idle(50); act(pad)
             val b = Bitmap.createBitmap(w, 500, Bitmap.Config.ARGB_8888); Canvas(b).apply { drawColor(0xFF0B0F15.toInt()); pad.draw(this) }
             out.drawBitmap(b, (i * w).toFloat(), 0f, null)
             val got = b.getPixel(lit[i].first, lit[i].second); val want = TouchGlow.color(com.example.deskpad.core.Interaction.entries[i])
@@ -136,6 +136,43 @@ class UiCheck {
             idle(500); b.eraseColor(Color.BLACK); pad.draw(Canvas(b)); assertEquals("$i fades", Color.BLACK, b.getPixel(lit[i].first, lit[i].second))
         }
         File(System.getenv("UICHECK_OUT"), "glow.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    /** The pad owns a touch that starts on it; a control only one that starts on it. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun touchRules() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
+        DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun byDesc(d: String) = all(root).first { it.contentDescription == d && it.isShown }
+        fun mid(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
+        fun touch(action: Int, vararg p: Pair<Float, Float>) {
+            val props = Array(p.size) { i -> MotionEvent.PointerProperties().apply { id = i } }
+            val at = Array(p.size) { i -> MotionEvent.PointerCoords().apply { x = p[i].first; y = p[i].second; pressure = 1f; size = 1f } }
+            val t = android.os.SystemClock.uptimeMillis()
+            MotionEvent.obtain(t, t, action, p.size, props, at, 0, 0, 1f, 1f, 0, 0, 0, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+        }
+        var ticks = 0; root.tick = { ticks++ }
+        var frames = 0; (root.pad as TouchpadView).onPadFrame = { frames++ }
+        val mode = byDesc("System keyboard"); val pad = Pair(500f, 1200f)
+        fun same() = assertEquals("System keyboard", mode.contentDescription)
+        // pad to button: one tick, no press, no click
+        touch(0, pad); touch(2, Pair(500f, 600f)); assertEquals(0, ticks); touch(2, mid(mode)); touch(2, mid(mode)); assertEquals(1, ticks)
+        idle(80); shot(root, "touch-wander"); assertFalse(mode.isPressed); assertEquals(1f, mode.scaleX); touch(1, mid(mode)); idle(50); same(); assertEquals(5, frames)
+        // ... and the button stays as dark as it was, though the light passes under it
+        fun brightest(v: View): Float { val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b)); val m = mid(v)
+            return (-30..30).flatMap { dx -> (-20..20).map { dy -> Color.luminance(b.getPixel(m.first.toInt() + dx, m.second.toInt() + dy)) } }.max() }
+        idle(500); val dark = brightest(mode); touch(0, pad); touch(2, mid(mode)); idle(80); assertEquals(dark, brightest(mode), 0.01f); touch(1, mid(mode)); idle(500); frames = 0
+        // a second finger landing on a button belongs to the pad
+        touch(0, pad); touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), pad, mid(mode)); touch(MotionEvent.ACTION_POINTER_UP or (1 shl 8), pad, mid(mode)); touch(1, pad); idle(50); same()
+        // the status words are trackpad
+        frames = 0; val words = all(root).first { it is TextView && it.isShown && it.text.toString() == "Connect a display" }
+        touch(0, mid(words)); idle(40); shot(root, "touch-words"); touch(1, mid(words)); idle(50); assertEquals(2, frames)
+        // sliding off a button lets it go for good
+        touch(0, mid(mode)); idle(130); assertTrue(mode.scaleX < 0.95f); shot(root, "touch-press")
+        touch(2, pad); touch(2, mid(mode)); touch(1, mid(mode)); idle(400); same(); assertEquals(1f, mode.scaleX, 0.001f); assertEquals(2, frames)
+        // a quick press works and springs back
+        touch(0, mid(mode)); touch(1, mid(mode)); idle(400); assertFalse(mode.contentDescription == "System keyboard"); assertEquals(1f, mode.scaleX, 0.001f)
+        DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
     @Test fun lockHold() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); var n = 0

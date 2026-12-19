@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.Formatter
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -31,6 +32,17 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.example.deskpad.Look.APP_BG
+import com.example.deskpad.Look.ENGAGED
+import com.example.deskpad.Look.GOOD
+import com.example.deskpad.Look.KEY_BG
+import com.example.deskpad.Look.MUTED
+import com.example.deskpad.Look.PAD_BG
+import com.example.deskpad.Look.PANEL_BG
+import com.example.deskpad.Look.RECORDING
+import com.example.deskpad.Look.SPECIAL_BG
+import com.example.deskpad.Look.TEXT
+import com.example.deskpad.Look.WARN
 import com.example.deskpad.core.AndroidKey
 import com.example.deskpad.core.KeyboardMode
 import com.example.deskpad.core.LongPressSymbols
@@ -73,7 +85,7 @@ class MainActivity : Activity() {
     private var lastToast: Toast? = null
     private lateinit var statusBar: LinearLayout
     private lateinit var rowsContainer: LinearLayout
-    private lateinit var root: FrameLayout
+    private lateinit var root: LivingSurface
     private lateinit var keyPreview: TextView
 
     private val handler = Handler(Looper.getMainLooper())
@@ -81,6 +93,8 @@ class MainActivity : Activity() {
     private var wiredService: DeskPadA11yService? = null
     private var resumed = false
     private var yieldingFocus = false
+    private var topInset = 0
+    private var edgeTouch = false
     private var shiftOn = false
     private var page = LETTERS // LETTERS, SYMBOLS, or MORE_SYMBOLS
     private var shiftKey: KeyButton? = null
@@ -121,12 +135,24 @@ class MainActivity : Activity() {
         yieldFocus(false)
         applyKeyboardPolicy()
         closeMenu()
+        guardTop()
         usage.flushNow()
         wiredService?.onState = null
         wiredService?.onManualInput = null
         wiredService?.onPendingDictation = null
         wiredService = null
         handler.removeCallbacksAndMessages(null)
+    }
+
+    /** While DeskPad is open, a swipe from the top edge is a trackpad swipe, not the notification shade. */
+    private fun guardTop() {
+        service?.guardTopEdge(if (resumed) topInset else 0) { e ->
+            val at = IntArray(2); root.getLocationOnScreen(at)
+            e.setLocation(e.rawX - at[0], e.rawY - at[1])
+            // Two windows can't share one touch, so a finger here while another is down doesn't count.
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) edgeTouch = !root.touched
+            if (edgeTouch) root.dispatchTouchEvent(e)
+        }
     }
 
     // ---- input focus ----
@@ -196,6 +222,7 @@ class MainActivity : Activity() {
                 svc.onPendingDictation = { refreshDictation() }
                 refreshDictation()
                 applyKeyboardPolicy()
+                guardTop()
                 touchpad.onPadFrame = { service?.submitPadFrame(it) }
                 svc.onState = { renderState(it) }
             }
@@ -213,6 +240,7 @@ class MainActivity : Activity() {
         if (!ready) yieldFocus(false)
         state = s
         refreshStatus()
+        root.quiet = s.locked
         lockOverlay.visibility = if (s.locked) View.VISIBLE else View.GONE
     }
 
@@ -221,6 +249,8 @@ class MainActivity : Activity() {
         val ready = state?.external != null
         statusDot.color = if (usage.enabled) RECORDING else if (ready) GOOD else WARN
         statusDot.blinking = usage.enabled
+        // Once DeskPad is on, the words are just printed on the trackpad.
+        statusBar.isClickable = service == null
         statusText.text = when {
             state == null -> "Tap to turn on"
             !ready -> "Connect a display"
@@ -362,7 +392,7 @@ class MainActivity : Activity() {
 
     private fun refreshModifiers() {
         for ((m, key) in modifierKeys) {
-            key.setBackgroundColor(if (m in armed) SHIFT_ON else SPECIAL_BG)
+            key.setBackgroundColor(if (m in armed) ENGAGED else SPECIAL_BG)
             key.setTextColor(if (m in armed) TEXT else MUTED)
         }
     }
@@ -370,7 +400,7 @@ class MainActivity : Activity() {
     private fun buildKeyboardPanel(): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF090D12.toInt())
+            setBackgroundColor(PANEL_BG)
             setPadding(dp(8), dp(8), dp(8), dp(12))
             visibility = View.GONE
         }
@@ -644,17 +674,18 @@ class MainActivity : Activity() {
         shiftKey?.apply {
             icon = getDrawable(if (shiftOn) R.drawable.ic_shift_on else R.drawable.ic_shift)
             setTextColor(if (shiftOn) TEXT else MUTED)
-            setBackgroundColor(if (shiftOn) SHIFT_ON else SPECIAL_BG)
+            setBackgroundColor(if (shiftOn) ENGAGED else SPECIAL_BG)
         }
     }
 
     // ---- UI scaffold ----
 
     private fun buildUi(): View {
-        root = FrameLayout(this).apply { setBackgroundColor(APP_BG) }
+        root = LivingSurface(this).apply { setBackgroundColor(APP_BG) }
 
         touchpad = TouchpadView(this).apply { setBackgroundColor(PAD_BG); onRawTouch = { usage.touch(it) } }
         root.addView(touchpad, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.pad = touchpad
 
         statusBar = buildStatusBar()
         pendingCard = buildPendingCard()
@@ -665,6 +696,7 @@ class MainActivity : Activity() {
         }, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
 
         keyboardPanel = buildKeyboardPanel()
+        root.panels = listOf(keyboardPanel)
         root.addView(keyboardPanel, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
 
         // Above the keyboard panel so the bubble is never clipped by it; below the lock overlay.
@@ -683,6 +715,8 @@ class MainActivity : Activity() {
         // navigation bar (3-button or gesture), so its bottom row is never hidden.
         root.setOnApplyWindowInsetsListener { _, insets ->
             val top = insets.getInsets(WindowInsets.Type.statusBars()).top
+            topInset = top
+            guardTop()
             val nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
             statusBar.setPadding(dp(14), top + dp(8), dp(14), dp(10))
             keyboardPanel.setPadding(dp(8), dp(8), dp(8), dp(12) + nav)
@@ -698,6 +732,7 @@ class MainActivity : Activity() {
         val index = root.indexOfChild(old)
         root.removeView(old)
         keyboardPanel = buildKeyboardPanel().apply { visibility = old.visibility }
+        root.panels = listOf(keyboardPanel)
         root.addView(keyboardPanel, index, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         refreshModifiers()
         refreshDictation()
@@ -710,6 +745,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(10))
             setOnClickListener { openAccessibilitySettings() }
+            isClickable = false
         }
         bar.addView(iconButton(R.drawable.ic_menu, "Menu") { openMenu() })
         statusDot = StatusDot(this, WARN)
@@ -767,7 +803,7 @@ class MainActivity : Activity() {
             menuItem(R.drawable.ic_share, "Share logs", size, some) { shareLogs() }
             menuItem(R.drawable.ic_delete, "Delete logs", enabled = some) { confirmDelete(size) }
         }
-        menuCard.addView(View(this).apply { setBackgroundColor(SHIFT_ON) },
+        menuCard.addView(View(this).apply { setBackgroundColor(ENGAGED) },
             LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(6), 0, 0) })
         menuCard.addView(TextView(this).apply {
             text = "DeskPad ${BuildConfig.VERSION_NAME.substringBefore('-')}"
@@ -848,14 +884,6 @@ class MainActivity : Activity() {
         const val MATCH = FrameLayout.LayoutParams.MATCH_PARENT
         const val WRAP = FrameLayout.LayoutParams.WRAP_CONTENT
 
-        val APP_BG = 0xFF0D1117.toInt()
-        val PAD_BG = 0xFF0B0F15.toInt()
-        val APP_SURFACE = 0xFF151C26.toInt()
-        val TEXT = 0xFFD7DEE7.toInt()
-        val MUTED = 0xFF7D8894.toInt()
-        val WARN = 0xFFD29922.toInt()
-        val GOOD = 0xFF3FB950.toInt()
-        val RECORDING = 0xFFF85149.toInt()
         // Key heights, and the whole panel's height at full size, in dp.
         const val KEY_DP = 46
         const val SMALL_KEY_DP = 36
@@ -863,8 +891,5 @@ class MainActivity : Activity() {
         const val PANEL_DP = 5 * 46 + 3 * 36 + 8 * 4 + 40 + 20
         const val MAX_PANEL_FRACTION = 0.7f
 
-        val KEY_BG = 0xFF1B2531.toInt()
-        val SPECIAL_BG = 0xFF141B24.toInt()
-        val SHIFT_ON = 0xFF2D3B4E.toInt()
     }
 }

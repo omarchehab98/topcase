@@ -23,6 +23,34 @@ that person, the person wins.
 6. **Proven, then shipped.** Changes to how the pointer or scrolling feels are judged on recorded use, not
    on taste alone. See [USAGE_DATA.md](USAGE_DATA.md).
 
+## Design system: one living surface
+
+The phone is dark and still until touched. Light is how it answers. `LivingSurface` gives every control this
+behavior, so nothing needs its own.
+
+**Light.** Every finger glows, wherever it is. On the pad the light is wide and lies under the controls. On a control
+it gathers, shines over it and bursts on release.
+
+| Color | Means |
+|---|---|
+| Gray | Moving, or a press let go |
+| Blue | Click or press |
+| Purple | Right click |
+| Teal | Scrolling |
+| Amber | Dragging |
+| Red | Recording, and nothing else |
+
+**Touch.** Most of the time the user isn't looking at the phone. What the first finger lands on owns the touch:
+
+- Started on the pad: it is a trackpad until the last finger lifts. Controls it crosses don't react or light up.
+- Started on a control: the control gives a little and presses on release. Sliding off lets it go for good.
+
+**Haptics.** The trackpad is silent. Reaching a control from the pad is one soft tick, a warning not to expect the
+pad there. A press is a key tap.
+
+**Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
+icon or a word, muted until it is on.
+
 ## Predictive assist
 
 A plain trackpad leaves a large monitor slow to cross and small buttons fiddly to hit. Assist uses what DeskPad can already read, the

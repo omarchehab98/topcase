@@ -45,7 +45,10 @@ com.example.deskpad
     ├── CursorOverlay.kt       the overlay window on the external display
     ├── CursorView.kt          draws the cursor
     ├── TouchpadView.kt        captures phone touches → PadFrames
+    ├── LivingSurface.kt       the whole screen: who owns a touch, press feel, light
     ├── TouchGlow.kt           light under the fingers, colored by interaction
+    ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
+    ├── Look.kt                colors
     ├── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, lock button
     └── DeskPadIme.kt          a bundled IME (not on the main path; see "Keyboard")
 ```

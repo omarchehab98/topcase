@@ -1,5 +1,6 @@
 package com.example.deskpad
 
+import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,13 +13,14 @@ import com.example.deskpad.core.PadFrame
 import com.example.deskpad.core.PadPhase
 
 /**
- * Soft light under each finger, colored by what the touch is doing. It fades when the fingers lift, and
- * a click swells first so it can be told from simply letting go.
+ * Soft light under each finger, colored by what the touch is doing. It shines on whatever is there, fades
+ * when the fingers lift, and swells first for a click, so that can be told from simply letting go.
+ * On a control it gathers: smaller and brighter.
  */
 class TouchGlow(density: Float) {
 
     private class Spot(val x: Float, val y: Float)
-    private class Fading(val spot: Spot, val kind: Interaction, val since: Long)
+    private class Fading(val spot: Spot, val kind: Interaction, val since: Long, val size: Float, val over: Boolean)
 
     private val radius = 80 * density
     private val tracker = InteractionTracker()
@@ -26,38 +28,53 @@ class TouchGlow(density: Float) {
     private val fading = ArrayDeque<Fading>()
     private var kind = Interaction.MOVE
     private var down = false
+    private var over = false // this touch is on a control
+    private var gatherSince = 0L // 0 when not on a control
     private val paints = Interaction.entries.associateWith { k ->
         val c = color(k)
         Paint().apply {
             // A circle of radius 1, scaled when drawn.
             shader = RadialGradient(0f, 0f, 1f, intArrayOf(c, fade(c, 0.45f), fade(c, 0f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            blendMode = BlendMode.PLUS
         }
     }
 
-    fun touch(e: MotionEvent, frame: PadFrame) {
-        kind = tracker.onFrame(frame)
+    /** [pressing]: null on the pad; on a control, whether lifting now would press it. */
+    fun touch(e: MotionEvent, frame: PadFrame, pressing: Boolean?) {
+        val seen = tracker.onFrame(frame)
+        kind = when (pressing) { null -> seen; true -> Interaction.CLICK; false -> Interaction.MOVE }
         if (frame.phase == PadPhase.DOWN) down = true
+        over = pressing != null
+        if (pressing != true) gatherSince = 0L else if (gatherSince == 0L) gatherSince = frame.timeMs
         if (!down) return // a finger left over after the gesture ended does nothing, so it doesn't glow
         fingers = List(e.pointerCount) { Spot(e.getX(it), e.getY(it)) }
         if (frame.phase == PadPhase.UP) {
             down = false
-            for (f in fingers) fading.addLast(Fading(f, kind, frame.timeMs))
+            for (f in fingers) fading.addLast(Fading(f, kind, frame.timeMs, gather(frame.timeMs), over))
             while (fading.size > MAX_FADING) fading.removeFirst()
             fingers = emptyList()
+            gatherSince = 0L
         }
     }
 
-    /** Returns whether it needs drawing again. */
-    fun draw(canvas: Canvas, now: Long): Boolean {
+    fun clear() { fingers = emptyList(); fading.clear(); down = false; gatherSince = 0L }
+
+    private fun gathered(now: Long) = if (gatherSince == 0L) 0f else ((now - gatherSince) / GATHER_MS).coerceIn(0f, 1f)
+    private fun gather(now: Long) = 1f - 0.45f * gathered(now)
+
+    /** Draws the light of presses ([over]) or of the pad. Returns whether it needs drawing again. */
+    fun draw(canvas: Canvas, now: Long, over: Boolean): Boolean {
         while (fading.isNotEmpty() && now - fading.first().since > FADE_MS) fading.removeFirst()
         for (f in fading) {
+            if (f.over != over) continue
             val t = ((now - f.since) / FADE_MS.toFloat()).coerceIn(0f, 1f)
             val tapped = f.kind == Interaction.CLICK || f.kind == Interaction.RIGHT_CLICK
-            val size = if (tapped) 1f + 0.5f * (1 - (1 - t) * (1 - t)) else 1f
+            val size = if (tapped) f.size + 0.5f * (1 - (1 - t) * (1 - t)) else f.size
             spot(canvas, f.spot, f.kind, size, (if (tapped) TAP_ALPHA else HOLD_ALPHA) * (1 - t))
         }
-        for (f in fingers) spot(canvas, f, kind, 1f, HOLD_ALPHA)
-        return fading.isNotEmpty()
+        val g = gathered(now)
+        if (over == this.over) for (f in fingers) spot(canvas, f, kind, gather(now), HOLD_ALPHA + (TAP_ALPHA - HOLD_ALPHA) * g)
+        return fading.isNotEmpty() || (fingers.isNotEmpty() && gatherSince != 0L && g < 1f)
     }
 
     private fun spot(canvas: Canvas, s: Spot, kind: Interaction, size: Float, alpha: Float) {
@@ -72,19 +89,19 @@ class TouchGlow(density: Float) {
 
     companion object {
         const val FADE_MS = 350L
+        private const val GATHER_MS = 120f
         private const val HOLD_ALPHA = 0.5f
         private const val TAP_ALPHA = 0.9f
         private const val MAX_FADING = 10
 
         private fun fade(c: Int, a: Float) = Color.argb((a * 255).toInt(), Color.red(c), Color.green(c), Color.blue(c))
 
-        /** Red is left out: it means recording. */
         fun color(kind: Interaction) = when (kind) {
-            Interaction.MOVE -> 0xFF8B98A8.toInt()        // gray
-            Interaction.CLICK -> 0xFF58A6FF.toInt()       // blue
-            Interaction.RIGHT_CLICK -> 0xFFBC8CFF.toInt() // purple
-            Interaction.SCROLL -> 0xFF39C5CF.toInt()      // teal
-            Interaction.DRAG -> 0xFFE3A03A.toInt()        // amber
+            Interaction.MOVE -> Look.MOVING
+            Interaction.CLICK -> Look.CLICKING
+            Interaction.RIGHT_CLICK -> Look.RIGHT_CLICKING
+            Interaction.SCROLL -> Look.SCROLLING
+            Interaction.DRAG -> Look.DRAGGING
         }
     }
 }
