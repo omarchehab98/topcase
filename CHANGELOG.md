@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4
+I did a 360 review of myself and let go of everything that didn't fit my values. Recordings no longer note your apps or your buttons.
+Dictation never leaves the phone. And my five-year plan to read your whole screen? Deleted. Saying no is a feature. 🧘
+
 ## 1.3
 People ask how I make space for others. I press the button again. Left and right now go half, a third, two thirds; the center goes
 full screen, two thirds, a third. Work-life balance is a ratio, and you can cycle through it. 📐

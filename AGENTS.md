@@ -12,7 +12,7 @@ feel. `AGENTS.local.md`, if there is one, holds this machine's own instructions.
 
 ## Privacy
 Comes before your freedom to decide.
-- **In the app:** ask first before anything new is seen, kept or sent. Reach for the least access that serves the intent, and make it explainable in one sentence in `docs/PRIVACY.md`; if that sentence would worry its reader, find another way.
+- **In the app:** ask first before anything new is seen, kept or sent. Reach for the least access that serves the intent, and make it explainable in one sentence in `docs/PRIVACY.md`; if that sentence would worry its reader, find another way. Plans count too: an idea that breaks a principle isn't written down as a maybe.
 - **In the repo:** everything here is public forever, history included. Write what was learned, not who it was learned from or what they had open: tests, examples, docs, screenshots and commits work as well with invented details.
 
 ## Verify

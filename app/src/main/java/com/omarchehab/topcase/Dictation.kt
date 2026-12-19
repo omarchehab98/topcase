@@ -1,5 +1,6 @@
 package com.omarchehab.topcase
 
+import android.annotation.TargetApi
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -13,8 +14,8 @@ import android.util.Log
 
 /**
  * Speech-to-text for the mic button, via the phone's own [SpeechRecognizer]. Listens utterance after
- * utterance until stopped or until nobody speaks. Prefers the on-device recognizer; falls back to the
- * phone's default one (which may use the network) when on-device has no model for the language.
+ * utterance until stopped or until nobody speaks. Only the recognizer that works on the phone is used: the
+ * usual one may send what was said over the network.
  *
  * Main thread only, as SpeechRecognizer requires.
  */
@@ -26,8 +27,6 @@ class Dictation(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
-    private var onDevice = false
-    private var onDeviceUnusable = false
     private var stopping = false
 
     /** True from [start] until the last words have arrived. */
@@ -35,17 +34,11 @@ class Dictation(
 
     fun start() {
         if (active) return
-        onDevice = !onDeviceUnusable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-        if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(context)) {
-            onProblem("No speech recognition service on this phone")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            onProblem("This phone can't dictate without the internet")
             return
         }
-        val r = if (onDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        } else {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        }
+        val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         recognizer = r
         stopping = false
         r.setRecognitionListener(Listener(r))
@@ -80,6 +73,14 @@ class Dictation(
         }
     }
 
+    /** Asks the phone for its language's speech model, which Android gets by itself. */
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun download() {
+        val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        r.triggerModelDownload(intent())
+        main.postDelayed({ r.destroy() }, DOWNLOAD_MS)
+    }
+
     private inner class Listener(private val r: SpeechRecognizer) : RecognitionListener {
         private val current get() = recognizer === r // ignore callbacks from a cancelled session
 
@@ -99,21 +100,20 @@ class Dictation(
 
         override fun onError(error: Int) {
             if (!current) return
-            Log.w(TAG, "speech error $error, onDevice=$onDevice")
+            Log.w(TAG, "speech error $error")
             onWords("", true) // end the utterance, keeping whatever was already written
             val wasStopping = stopping
-            val wasOnDevice = onDevice
             cancel()
             if (wasStopping) return
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> Unit // silence
-                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                    if (wasOnDevice) { onDeviceUnusable = true; start() }
-                    else onProblem("Speech recognition doesn't support this language")
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) download()
+                    onProblem("Getting your language ready. Try again in a minute")
+                }
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> onProblem("This phone can't dictate your language without the internet")
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onProblem("Microphone permission is off")
-                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                    onProblem("Speech recognition needs a connection")
-                else -> onProblem("Dictation stopped (error $error)")
+                else -> onProblem("Dictation stopped")
             }
         }
 
@@ -125,5 +125,8 @@ class Dictation(
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
-    private companion object { const val TAG = "TopcaseDictation" }
+    private companion object {
+        const val TAG = "TopcaseDictation"
+        const val DOWNLOAD_MS = 10_000L // to pass the request on; the download itself is Android's
+    }
 }

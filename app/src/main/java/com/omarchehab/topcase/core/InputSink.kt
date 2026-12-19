@@ -13,5 +13,4 @@ interface InputSink {
     /** The fingers left the pad without flicking: let go of what [scroll] is holding. */
     fun scrollEnd()
     fun flick(displayId: Int, x: Float, y: Float, speed: Float)
-    fun key(displayId: Int, keyCode: Int, metaState: Int, down: Boolean)
 }

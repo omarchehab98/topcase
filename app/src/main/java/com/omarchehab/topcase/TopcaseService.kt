@@ -38,7 +38,6 @@ import com.omarchehab.topcase.core.InputPipeline
 import com.omarchehab.topcase.core.KeyMapper
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.PadFrame
-import com.omarchehab.topcase.core.PadPhase
 import com.omarchehab.topcase.core.PauseController
 import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.TextEdit
@@ -118,7 +117,6 @@ class TopcaseService : AccessibilityService() {
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
         instance = this
-        applyUsageRecording()
         refreshDisplays()
     }
 
@@ -147,9 +145,6 @@ class TopcaseService : AccessibilityService() {
     fun submitPadFrame(frame: PadFrame) {
         val displayId = targetDisplayId
         if (displayId == INVALID) return
-        if (frame.phase == PadPhase.DOWN && frame.pointerCount == 1) {
-            usage.snapshot { windowsOnAllDisplays.get(displayId).orEmpty() }
-        }
         for (action in gestures.onFrame(frame)) {
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
@@ -258,7 +253,7 @@ class TopcaseService : AccessibilityService() {
             leaveClickedField()
             true
         } catch (e: RuntimeException) { // uninstalled, or not allowed on that display
-            Log.e("TopcaseDock", "can't open $id", e)
+            Log.e("TopcaseDock", "can't open an app: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -272,7 +267,7 @@ class TopcaseService : AccessibilityService() {
             leaveClickedField()
             true
         } catch (e: RuntimeException) { // no browser, or not allowed on that display
-            Log.e("TopcaseLink", "can't open ${page.data}", e)
+            Log.e("TopcaseLink", "can't open a link: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -805,20 +800,8 @@ class TopcaseService : AccessibilityService() {
         main.post { onState?.invoke(s) }
     }
 
-    /** Asks for word of windows coming and going and, only while recording usage, of scrolling. */
-    fun applyUsageRecording() {
-        val info = serviceInfo ?: return
-        val on = usage.enabled
-        info.eventTypes = AccessibilityEvent.TYPE_WINDOWS_CHANGED or (if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0)
-        info.notificationTimeout = if (on) 0 else 100
-        serviceInfo = info
-    }
-
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        when (event?.eventType) {
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> usage.scrolled(event)
-            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> lookSoon()
-        }
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) lookSoon()
     }
     override fun onInterrupt() {}
 

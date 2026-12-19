@@ -925,7 +925,6 @@ class MainActivity : Activity() {
         menuDivider()
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
-            service?.applyUsageRecording()
             refreshStatus()
         }
         // Nothing to share or delete yet: grayed while recording, since logs are on their way, else left out.

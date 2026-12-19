@@ -220,10 +220,6 @@ class AccessibilityInputSink(
         Log.e(TAG, "gesture failed", t); false
     }
 
-    override fun key(displayId: Int, keyCode: Int, metaState: Int, down: Boolean) {
-        // Text goes through the service's keyboard path, not here.
-    }
-
     // ---- one-shot strokes (tap / right-click) ----
 
     private fun dispatchStroke(displayId: Int, x1: Float, y1: Float, x2: Float, y2: Float, durMs: Long) {

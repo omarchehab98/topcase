@@ -24,9 +24,6 @@ class InputPipelineTest {
         override fun scroll(displayId: Int, x: Float, y: Float, hScroll: Float, vScroll: Float) {
             calls += Call("scroll", listOf(displayId, x, y, hScroll, vScroll))
         }
-        override fun key(displayId: Int, keyCode: Int, metaState: Int, down: Boolean) {
-            calls += Call("key", listOf(displayId, keyCode, metaState, down))
-        }
     }
 
     private fun build(pause: PauseController): Pair<InputPipeline, FakeInputSink> {

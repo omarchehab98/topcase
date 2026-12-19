@@ -1,7 +1,7 @@
 # Usage data: what it is for and how it is used
 
-The goal is to learn what the user meant to do, so the trackpad can help. That takes three things together:
-what the finger did, what was there to aim at, and whether it worked.
+The goal is a trackpad that does what the hand expects. What the finger did, what Topcase made of it and what the finger did next
+say enough for that, so nothing else is recorded.
 
 ## What is recorded
 
@@ -11,19 +11,17 @@ Recording is off until the user turns it on in the menu. `UsageRecorder.kt` docu
 |---|---|
 | Finger | Position, time and number of fingers, including the points Android batches between frames |
 | Action | What Topcase made of it: move, click, scroll, flick, drag, and where the pointer was |
-| Targets | Position, size and type of the buttons, fields and lists on the monitor, as a gesture begins |
-| Result | How far the app scrolled, where it reports that |
-| Context | App package names, monitor size, Topcase version |
+| Context | Monitor size, Topcase version |
 
-Never recorded: typed or dictated text, the clipboard, on-screen words, window titles, view ids or
-screenshots. Adding any of these needs the user's explicit yes. [PRIVACY.md](PRIVACY.md) says the same to the person recorded.
+Never recorded: anything on the screen, be it text, apps, windows or buttons. Versions before 1.4 also noted apps and the places of
+buttons, so treat those logs with care.
 
 ## Signs that something went wrong
 
 Nobody labels their own mistakes, so they are inferred from what happens next:
 
-- **Missed click:** another click close by within about two seconds, or a click on nothing clickable.
-- **Overshoot:** the pointer passes the target and comes back.
+- **Missed click:** another click close by within about two seconds.
+- **Overshoot:** the pointer passes the place it ends up clicking and comes back.
 - **Slow aim:** many tiny movements just before a click.
 - **Scroll trouble:** several flicks in a row, or scrolling back straight after one.
 - **Wrong gesture:** a tap that became a move, or a scroll that became a right click.
@@ -34,7 +32,7 @@ before relying on its numbers.
 ## How a change is judged
 
 1. **Measure the current version:** missed clicks per 100 clicks, time from first movement to click for a
-   given distance and target size, and flicks per long scroll.
+   given distance, and flicks per long scroll.
 2. **Replay** recorded sessions through the change. Keep some sessions aside that it was not tuned on.
 3. **Ship it only if it beats the current version** on those sessions.
 4. **Confirm in use.** A replay can't show how the user would have reacted to a pointer that behaved
@@ -67,9 +65,3 @@ under them. 0.9.1 stops it as they land, not on a tap, which that second was too
   buttons around the finger would be. 49 were followed by another move, half within 0.4 s. So buttons that appear on every lift
   would flicker and catch clicks.
 - 9 of 100 one-finger touches paused 400 ms or more, all of them moves. So resting is free to mean something.
-
-## Known limits
-
-- Targets are read at most once a second, up to 800 elements or 200 ms, so a busy page can be incomplete and
-  a click can land on something newer than the last reading.
-- Some apps describe their elements badly or report no scroll distance.

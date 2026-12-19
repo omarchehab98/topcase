@@ -31,7 +31,7 @@ You need an Android phone with desktop mode, such as a recent Pixel.
 ## Private
 
 Topcase has no internet permission, so it can't send anything anywhere. What you type, say or copy is never stored.
-Dictation uses Android's speech service, on the phone wherever it can.
+Dictation happens on the phone, or not at all.
 To click and type on the monitor it needs Android's accessibility permission, which is a lot of trust:
 [here is exactly what it sees and keeps](docs/PRIVACY.md), and the code to check it.
 

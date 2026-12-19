@@ -76,28 +76,10 @@ It borrows what phone keyboards proved and stops where effort outgrows comfort: 
 when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
 middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button. Swipe typing, autocorrect and suggestions are out; Gboard has them, one tap away.
 
-## Predictive assist
+## The pointer
 
-A plain trackpad leaves a large monitor slow to cross and small buttons fiddly to hit. Assist uses what Topcase can already read, the
-position of every button and field, to close that gap. In this order:
-
-1. **Pointer and scroll tuned to the user** (first version in 0.9). Fast for long moves, precise for short ones. Flick strength
-   that matches how far the user usually wants to go.
-2. **Gentle pull.** Near the button the user is heading for, the pointer slows and drifts slightly toward it,
-   like a light magnet. No interface at all; there are just fewer misses.
-3. **Scroll that lands.** A flick glides to a natural stop, such as the end of the page or the next section,
-   when one is close to where it would have stopped anyway.
-4. **Ghost target.** When a prediction is strong, a faint outline appears around the button and a tap clicks
-   it, so a trip across the screen becomes a flick and a tap. This waits until predictions are right most of
-   the time, because it is the only step that can click something the pointer isn't on.
-
-Rules for all of them:
-
-- What a tap will click is always visible before the tap: the pointer, or the outline.
-- Pulling away, or pausing, drops the prediction at once.
-- With no confident prediction, the trackpad behaves exactly as it does without assist.
-- Dragging and text selection get no pull. Precision there is the user's.
-- Prediction runs on the phone.
+Precise when slow, fast when quick, and a flick goes about as far as the hand expects. It is tuned on the finger alone: it never
+reads the screen to guess what is meant, and only ever clicks where the pointer is.
 
 ## Brand
 
@@ -106,10 +88,3 @@ Rules for all of them:
   that connects a MacBook to a monitor. Be honest about what won't work.
 - **Icon:** one bold flat shape, readable at any size.
 - **Credit:** Claude first, then DeskPad.
-
-## Ideas not yet agreed
-
-**Spoken requests.** Hold the mic and ask for something ("open my last email from Sam"), and a small model
-such as Claude Haiku 5.5 does it using the elements on screen, showing each step and asking before it sends,
-buys or deletes anything. It would need internet access and would send what is on the monitor to Anthropic
-while a request runs, which changes what Private promises. It needs the user's explicit yes before any of it is built.

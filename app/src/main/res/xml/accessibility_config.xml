@@ -5,9 +5,10 @@
    - canRetrieveWindowContent  → the keyboard relay: find + set the text of the focused desktop field
    - flagRetrieveInteractiveWindows → reach the monitor's windows to find that field
    - flagInputMethodEditor          → send real keys (ESC, arrows, CTRL combos) to the focused field
-  Event types are asked for at run time: windows coming and going, and scrolling while the user records usage.
+   - typeWindowsChanged             → know which apps have a window, for the Dock. No event with content is asked for.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagInputMethodEditor"
     android:canPerformGestures="true"

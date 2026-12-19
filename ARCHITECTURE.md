@@ -103,8 +103,7 @@ drag state machines below stay lock-free.
 
 ## The load-bearing techniques
 
-These are the non-obvious parts that make Topcase work on a second display. Each was validated
-against a logging test surface on a real secondary display.
+These are the non-obvious parts that make Topcase work on a second display.
 
 ### Keyboard: typing into the field
 
@@ -142,7 +141,7 @@ marked stale and typing follows input focus instead of the last click, since TAB
 
 ### Dictation
 
-`Dictation` wraps `SpeechRecognizer`; `DictationSpan` (core) replaces each partial guess with the next,
+`Dictation` wraps the `SpeechRecognizer` that works on the phone, and no other; `DictationSpan` (core) replaces each partial guess with the next,
 written through the same `ACTION_SET_TEXT` path as the keys. Text typed in Gboard is re-read first so it
 isn't overwritten. With no field to write to, words go to `DictationBuffer` and are flushed after the next
 click that focuses one.
@@ -150,7 +149,7 @@ click that focuses one.
 ### Enter that actually submits
 
 `ACTION_IME_ENTER` returns `true` even on an unfocused field while doing nothing — a false positive.
-So Enter uses two paths (validated with an editor-action test field):
+So Enter uses two paths:
 
 1. If a **Send/Search/Go button sits on the field's row** (chat, search), click it — reliable and
    needs no focus.
@@ -185,9 +184,8 @@ stopped would take a still touch for a tap.
 
 ### Usage recording
 
-`UsageRecorder` is off until the user turns it on. It formats on the main thread and writes on its own thread.
-As a gesture begins it notes the elements on the monitor (at most once a second, with limits on count and time),
-so a later click can be matched to what was aimed at. `core/UsageStore` splits and caps the files, and
+`UsageRecorder` is off until the user turns it on. It notes touches and what they became, and nothing from the screen. It formats on
+the main thread and writes on its own. `core/UsageStore` splits and caps the files, and
 `ShareProvider` serves only the exported zip.
 
 ### The pointer
@@ -208,8 +206,8 @@ tap can't re-enable input.
 ## Permissions summary
 
 - **AccessibilityService** — the only meaningful permission; scoped to `canPerformGestures`,
-  `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, asked only for word of windows coming
-  and going (so the Dock knows what can quit) and, while the user records usage, of scrolling.
+  `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, told only of windows coming and going, so the
+  Dock knows what can quit.
 - **RECORD_AUDIO** — requested the first time the microphone button is used.
 - **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW` or root.
 - What each is used for, and what is kept, is in [docs/PRIVACY.md](docs/PRIVACY.md).

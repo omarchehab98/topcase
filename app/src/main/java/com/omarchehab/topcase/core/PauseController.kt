@@ -11,7 +11,4 @@ class PauseController {
     fun pause() { paused = true }
 
     fun resume() { paused = false }
-
-    /** Returns [actions] unchanged unless paused; an empty list while paused. */
-    fun <T> gate(actions: List<T>): List<T> = if (paused) emptyList() else actions
 }
