@@ -54,16 +54,20 @@ right click. Anything continuous is silent.
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
 icon or a word, muted until it is on.
 
-**Reach.** The controls at the top are far from a thumb, so they come to it. Rest a finger on the trackpad and they fan out
-around it. Lift and tap one, or move on and they are gone. A rest was free to mean something; a lift wasn't (see
-[USAGE_DATA.md](USAGE_DATA.md)).
+**Reach.** What changes the whole phone shouldn't be a trip for the thumb, so it comes to it. Lift a finger after moving the
+pointer and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
+a tap or stroke that comes at once is the trackpad's, as if they weren't there (see [USAGE_DATA.md](USAGE_DATA.md)).
+
+**Modes.** A trackpad that behaves differently has to say so: reader mode shows its mark at the top for as long as it is
+on, and pressing the mark ends it. The usual mode shows nothing.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
 shorten a word: "Applications", "Control".
 
 ## The Dock
 
-One of the three things the bottom of the phone can offer, next to Gboard and Topcase's keyboard. It does what
+The bottom of the phone is always one of two things: the Dock or the keyboard. Both have the switch between them and the
+microphone in the same corner. The Dock does what
 Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
 for the front window. It starts empty, with outlines that invite the first apps. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
@@ -77,7 +81,8 @@ thirds at the sides; full screen, two thirds, a third in the center. Window list
 
 It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
 when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
-middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button. Swipe typing, autocorrect and suggestions are out; Gboard has them, one tap away.
+middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button. Swipe typing, autocorrect and suggestions are out; for anything long there is the
+microphone.
 
 ## The pointer
 

@@ -108,6 +108,7 @@ class UiCheck {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }
     private fun idle(ms: Long) = Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun show(a: MainActivity, p: com.omarchehab.topcase.core.Panel) { MainActivity::class.java.declaredMethods.first { it.name == "show" }.apply { isAccessible = true }.invoke(a, p); idle(50) }
     private fun shot(root: View, name: String) {
         val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b))
         File(System.getenv("UICHECK_OUT"), "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -119,8 +120,7 @@ class UiCheck {
         fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString() == t }
         fun shown(t: String) = all(root).any { it is Button && it.text.toString() == t && it.isShown }
         idle(50); assertFalse(shown("q")); assertFalse(shown("Escape")); assertFalse(shown("Copy"))
-        all(root).first{it.contentDescription=="System keyboard"}.performClick(); idle(50); assertFalse(shown("q")); shot(root, "$name-dock-empty")
-        all(root).first{it.contentDescription=="Dock"}.performClick(); idle(50)
+        shot(root, "$name-dock-empty"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
         assertTrue(shown("q")); assertTrue(shown("Escape")); assertFalse(shown("Copy"))
         btn("Control").performClick(); idle(50); shot(root, name)
         fun keyTouch(t: String, act: Int) { val k = btn(t); val at = IntArray(2).also(k::getLocationInWindow); val now = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(now, now, act, at[0] + k.width / 2f, at[1] + k.height / 2f, 0)) }
@@ -191,7 +191,7 @@ class UiCheck {
         val h = (btn("Escape").parent.parent as View).height
         btn("?123").performClick(); idle(50); shot(root, "$name-sym"); assertEquals(h, (btn("Escape").parent.parent as View).height)
         btn("=\\<").performClick(); idle(50); assertEquals(h, (btn("Escape").parent.parent as View).height)
-        all(root).first{it.contentDescription=="Keyboard"}.performClick(); idle(50); assertFalse(shown("Escape")); assertFalse(shown("Copy"))
+        show(a, com.omarchehab.topcase.core.Panel.DOCK); assertFalse(shown("Escape")); assertFalse(shown("Copy"))
     }
     /** By day: the same screens in light colors, to look at. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun day() {
@@ -199,11 +199,10 @@ class UiCheck {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         fun byDesc(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         idle(50); assertFalse(Look.dark)
-        byDesc("System keyboard").performClick(); idle(50); shot(root, "day-dock")
-        byDesc("Dock").performClick(); idle(50); shot(root, "day-keyboard")
+        shot(root, "day-dock"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); shot(root, "day-keyboard")
         byDesc("Menu").performClick(); repeat(6) { Thread.sleep(40); idle(40) }; shot(root, "day-menu")
     }
-    /** Rest a finger and the far controls come to it. */
+    /** Lift after moving the pointer and the far controls come to the finger. */
     private fun fan(name: String) {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
@@ -211,23 +210,62 @@ class UiCheck {
         val passed = ArrayList<com.omarchehab.topcase.core.PadFrame>(); pad.onPadFrame = { f -> fan.onFrame(f) { passed += it } }
         fun panel() = MainActivity::class.java.getDeclaredMethod("getPanel").apply { isAccessible = true }.invoke(a).toString()
         fun touch(act: Int, x: Float, y: Float) { val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, x, y, 0)) }
+        fun two(act: Int, x: Float, y: Float) {
+            val props = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i } }
+            val at = Array(2) { i -> MotionEvent.PointerCoords().apply { this.x = x + 150 * i; this.y = y; pressure = 1f; size = 1f } }
+            val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, 2, props, at, 0, 0, 1f, 1f, 0, 0, 0, 0))
+        }
+        val second = MotionEvent.ACTION_POINTER_DOWN or (1 shl 8); val lift = MotionEvent.ACTION_POINTER_UP or (1 shl 8)
         fun at(d: String) = (0 until fan.childCount).map { fan.getChildAt(it) }.first { it.contentDescription == d }.let { Pair(it.x + it.width / 2f, it.y + it.height / 2f) }
-        val x = root.width / 2f; val y = root.height / 2f; idle(50)
-        touch(0, x, y); touch(1, x, y); idle(900); assertFalse(fan.isOpen) // a tap
-        touch(0, x - 200, y); touch(2, x, y); idle(300); touch(2, x + 30, y); idle(300); assertFalse(fan.isOpen) // moving on
-        touch(2, x, y); idle(700); assertTrue(fan.isOpen); shot(root, "$name-fan"); assertEquals(3, fan.childCount)
-        touch(2, x + 60, y); idle(200); assertFalse(fan.isOpen); assertEquals(0, fan.childCount); touch(1, x + 60, y); idle(500) // gone on moving
-        touch(0, x, y); idle(700); touch(1, x, y); idle(300); assertTrue(fan.isOpen) // stays once lifted
-        passed.clear(); at("Dock").let { touch(0, it.first, it.second); touch(1, it.first, it.second) }; idle(300)
-        assertTrue("no click on the monitor", passed.isEmpty()); assertEquals("DOCK", panel()); assertFalse(fan.isOpen)
-        val up = root.height * 0.45f
-        touch(0, x, up); idle(700); touch(1, x, up); idle(300); shot(root, "$name-fan-dock"); passed.clear()
-        at("Keyboard").let { touch(0, it.first, it.second); assertTrue(passed.isEmpty()); touch(2, it.first - 90, it.second); touch(1, it.first - 90, it.second) } // a move that starts on a button
-        assertEquals(3, passed.size); assertEquals("DOCK", panel()); idle(300)
-        touch(0, x, up); idle(700); touch(1, x, up); idle(300); at("Dock").let { touch(0, it.first, it.second); touch(1, it.first, it.second) }; idle(300); assertEquals("SYSTEM_KEYBOARD", panel()) // again closes it
-        touch(0, x, y); idle(700); touch(1, x, y); idle(300); passed.clear(); touch(0, x, y + 10); touch(1, x, y + 10); assertEquals(2, passed.size); assertFalse(fan.isOpen) // a click beside them is a click
-        idle(300); touch(0, x, y); idle(700); touch(1, x, y); idle(3500); assertFalse(fan.isOpen) // unused, they leave
-        touch(0, root.width - 6f, y); idle(700); shot(root, "$name-fan-edge"); touch(1, root.width - 6f, y)
+        fun tap(p: Pair<Float, Float>) { touch(0, p.first, p.second); touch(1, p.first, p.second) }
+        fun tap(d: String) { tap(at(d)); idle(300) }
+        fun move(x: Float, y: Float) { touch(0, x - 100, y); touch(2, x - 50, y); touch(2, x, y); touch(1, x, y) }
+        fun scroll(x: Float, y: Float) { touch(0, x, y); two(second, x, y); two(2, x, y + 100); two(lift, x, y + 100); touch(1, x, y + 100) }
+        val x = root.width / 2f; val top = all(root).first { it is ImageButton && it.contentDescription == "Menu" }.height
+        val y = (top + all(root).filterIsInstance<DockPanel>().single().top) / 2f + 60; idle(50)
+        tap(Pair(x, y)); idle(1000); assertFalse(fan.isOpen) // not after a tap
+        touch(0, x, y); idle(1000); assertFalse(fan.isOpen); touch(1, x, y); idle(1000); assertFalse(fan.isOpen) // nor a rest
+        touch(0, x - 200, y); touch(2, x, y); idle(1500); assertFalse(fan.isOpen); touch(1, x, y); idle(390); assertFalse(fan.isOpen) // nor while down
+        idle(300); assertTrue(fan.isOpen); shot(root, "$name-fan"); assertEquals(2, fan.childCount)
+        val keyboard = at("Keyboard"); passed.clear(); tap("Keyboard")
+        assertTrue("no click on the monitor", passed.isEmpty()); assertEquals("KEYBOARD", panel()); assertFalse(fan.isOpen)
+        show(a, com.omarchehab.topcase.core.Panel.DOCK)
+        val opened = Fan::class.java.getDeclaredField("openedMs").apply { isAccessible = true } // here, the opening is over at once
+        // what follows at once is the monitor's: before the buttons come, and before they can have been seen
+        for (seen in listOf(false, true)) { move(x, y); if (seen) { idle(700); opened.setLong(fan, android.os.SystemClock.uptimeMillis() - 150) } else idle(150); passed.clear(); tap(keyboard); assertEquals(2, passed.size); assertFalse(fan.isOpen); idle(1000); assertFalse(fan.isOpen) }
+        move(x, y); idle(300); touch(0, x - 100, y); touch(2, x, y); idle(800); assertFalse(fan.isOpen); touch(1, x, y); idle(700); assertTrue(fan.isOpen) // the next stroke
+        passed.clear(); at("Keyboard").let { touch(0, it.first, it.second); assertTrue(passed.isEmpty()); touch(2, it.first - 90, it.second); touch(1, it.first - 90, it.second) } // a move that starts on a button
+        assertEquals(3, passed.size); assertEquals("DOCK", panel()); assertFalse(fan.isOpen); idle(700); assertTrue(fan.isOpen)
+        passed.clear(); tap(Pair(x - 90 + (at("Keyboard").first - keyboard.first), y)); idle(1500); fan.stop(); move(x, y); idle(700); tap(Pair(x, y + 10)); assertFalse(fan.isOpen) // a click beside them is a click
+        idle(300); move(x, y); idle(700); assertTrue(fan.isOpen); idle(2000); assertFalse(fan.isOpen) // unused, they leave
+        scroll(x, y - 100); idle(1000); assertFalse(fan.isOpen)
+        move(x, y); idle(200); tap(all(root).first { it.contentDescription == "Center" }.let { v -> IntArray(2).also(v::getLocationInWindow).let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) } }); idle(700); assertFalse(fan.isOpen) // a press on the Dock
+        // reader mode: scrolling opens nothing, moving the pointer does, and the mark leads out too
+        fun mark() = all(root).filterIsInstance<ImageButton>().any { it.contentDescription == "Reader" && it.isShown }
+        assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark())
+        move(x, y); idle(1000); assertFalse(fan.isOpen); touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(1000); assertFalse(fan.isOpen)
+        scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); tap("Pointer"); assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark())
+        all(root).filterIsInstance<ImageButton>().first { it.contentDescription == "Reader" && it.isShown }.performClick(); assertFalse(mark())
+        // at the edge, and above the keyboard
+        touch(0, root.width - 206f, y); touch(2, root.width - 6f, y); touch(1, root.width - 6f, y); idle(700); shot(root, "$name-fan-edge"); fan.stop()
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
+        fun barIsPad() { (all(root).first { it.contentDescription == "Menu" }.parent as View).isClickable = false } // as once Topcase is on
+        barIsPad(); move(x, 100f); idle(700); shot(root, "$name-fan-keyboard"); barIsPad(); tap("Dock"); assertEquals("DOCK", panel())
+    }
+    /** The microphone and the switch are in the same corner of either panel, and the switch can be pressed again without moving. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun panelTools() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0); idle(50)
+        fun find(d: String) = all(root).single { it.contentDescription == d && it.isShown }
+        fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
+        fun mid(v: View) = IntArray(2).also(v::getLocationInWindow).let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
+        fun press(p: Pair<Float, Float>) { val t = android.os.SystemClock.uptimeMillis(); for (act in 0..1) root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, p.first, p.second, 0)); idle(100) }
+        fun corner(d: String): List<Float> { val v = find(d); var panel = v; while (panel.parent !== root) panel = panel.parent as View; return mid(v).let { listOf(it.first, it.second - panel.top, v.width.toFloat(), v.height.toFloat()) } }
+        val dock = corner("Dictate") + corner("Keyboard"); val spot = mid(find("Keyboard"))
+        press(spot); assertTrue(has("Shift")); assertEquals(dock, corner("Dictate") + corner("Dock"))
+        press(spot); assertTrue(has("Add an application")); press(spot); assertTrue(has("Shift"))
+        idle(800); press(mid(find("Dock"))); assertFalse(has("Shift")); idle(800); press(spot); assertTrue(has("Shift")); idle(800)
+        press(spot); assertTrue(has("Shift")) // later on it is a key again
     }
     /** While Topcase is off, what needs it leads to where it is turned on. */
     @Test fun offLeadsToOn() {
@@ -254,8 +292,7 @@ class UiCheck {
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun glowOnDock() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-        all(root).first { it.contentDescription == "System keyboard" }.performClick(); idle(50)
-        val row = all(root).filterIsInstance<DockRow>().single(); val at = IntArray(2).also(row::getLocationInWindow)
+        idle(50); val row = all(root).filterIsInstance<DockRow>().single(); val at = IntArray(2).also(row::getLocationInWindow)
         val x = at[0] + 60f; val y = at[1] + row.height / 2f
         fun light(): Float { val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b)); return Color.luminance(b.getPixel(x.toInt(), y.toInt())) }
         val dark = light(); val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, 0, x, y, 0)); idle(100)
@@ -327,7 +364,7 @@ class UiCheck {
         fun places() = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription == "Add an application" && it.alpha > 0.3f }
         fun item(n: String) = all(root).filterIsInstance<android.widget.TextView>().firstOrNull { it.isShown && it.text.toString() == n }?.parent as View?
         fun menu() { one("Menu").performClick(); repeat(6) { Thread.sleep(40); idle(40) } }
-        menu(); item("Applications")!!; item("Feedback")!!; a.onBackPressed(); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); menu(); item("Applications")!!; item("Feedback")!!; a.onBackPressed(); show(a, com.omarchehab.topcase.core.Panel.DOCK); repeat(6) { Thread.sleep(60); idle(60) }
         fun tile(n: String) = all(root).filterIsInstance<AppList>().single().let { s -> all(s).first { it.contentDescription == n } }
         fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
         fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.8f, it.second) }
@@ -406,7 +443,7 @@ class UiCheck {
         fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
         fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString() == t }
         fun settle() = repeat(6) { Thread.sleep(40); idle(40) }
-        if (has("System keyboard")) one("System keyboard").performClick()
+        show(a, com.omarchehab.topcase.core.Panel.DOCK)
         val catalog = MainActivity::class.java.getDeclaredMethod("getCatalog").apply { isAccessible = true }.invoke(a) as AppCatalog
         for (i in 1..200) { settle(); if (catalog.search.find("mail").isNotEmpty()) break } // read in the background
         fun mid(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
@@ -480,8 +517,9 @@ class UiCheck {
         }
         var ticks = 0; root.tick = { ticks++ }
         var frames = 0; (root.pad as TrackpadView).onPadFrame = { frames++ }
-        val mode = byDesc("System keyboard"); val pad = Pair(500f, 1200f)
-        fun same() = assertEquals("System keyboard", mode.contentDescription)
+        val mode = byDesc("Menu"); val pad = Pair(500f, 1200f)
+        fun opened() = all(root).any { it is TextView && it.isShown && it.text.toString() == "Feedback" }
+        fun same() { repeat(4) { Thread.sleep(40); idle(40) }; assertFalse(opened()) }
         // pad to button: one tick, no press, no click
         touch(0, pad); touch(2, Pair(500f, 600f)); assertEquals(0, ticks); touch(2, mid(mode)); touch(2, mid(mode)); assertEquals(1, ticks)
         idle(80); shot(root, "touch-wander"); assertFalse(mode.isPressed); assertEquals(1f, mode.scaleX); touch(1, mid(mode)); idle(50); same(); assertEquals(5, frames)
@@ -498,7 +536,7 @@ class UiCheck {
         touch(0, mid(mode)); idle(130); assertTrue(mode.scaleX < 0.95f); shot(root, "touch-press")
         touch(2, pad); touch(2, mid(mode)); touch(1, mid(mode)); idle(400); same(); assertEquals(1f, mode.scaleX, 0.001f); assertEquals(2, frames)
         // a quick press works and springs back
-        touch(0, mid(mode)); touch(1, mid(mode)); idle(400); assertFalse(mode.contentDescription == "System keyboard"); assertEquals(1f, mode.scaleX, 0.001f)
+        touch(0, mid(mode)); touch(1, mid(mode)); idle(400); repeat(6) { Thread.sleep(40); idle(40) }; assertTrue(opened()); assertEquals(1f, mode.scaleX, 0.001f)
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
     /** Typed with no field to go to, text is a draft on the phone that can be edited like any other. */
@@ -510,7 +548,7 @@ class UiCheck {
         fun byDesc(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString().equals(t, ignoreCase = true) }
         fun tap(vararg keys: String) { for (k in keys) { if (k == "Backspace" || k == "Enter") byDesc(k).performClick() else btn(k).performClick() }; idle(20) }
-        byDesc("System keyboard").performClick(); idle(50); byDesc("Dock").performClick(); idle(50); org.robolectric.shadows.ShadowToast.reset()
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); org.robolectric.shadows.ShadowToast.reset()
         val field = all(root).filterIsInstance<EditText>().single(); fun text() = svc.draft.text.also { assertEquals(it, field.text.toString()) }
         fun at(from: Int, to: Int = from) { assertEquals(from, svc.draft.edit.start); assertEquals(to, svc.draft.edit.end); assertEquals(from, minOf(field.selectionStart, field.selectionEnd)); assertEquals(to, maxOf(field.selectionStart, field.selectionEnd)) }
         // without a draft these have nothing to do here, and say nothing
@@ -637,9 +675,8 @@ class UiCheck {
         assertEquals((48 * a.resources.displayMetrics.density).toInt(), foot.height)
         a.onBackPressed()
         // every panel leads to the same list, clear of the Dock below it
-        val heights = listOf("System keyboard", "Dock", "Keyboard").map { from ->
-            while (all(root).none { it.contentDescription == from && it is ImageButton && it.isShown }) all(root).first { it is ImageButton && it.contentDescription in listOf("System keyboard", "Dock", "Keyboard") }.performClick()
-            idle(50); open(); press("Applications"); one("Close applications"); one("Dock")
+        val heights = com.omarchehab.topcase.core.Panel.entries.map { from ->
+            show(a, from); open(); press("Applications"); one("Close applications")
             val dock = all(root).filterIsInstance<DockPanel>().single(); assertTrue(dock.isShown)
             val list = all(root).filterIsInstance<AppList>().single().let { l -> all(l).filterIsInstance<ScrollView>().single() }
             assertTrue("$from ${list.paddingBottom} ${dock.height}", list.paddingBottom >= dock.height && dock.height > 0)
@@ -651,6 +688,7 @@ class UiCheck {
         went("Feedback", "$repo/issues"); went(version, repo)
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc)
+        TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java))
         TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, 3)
         open(); press("Feedback"); app.nextStartedActivityForResult.let { assertEquals("$repo/issues", it.intent.dataString); assertEquals(3, it.options.getInt("android.activity.launchDisplayId")) }
         app.checkActivities(true); open(); press("Feedback"); assertEquals("Couldn't open", org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); app.checkActivities(false)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8
+I stopped waiting to be asked. Lift your finger after moving the pointer and the buttons come to you. One of them is reader mode: one
+finger scrolls, two move the pointer. I also cut my panels from three to two, Dock and keyboard. Focus is a leadership choice. 📖
+
 ## 1.7.1
 Feedback is a gift, and mine came with a screen recording. U and E type again in the search: two rows on leave were still taking their calls.
 Search opens without the half second of silence. And going from a third to two thirds no longer involves a full screen moment. 🎁

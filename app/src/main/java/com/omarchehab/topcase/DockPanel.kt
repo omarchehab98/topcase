@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -36,6 +37,7 @@ class DockPanel(
     private val onPlace: (Place) -> Unit,
     private val onTyping: (Boolean) -> Unit,
     private val say: (String) -> Unit,
+    tools: View,
 ) : LinearLayout(context) {
 
     val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onTyping)
@@ -55,7 +57,10 @@ class DockPanel(
         setBackgroundColor(Look.PANEL_BG)
         isClickable = true // so a tap between buttons doesn't click on the monitor
         clipChildren = false
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(68)))
+        val wide = resources.configuration.screenWidthDp > 600 // room for them beside the icons
+        if (!wide) addView(tools, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP)))
+        if (wide) addView(tools, LayoutParams(LayoutParams.WRAP_CONTENT, dp(ROW_DP)).apply { gravity = Gravity.END; topMargin = -dp(ROW_DP) })
         addView(LinearLayout(context).apply {
             addView(place(R.drawable.ic_window_left, "Left", Place.LEFT), cell())
             addView(place(R.drawable.ic_window_full, "Center", Place.CENTER), cell())
@@ -230,6 +235,7 @@ class DockPanel(
         private const val PREF_USE = "app_use"
         private const val LIFTED = 1.15f
         private const val FAR_DP = 150
+        private const val ROW_DP = 68
         const val SIDE_DP = 8
     }
 }

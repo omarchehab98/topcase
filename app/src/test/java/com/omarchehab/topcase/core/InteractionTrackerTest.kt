@@ -1,6 +1,8 @@
 package com.omarchehab.topcase.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InteractionTrackerTest {
@@ -22,6 +24,22 @@ class InteractionTrackerTest {
         f(PadPhase.DOWN, 1, 100f, 2000); f(PadPhase.DOWN, 2, 100f, 2010)
         assertEquals(Interaction.SCROLL, f(PadPhase.MOVE, 2, 140f, 2030))
         assertEquals(Interaction.SCROLL, f(PadPhase.UP, 2, 140f, 2040))
+    }
+
+    @Test fun `in reader mode one finger shines like scrolling and two like moving`() {
+        t.reader = true
+        f(PadPhase.DOWN, 1, 100f, 0)
+        assertEquals(Interaction.MOVE, f(PadPhase.MOVE, 1, 110f, 20))
+        assertEquals(Interaction.SCROLL, f(PadPhase.MOVE, 1, 140f, 40)); f(PadPhase.UP, 1, 140f, 60); assertFalse(t.movedPointer)
+        f(PadPhase.DOWN, 1, 100f, 2000); f(PadPhase.DOWN, 2, 100f, 2010)
+        assertEquals(Interaction.MOVE, f(PadPhase.MOVE, 2, 200f, 2030)); f(PadPhase.UP, 2, 200f, 2040); assertTrue(t.movedPointer)
+    }
+
+    @Test fun `only what moves the pointer counts as moving it`() {
+        f(PadPhase.DOWN, 1, 100f, 0); f(PadPhase.MOVE, 1, 150f, 20); f(PadPhase.UP, 1, 150f, 40); assertTrue(t.movedPointer)
+        f(PadPhase.DOWN, 1, 100f, 1000); f(PadPhase.UP, 1, 100f, 1900); assertFalse(t.movedPointer) // a rest
+        f(PadPhase.DOWN, 1, 100f, 3000); f(PadPhase.MOVE, 1, 150f, 3020); f(PadPhase.DOWN, 2, 150f, 3030); f(PadPhase.MOVE, 2, 200f, 3050); f(PadPhase.UP, 2, 200f, 3060)
+        assertFalse(t.movedPointer)
     }
 
     @Test fun `tap then press and slide is a drag`() {

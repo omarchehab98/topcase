@@ -24,6 +24,7 @@ class TouchGlow(density: Float) {
 
     private val radius = 80 * density
     private val tracker = InteractionTracker()
+    var reader by tracker::reader
     private var fingers = emptyList<Spot>()
     private val fading = ArrayDeque<Fading>()
     private var kind = Interaction.MOVE

@@ -64,4 +64,6 @@ under them. 0.9.1 stops it as they land, not on a tap, which that second was too
 - 16 were followed by a tap, half of them within 155 ms and 22 dp of the lift. 5 of the 16 landed 48 to 112 dp away, where
   buttons around the finger would be. 49 were followed by another move, half within 0.4 s. So buttons that appear on every lift
   would flicker and catch clicks.
-- 9 of 100 one-finger touches paused 400 ms or more, all of them moves. So resting is free to mean something.
+- Waiting 400 ms lets 11 of the 16 taps and 30 of 57 strokes begin first. Three taps came later and in that ring, at 1.3, 1.5
+  and 2.7 s, and two buttons cover a fifth of it. So the fan waits 400 ms and leaves after 2 s.
+- 9 of 100 one-finger touches paused 400 ms or more, all of them moves.

@@ -42,7 +42,8 @@ com.omarchehab.topcase
 │   ├── WindowPicker.kt       which window on the monitor the Dock moves
 │   ├── Tiling.kt             the next width for a window button, from where the window is
 │   ├── OpenApps.kt           which apps have a window there, covered ones included
-│   ├── FanLayout.kt          where the buttons around a resting finger go
+│   ├── FanLayout.kt          where the buttons of the fan go, for any number of them
+│   ├── ScrollPicker.kt       where one finger scrolls in reader mode
 │   ├── AppSearch.kt          finds apps by name and by what they are for, best first
 │   ├── AppPurpose.kt         what apps are for, in the words people type
 │   ├── AppUse.kt             which apps are opened most, and for what
@@ -58,7 +59,7 @@ com.omarchehab.topcase
     ├── TrackpadView.kt        captures phone touches → PadFrames
     ├── LivingSurface.kt       the whole screen: who owns a touch, press feel, light
     ├── TouchGlow.kt           light under the fingers, colored by interaction
-    ├── Fan.kt                the Dock, keyboard and microphone, brought to a resting finger
+    ├── Fan.kt                the panel switch and reader mode, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
     ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
@@ -71,6 +72,7 @@ com.omarchehab.topcase
     ├── RowScroll.kt           its scrolling, which rests on whole rows
     ├── AppCatalog.kt          the phone's apps and icons
     ├── AppFacts.kt            what Android knows about what each app is for
+    ├── DesktopPages.kt        what scrolls in the windows on the monitor
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it or its corners
     └── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, menu
 ```
@@ -93,7 +95,8 @@ TrackpadView          GestureRecognizer        InputPipeline           Accessibi
 1. **`TrackpadView`** turns each `MotionEvent` into a framework-free `PadFrame`
    (phase, pointer count, x, y, time).
 2. **`GestureRecognizer`** consumes the frame stream and emits semantic `GestureAction`s:
-   `Move`, `LeftClick`, `RightClick`, `Scroll`, `DragStart/DragMove/DragEnd`.
+   `Move`, `LeftClick`, `RightClick`, `Scroll`, `DragStart/DragMove/DragEnd`. In reader mode one finger and two
+   change places here, so everything after it, such as flicks and catching a coasting page, stays the same.
 3. **`InputPipeline`** translates each action into `InputSink` calls, advancing the
    `PointerController`.
 4. **`AccessibilityInputSink`** (the sink) performs the real work: it repositions the
@@ -134,13 +137,13 @@ moment after a click, dictation, and fields that never get focus:
 - On-screen keys are `Button`s (they never take input focus), so clicking them doesn't steal the
   desktop field's selection. The keyboard layout mirrors Gboard (letters / `?123` / `=\<` pages).
 
-### Who has input focus, and when Gboard shows
+### Who has input focus, and the system keyboard
 
-One window across all displays has input focus, and Gboard shows only for it. When a click moves focus
+One window across all displays has input focus, and keys go to it. When a click moves focus
 to the desktop, `MainActivity` sets `FLAG_NOT_FOCUSABLE` on itself so trackpad touches don't take focus
-back and close Gboard. The flag is cleared when the activity pauses, the display goes away, or phone
-system UI takes focus or a finger touches the draft, since key events sent to an app with no focusable window cause an ANR. While the
-in-app keyboard is showing, or the user has switched Gboard off, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`, otherwise `AUTO`.
+back. The flag is cleared when the activity pauses, the display goes away, or phone
+system UI takes focus or a finger touches the draft, since key events sent to an app with no focusable window cause an ANR. While Topcase is
+open, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`; leaving sets it back to `AUTO`.
 
 ### Real key events
 
@@ -169,7 +172,7 @@ typing is.
 ### Dictation
 
 `Dictation` wraps the `SpeechRecognizer` that works on the phone, and no other; `DictationSpan` (core) replaces each partial guess with the next,
-written through the same `ACTION_SET_TEXT` path as the keys. Text typed in Gboard is re-read first so it
+written through the same `ACTION_SET_TEXT` path as the keys. Text changed by the app is re-read first so it
 isn't overwritten. With no field to write to, words go to the draft.
 
 ### Enter that actually submits
@@ -204,7 +207,11 @@ When the fingers lift while still moving, `GestureRecognizer` emits a `Flick` wi
 dropped and the held touch leaves at that speed, so the app's own momentum takes over. `FlickBooster` makes short
 flicks gentler, long ones stronger, and speeds up repeated flicks in the same direction.
 
-Two fingers landing while content coasts (`coastMs`) catch it: a touch goes down under the pointer, which stops it.
+A scroll lands at the pointer. In reader mode, where the pointer may lie anywhere, `ScrollPicker` sends it to the middle of
+the page in front if nothing under the pointer scrolls. Looking for that takes too long at the start of a stroke, so it is
+done as the pointer comes to rest or windows change.
+
+Fingers that can scroll landing while content coasts (`coastMs`) catch it: a touch goes down under the pointer, which stops it.
 If they lift without scrolling on, the touch first moves a little there and back, because an app that had already
 stopped would take a still touch for a tap.
 

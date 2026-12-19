@@ -42,6 +42,12 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     /** The keys press themselves, so a touch there only gets its light: a burst under each finger as it lands. */
     var keys: View? = null
 
+    /** One finger scrolls, and shines like it. */
+    var reader by glow::reader
+
+    /** A finger landed on a control. */
+    var onControl: () -> Unit = {}
+
     /** The warning on wandering from the pad onto a control. */
     var tick: () -> Unit = {
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
@@ -125,6 +131,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_DOWN -> {
                 val hit = viewAt(this, x, y)
                 onPad = hit === pad
+                if (!onPad) onControl()
                 onKeys = hit != null && keys?.let { holds(it, hit) } == true
                 control = hit?.takeIf { it !== pad && !onKeys && it.width < width } // not a backdrop
                 over = null

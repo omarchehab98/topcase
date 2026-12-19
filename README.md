@@ -12,7 +12,8 @@ mouse to find and no laptop to carry.
 - **Dock.** Opens applications on the monitor and puts windows left, right or full screen.
 - **Dictation.** Speak instead of typing.
 
-Rest a finger on the trackpad and the Dock, keyboard and microphone fan out around it.
+Lift your finger after moving the pointer, and two buttons fan out around it: one swaps the Dock and the keyboard, the
+other lets one finger scroll, for reading.
 
 ## The cable
 

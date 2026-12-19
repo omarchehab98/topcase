@@ -11,11 +11,13 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Tap, two-finger tap | What fingers do on the trackpad | |
 | Click, right click | What that does on the monitor | |
 | Press | A finger on a control of the phone | |
-| Scroll, flick | Two fingers moving; lifting while they still move | fling |
+| Scroll, flick | Two fingers moving, or one in reader mode; lifting while they still move | fling |
 | Coast | Content moving on after a flick | |
 | Drag | Moving something held, on the monitor or the Dock | |
-| Panel | What the bottom of the phone shows: the system keyboard, the Dock or the keyboard | keyboard mode |
-| Keyboard | Topcase's own. Otherwise say system keyboard, or Gboard | |
+| Panel | What the bottom of the phone shows: the Dock or the keyboard | keyboard mode |
+| Switch | The button that swaps the panels | |
+| Pointer mode, reader mode | One finger moves the pointer and two scroll; the other way round | cursor mode |
+| Keyboard | Topcase's own. Otherwise say system keyboard | |
 | Dock | Pinned apps, recent apps and the window buttons | |
 | Slot | Room for one pinned app; an empty one is outlined | |
 | Pinned, recent | Put on the Dock by the user; there because it was opened last | |
@@ -26,8 +28,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Place | Where a window button puts the front window: left, center, right. Each press there takes the next width | |
 | Menu | The card under the top left button. A Dock icon has its own | popover |
 | Quit | Close an app's windows on the monitor | close app |
-| Rest | A finger kept still on the trackpad | long press |
-| Fan | The buttons that open around a resting finger | radial menu |
+| Fan | The buttons that open around a finger as it lifts after moving the pointer | radial menu |
 | Feedback | What the person tells the project, as a GitHub issue | |
 | Draft | Text on the phone with no field to go to yet, typed or spoken. The next field clicked gets it | pending, buffer |
 | Dictation | Speaking instead of typing | voice |

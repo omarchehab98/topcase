@@ -60,7 +60,7 @@ class GestureRecognizerTest {
             PadFrame(PadPhase.DOWN, 2, 100f, 100f, 10),
             PadFrame(PadPhase.UP, 0, 101f, 101f, 60),
         )
-        assertEquals(listOf(GestureAction.TwoFingers, GestureAction.RightClick), out)
+        assertEquals(listOf(GestureAction.Catch, GestureAction.RightClick), out)
     }
 
     @Test fun twoFingerDragIsScroll() {
@@ -71,6 +71,38 @@ class GestureRecognizerTest {
             PadFrame(PadPhase.MOVE, 2, 100f, 130f, 26),
         )
         assertTrue(out.any { it is GestureAction.Scroll })
+    }
+
+    private fun reader() = GestureRecognizer().apply { reader = true }
+    private fun f(phase: PadPhase, n: Int, y: Float, ms: Long) = PadFrame(phase, n, 100f, y, ms)
+
+    @Test fun inReaderModeOneFingerScrollsLikeTwo() {
+        fun moves(n: Int) = arrayOf(f(PadPhase.MOVE, n, 90f, 16), f(PadPhase.MOVE, n, 50f, 32), f(PadPhase.MOVE, n, 0f, 48), f(PadPhase.UP, n, 0f, 56))
+        val one = feed(reader(), f(PadPhase.DOWN, 1, 100f, 0), *moves(1))
+        val two = feed(GestureRecognizer(), f(PadPhase.DOWN, 1, 100f, 0), f(PadPhase.DOWN, 2, 100f, 0), *moves(2))
+        assertEquals(GestureAction.Catch, one.first())
+        assertTrue(one.last() is GestureAction.Flick); assertEquals(two.last(), one.last())
+        fun far(l: List<GestureAction>) = l.filterIsInstance<GestureAction.Scroll>().sumOf { it.dy.toDouble() }
+        assertEquals(far(two), far(one), 0.01)
+        assertEquals(GestureAction.ScrollEnd, feed(reader(), f(PadPhase.DOWN, 1, 100f, 0), f(PadPhase.MOVE, 1, 50f, 30), f(PadPhase.UP, 1, 50f, 400)).last())
+    }
+
+    @Test fun inReaderModeTwoFingersMoveThePointer() {
+        val out = feed(reader(), f(PadPhase.DOWN, 1, 100f, 0), f(PadPhase.DOWN, 2, 100f, 20), f(PadPhase.MOVE, 2, 140f, 40), f(PadPhase.MOVE, 2, 160f, 50), f(PadPhase.UP, 2, 160f, 60))
+        assertEquals(listOf(GestureAction.Catch, GestureAction.ScrollEnd, GestureAction.Move(0f, 40f), GestureAction.Move(0f, 20f)), out)
+    }
+
+    @Test fun inReaderModeASecondFingerEndsTheScroll() {
+        val out = feed(reader(), f(PadPhase.DOWN, 1, 100f, 0), f(PadPhase.MOVE, 1, 140f, 20), f(PadPhase.DOWN, 2, 140f, 40), f(PadPhase.MOVE, 2, 150f, 50), f(PadPhase.UP, 2, 150f, 60))
+        assertEquals(listOf(GestureAction.Catch, GestureAction.Scroll(0f, 40f), GestureAction.ScrollEnd, GestureAction.Move(0f, 10f)), out)
+    }
+
+    @Test fun inReaderModeTapsStayTaps() {
+        val r = reader()
+        assertEquals(listOf(GestureAction.Catch, GestureAction.LeftClick), feed(r, f(PadPhase.DOWN, 1, 100f, 0), f(PadPhase.MOVE, 1, 106f, 40), f(PadPhase.UP, 1, 106f, 60)))
+        // Scrolling right after a tap scrolls.
+        assertTrue(feed(r, f(PadPhase.DOWN, 1, 100f, 160), f(PadPhase.MOVE, 1, 150f, 180)).last() is GestureAction.Scroll)
+        assertEquals(listOf(GestureAction.Catch, GestureAction.RightClick), feed(reader(), f(PadPhase.DOWN, 1, 100f, 0), f(PadPhase.DOWN, 2, 100f, 20), f(PadPhase.MOVE, 2, 120f, 40), f(PadPhase.UP, 2, 120f, 60)))
     }
 
     @Test fun framesBeforeDownAreIgnored() {

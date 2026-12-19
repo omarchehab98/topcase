@@ -54,9 +54,4 @@ class UsageStoreTest {
         }
         assertEquals(listOf("h\nfirst\n", "h\nsecond\n"), text)
     }
-
-    @Test fun `keyboard button steps through all three modes`() {
-        val seen = generateSequence(Panel.SYSTEM_KEYBOARD) { it.next() }.take(4).toList()
-        assertEquals(listOf(Panel.SYSTEM_KEYBOARD, Panel.DOCK, Panel.KEYBOARD, Panel.SYSTEM_KEYBOARD), seen)
-    }
 }

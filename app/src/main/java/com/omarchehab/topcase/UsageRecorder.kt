@@ -99,7 +99,7 @@ class UsageRecorder private constructor(context: Context) {
         val (name, v1, v2) = when (a) {
             is GestureAction.Move -> Triple("move", a.dx, a.dy)
             is GestureAction.Scroll -> Triple("scroll", a.dx, a.dy)
-            GestureAction.TwoFingers -> Triple("twofingers", 0f, 0f)
+            GestureAction.Catch -> Triple("twofingers", 0f, 0f)
             GestureAction.ScrollEnd -> Triple("scrollend", 0f, 0f)
             is GestureAction.Flick -> Triple("fling", 0f, a.vy)
             is GestureAction.DragMove -> Triple("dragmove", a.dx, a.dy)

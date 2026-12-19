@@ -47,6 +47,7 @@ import com.omarchehab.topcase.core.KeysGoTo
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.Place
+import com.omarchehab.topcase.core.ScrollPicker
 import com.omarchehab.topcase.core.TextEdit
 import com.omarchehab.topcase.core.WindowPicker
 
@@ -122,6 +123,7 @@ class TopcaseService : AccessibilityService() {
         sink = AccessibilityInputSink(this, overlay)
         pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { onClick?.invoke(it) }
+        pipeline.scrollFrom = { p -> page?.takeIf { reader && it.first == p }?.second ?: p }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
         instance = this
@@ -149,6 +151,27 @@ class TopcaseService : AccessibilityService() {
     /** A click reached the monitor: left if true, right if false. */
     var onClick: ((Boolean) -> Unit)? = null
 
+    /** One finger scrolls and two move the pointer. */
+    var reader by gestures::reader
+
+    /** For a place of the pointer, where to scroll from there. */
+    private var page: Pair<com.omarchehab.topcase.core.Point, com.omarchehab.topcase.core.Point>? = null
+    private val findPage = Runnable {
+        val display = targetDisplayId
+        if (display == INVALID) return@Runnable
+        val at = pointer.positionFor(display)
+        looker.post {
+            val found = runCatching { ScrollPicker.at(at, DesktopPages.of(windowsOnAllDisplays.get(display).orEmpty())) }.getOrNull()
+            main.post { page = found?.let { at to it } }
+        }
+    }
+
+    /** Ready before the next stroke, since looking takes too long to do as it starts. */
+    fun findPageSoon() {
+        main.removeCallbacks(findPage)
+        if (reader) main.postDelayed(findPage, LOOK_MS)
+    }
+
     /** Called on the main thread (touch events). Runs the whole pipeline inline. */
     fun submitPadFrame(frame: PadFrame) {
         val displayId = targetDisplayId
@@ -158,8 +181,9 @@ class TopcaseService : AccessibilityService() {
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
-            if (action == GestureAction.LeftClick || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
-            if (action == GestureAction.LeftClick) {
+            val clicks = action == GestureAction.LeftClick && !pipeline.caught
+            if (clicks || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
+            if (clicks) {
                 manualInput()
                 followFocus = false
                 lastClick = pointer.positionFor(displayId)
@@ -167,11 +191,14 @@ class TopcaseService : AccessibilityService() {
                 dropProof()
                 syncBuffer()
                 main.postDelayed({ onFieldChange?.invoke() }, FIELD_MS)
+                findPageSoon()
             }
             pipeline.dispatch(displayId, action, frame.timeMs)
             usage.action(frame.timeMs, action, pointer.positionFor(displayId))
-            if (action == GestureAction.LeftClick) deliverSoon()
+            if (clicks) deliverSoon()
         }
+        // Not after a scroll: it would hold up the page as it coasts.
+        if (frame.phase == PadPhase.UP && page?.first != pointer.positionFor(displayId)) findPageSoon()
     }
 
     private val topEdge by lazy { TopEdgeGuard(this) }
@@ -333,7 +360,7 @@ class TopcaseService : AccessibilityService() {
     }
 
     /**
-     * Pick up edits made outside Topcase (typing in Gboard) so the next write doesn't erase them.
+     * Pick up edits made outside Topcase (by the app itself, say) so the next write doesn't erase them.
      * Passwords read back as dots, so those keep the local copy.
      */
     fun resyncIfChanged() {
@@ -899,7 +926,7 @@ class TopcaseService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) lookSoon()
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) { lookSoon(); findPageSoon() }
     }
     override fun onInterrupt() {}
 

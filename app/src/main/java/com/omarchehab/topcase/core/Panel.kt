@@ -1,11 +1,13 @@
 package com.omarchehab.topcase.core
 
-/** What the bottom of the phone offers. One button steps through them in this order. */
-enum class Panel(val label: String) {
-    /** Nothing of Topcase's: Gboard, or whichever keyboard the phone uses. */
-    SYSTEM_KEYBOARD("System keyboard"),
-    DOCK("Dock"),
-    KEYBOARD("Keyboard");
+/** What the bottom of the phone offers: one or the other. [saved] is how it is remembered; 0 was a panel that is gone. */
+enum class Panel(val label: String, val saved: Int) {
+    DOCK("Dock", 1),
+    KEYBOARD("Keyboard", 2);
 
-    fun next() = entries[(ordinal + 1) % entries.size]
+    val other get() = if (this == DOCK) KEYBOARD else DOCK
+
+    companion object {
+        fun of(saved: Int) = if (saved == KEYBOARD.saved) KEYBOARD else DOCK
+    }
 }

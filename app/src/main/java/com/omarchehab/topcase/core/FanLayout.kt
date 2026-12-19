@@ -4,18 +4,39 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Where the buttons around a resting finger go: an arc above it, turned aside where there is no room, and farther out in corners. Pure. */
+/**
+ * Where the buttons around a lifted finger go, for any number of them: the first and last hold the ends of an arc
+ * above it, and the others share what is between evenly. Pure.
+ */
 object FanLayout {
-    private val ARCS = listOf(1f to 50.0, 1.6f to 30.0) // how far out, and degrees between buttons
-    private val TURNS = listOf(0, -30, 30, -45, 45, -60, 60, -90, 90, -120, 120, -135, 135, 180)
+    private const val ARC = 100.0  // degrees from first to last
+    private const val HALF = 180.0 // the same for [MANY] or more, so the ends lie level with the finger
+    private const val MANY = 5
+    private val TIGHT = listOf(1f to ARC, 1.6f to 60.0) // where that has no room: how far out, and degrees
+    private val TURNS = (0..180 step 15).flatMap { listOf(-it, it) }
 
-    /** Middles of [count] buttons of radius [button], [reach] away from the finger and within 0..[width], [top]..[bottom]. None if they don't fit. */
+    /**
+     * Middles of [count] buttons of radius [button], [reach] away from the finger and within 0..[width], [top]..[bottom].
+     * Those between the ends are farther out where they would touch otherwise. The arc turns aside where there is no
+     * room, and is a row beside the finger on a low trackpad. None if not even that fits.
+     */
     fun around(x: Float, y: Float, count: Int, reach: Float, button: Float, width: Float, top: Float, bottom: Float): List<Point> {
-        fun at(far: Float, step: Double, turn: Int) = List(count) {
-            val a = (-90 + turn + (it - (count - 1) / 2.0) * step) * PI / 180
-            Point(x + far * reach * cos(a).toFloat(), y + far * reach * sin(a).toFloat())
-        }
         fun fits(p: Point) = p.x >= button && p.x <= width - button && p.y >= top + button && p.y <= bottom - button
-        return ARCS.flatMap { (far, step) -> TURNS.map { at(far, step, it) } }.firstOrNull { it.all(::fits) }.orEmpty()
+        fun arc(far: Float, span: Double, turn: Int): List<Point> {
+            val step = if (count > 1) span / (count - 1) else 0.0
+            val apart = if (count > 2) (button / sin(step / 2 * PI / 180)).toFloat() else 0f
+            return List(count) {
+                val a = (-90 + turn + if (count > 1) it * step - span / 2 else 0.0) * PI / 180
+                val r = if (it == 0 || it == count - 1) far * reach else maxOf(far * reach, apart)
+                Point(x + r * cos(a).toFloat(), y + r * sin(a).toFloat())
+            }
+        }
+        val full = 1f to if (count >= MANY) HALF else ARC
+        for ((far, span) in (listOf(full) + TIGHT).distinct()) for (turn in TURNS) arc(far, span, turn).let { if (it.all(::fits)) return it }
+        if (bottom - top < 2 * button) return emptyList()
+        val level = y.coerceIn(top + button, bottom - button)
+        val right = List(count) { Point(x + reach + it * 2 * button, level) }
+        val left = right.map { Point(2 * x - it.x, level) }.reversed()
+        return (if (x < width / 2) listOf(right, left) else listOf(left, right)).firstOrNull { it.all(::fits) }.orEmpty()
     }
 }

@@ -3,6 +3,7 @@ package com.omarchehab.topcase
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.animation.DecelerateInterpolator
@@ -10,15 +11,17 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.omarchehab.topcase.core.FanLayout
-import com.omarchehab.topcase.core.Interaction
 import com.omarchehab.topcase.core.InteractionTracker
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.PadPhase
 import kotlin.math.hypot
 
 /**
- * The far controls, brought to the finger: rest it on the trackpad and they fan out around it. Lift and tap one,
- * or move on and they are gone.
+ * The far controls, brought to the finger: lift it after moving the pointer and they fan out around it. Tap one, or
+ * go on and they are gone.
+ *
+ * They come only once the next tap or stroke would have begun, and can be tapped only once they could have been
+ * seen, so whatever follows at once goes to the monitor as if they weren't there.
  *
  * They lie on the trackpad and it keeps every touch. Only a tap on one is kept from the monitor; a touch that
  * starts there and moves is the trackpad's from its first point.
@@ -32,37 +35,40 @@ class Fan(
     private val log: (String) -> Unit,
 ) : FrameLayout(context) {
 
-    class Button(val icon: Int, val label: String, val on: Boolean, val run: () -> Unit)
+    class Button(val icon: Int, val label: String, val run: () -> Unit)
 
     private val density = resources.displayMetrics.density
     private val touch = InteractionTracker()
-    private var restX = 0f
-    private var restY = 0f
+    private var liftX = 0f
+    private var liftY = 0f
+    private var downX = 0f
+    private var downY = 0f
+    private var openedMs = 0L
     private var shown = emptyMap<View, Button>()
     private var pressed: View? = null
     private val held = ArrayList<PadFrame>() // of a touch on a button, until it is a tap or not
 
-    private val rested = Runnable { open() }
+    private val lifted = Runnable { open() }
     private val unused = Runnable { close() }
 
     val isOpen get() = shown.isNotEmpty()
+    var reader by touch::reader
 
     /** Sees the trackpad's touches first and hands on, through [pass], those that are its own. */
     fun onFrame(f: PadFrame, pass: (PadFrame) -> Unit) {
-        val doing = touch.onFrame(f)
+        touch.onFrame(f)
         val lone = f.pointerCount == 1
         if (f.phase == PadPhase.DOWN && lone) {
-            removeCallbacks(unused)
-            pressed = shown.keys.firstOrNull { hypot(f.x - middleX(it), f.y - middleY(it)) <= SIZE_DP * density / 2 }
-            if (pressed == null) { close(); rest(f) } else {
-                pressed?.animate()?.scaleX(0.9f)?.scaleY(0.9f)?.setDuration(60)?.start()
-                restX = f.x; restY = f.y
-            }
+            removeCallbacks(lifted); removeCallbacks(unused)
+            downX = f.x; downY = f.y
+            pressed = shown.keys.takeIf { f.timeMs - openedMs >= SEEN_MS }
+                ?.firstOrNull { hypot(f.x - middleX(it), f.y - middleY(it)) <= SIZE_DP * density / 2 }
+            pressed?.animate()?.scaleX(0.9f)?.scaleY(0.9f)?.setDuration(60)?.start() ?: close()
         }
         val on = pressed
         if (on != null) {
             held += f
-            val still = lone && hypot(f.x - restX, f.y - restY) <= SLOP_DP * density
+            val still = lone && hypot(f.x - downX, f.y - downY) <= SLOP_DP * density
             if (still && f.phase != PadPhase.UP) return
             pressed = null
             val touch = held.toList(); held.clear()
@@ -75,33 +81,26 @@ class Fan(
             } else touch.forEach(pass)
             return
         }
-        when {
-            f.phase == PadPhase.UP -> { removeCallbacks(rested); if (isOpen) postDelayed(unused, UNUSED_MS) }
-            !lone || doing == Interaction.DRAG -> { removeCallbacks(rested); close() }
-            f.phase == PadPhase.MOVE && hypot(f.x - restX, f.y - restY) > (if (isOpen) SLOP_DP else STILL_DP) * density -> { close(); rest(f) }
+        if (f.phase == PadPhase.UP && lone && touch.movedPointer) {
+            liftX = f.x; liftY = f.y
+            postDelayed(lifted, WAIT_MS)
         }
         pass(f)
     }
 
-    private fun rest(f: PadFrame) {
-        restX = f.x; restY = f.y
-        removeCallbacks(rested)
-        postDelayed(rested, REST_MS)
-    }
-
     private fun open() {
         val (top, bottom) = room() ?: return
-        if (isOpen || restY < top || restY > bottom) return
+        if (isOpen) return
         val size = (SIZE_DP * density).toInt()
         val all = buttons()
-        val at = FanLayout.around(restX, restY, all.size, REACH_DP * density, size / 2f + 6 * density, width.toFloat(), top, bottom)
+        val at = FanLayout.around(liftX, liftY.coerceIn(top, maxOf(top, bottom)), all.size, REACH_DP * density, size / 2f + 6 * density, width.toFloat(), top, bottom)
         if (at.isEmpty()) return
         shown = all.withIndex().associate { (i, b) ->
             val v = ImageView(context).apply {
-                setImageResource(b.icon); setColorFilter(if (b.on) Look.TEXT else Look.MUTED)
+                setImageResource(b.icon); setColorFilter(Look.TEXT)
                 scaleType = ImageView.ScaleType.CENTER; contentDescription = b.label
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (b.on) Look.ENGAGED else Look.KEY_BG) }
-                translationX = restX - size / 2; translationY = restY - size / 2
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Look.KEY_BG) }
+                translationX = liftX - size / 2; translationY = liftY - size / 2
                 alpha = 0f; scaleX = 0.4f; scaleY = 0.4f
                 tag = at[i]
             }
@@ -110,6 +109,8 @@ class Fan(
                 .setStartDelay(i * 25L).setDuration(200).setInterpolator(OvershootInterpolator(1.2f)).start()
             v to b
         }
+        openedMs = SystemClock.uptimeMillis()
+        postDelayed(unused, UNUSED_MS)
         log("fan-open")
     }
 
@@ -121,16 +122,20 @@ class Fan(
     }
 
     /** The trackpad is going away: forget the touch too. */
-    fun stop() { removeCallbacks(rested); pressed = null; held.clear(); close() }
+    fun stop() { removeCallbacks(lifted); pressed = null; held.clear(); close() }
 
     private fun middleX(v: View) = (v.tag as com.omarchehab.topcase.core.Point).x
     private fun middleY(v: View) = (v.tag as com.omarchehab.topcase.core.Point).y
 
     companion object {
-        /** Longer than a tap may take, so resting is never also a click. Few moves pause this long. */
-        const val REST_MS = 450L
-        private const val UNUSED_MS = 3000L
-        private const val STILL_DP = 3
+        /**
+         * From recorded use: 11 of 16 taps after a move, and half the strokes, begin before this. Waiting longer would
+         * flicker less and feel slower.
+         */
+        const val WAIT_MS = 400L
+        /** Nobody aims at something sooner than this after it appears. */
+        const val SEEN_MS = 200L
+        private const val UNUSED_MS = 2000L
         private const val SLOP_DP = 8
         private const val SIZE_DP = 52
         private const val REACH_DP = 84 // most clicks after a move land within 25 of it

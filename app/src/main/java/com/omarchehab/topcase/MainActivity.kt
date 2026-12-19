@@ -69,12 +69,12 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var statusDot: StatusDot
     private var state: TopcaseService.State? = null
-    private lateinit var panelButton: ImageButton
+    private lateinit var readerMark: ImageButton
     private lateinit var menu: FrameLayout
     private lateinit var menuScroll: ScrollView
     private lateinit var menuCard: LinearLayout
-    private lateinit var micButton: ImageButton        // top bar
-    private lateinit var toolbarMicButton: ImageButton // keyboard toolbar
+    private val mics = mutableListOf<ImageButton>() // one on each panel
+    private lateinit var again: View
     private lateinit var clipButton: ImageButton
     private lateinit var keysArea: LinearLayout
     private var monitorKeys = emptyList<View>() // of no use in a search on the phone
@@ -100,9 +100,9 @@ class MainActivity : Activity() {
     private val pollRunnable = Runnable { pollForService() }
     private var wiredService: TopcaseService? = null
     private var resumed = false
+    private var navInset = 0
     private var yieldingFocus = false
     private var topInset = 0
-    private var navInset = 0
     private var edgeTouch = false
     private val shift = ShiftState()
     private var lastLetter: Char? = null // typed last; a space for a new word, null if unknown
@@ -151,6 +151,7 @@ class MainActivity : Activity() {
         applyKeyboardPolicy()
         closeMenu()
         fan.stop()
+        endAgain.run()
         guardTop()
         usage.flushNow()
         wiredService?.onState = null
@@ -174,10 +175,9 @@ class MainActivity : Activity() {
 
     // ---- input focus ----
     //
-    // Android shows the system keyboard only for the window that has input focus, and there is one
-    // such window across all displays. Clicking a desktop field gives the desktop focus; touching
-    // this window would take it back and close Gboard there. So once the desktop has focus, this
-    // window stops accepting it. It still receives touches.
+    // Keys go to the window that has input focus, and there is one such window across all displays.
+    // Clicking a desktop field gives the desktop focus; touching this window would take it back. So
+    // once the desktop has focus, this window stops accepting it. It still receives touches.
     //
     // It is not permanent, because key events (Back, volume) sent to a display whose app has no
     // focusable window make Android report the app as not responding.
@@ -195,30 +195,38 @@ class MainActivity : Activity() {
         if (yield) window.addFlags(flag) else window.clearFlags(flag)
     }
 
-    /**
-     * Gboard is on offer only in [Panel.SYSTEM_KEYBOARD]. Leaving Topcase always brings it back, so
-     * other phone apps can use it.
-     */
+    /** Topcase has its own. Leaving brings the system keyboard back, so other phone apps can use it. */
     private fun applyKeyboardPolicy() {
-        service?.setSystemKeyboardHidden(resumed && panel != Panel.SYSTEM_KEYBOARD)
+        service?.setSystemKeyboardHidden(resumed)
     }
 
     private val prefs by lazy { getPreferences(MODE_PRIVATE) }
 
     /** Remembered between runs. */
     private var panel: Panel
-        get() = Panel.entries.getOrElse(prefs.getInt(PREF_PANEL, 0)) { Panel.SYSTEM_KEYBOARD }
-        set(value) = prefs.edit().putInt(PREF_PANEL, value.ordinal).apply()
+        get() = Panel.of(prefs.getInt(PREF_PANEL, 0))
+        set(value) = prefs.edit().putInt(PREF_PANEL, value.saved).apply()
 
-    private fun nextPanel() = show(panel.next())
+    /**
+     * One finger scrolls and two move the pointer. Looking at the phone's other apps doesn't end the reading; unplugging
+     * the monitor does, since a trackpad that moves no pointer is a surprise later on.
+     */
+    private var reader = false
+        set(on) {
+            if (on != field) usage.note(if (on) "reader" else "pointer")
+            field = on
+            service?.reader = on
+            service?.findPageSoon()
+            root.reader = on
+            fan.reader = on
+            readerMark.visibility = if (on) View.VISIBLE else View.GONE
+        }
 
-    private fun show(next: Panel, say: Boolean = true) {
+    private fun show(next: Panel) {
         panel = next
         if (clipboardOpen) showClipboard(false)
         refreshPanel()
-        applyKeyboardPolicy()
         if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift() }
-        if (say) toast(panel.label, Toast.LENGTH_SHORT)
     }
 
     private fun refreshPanel() {
@@ -228,9 +236,6 @@ class MainActivity : Activity() {
         dockPanel.appList.close()
         dockPanel.menu.close()
         if (mode == Panel.DOCK) dockPanel.refresh()
-        panelButton.setImageResource(if (mode == Panel.DOCK) R.drawable.ic_dock else R.drawable.ic_keyboard)
-        panelButton.setColorFilter(if (mode == Panel.SYSTEM_KEYBOARD) MUTED else TEXT)
-        panelButton.contentDescription = mode.label
     }
 
     /** For a search in the app list, the keys stand in for the Dock. They type there, see [onKey] and [onSpecial]. */
@@ -260,6 +265,7 @@ class MainActivity : Activity() {
                 svc.onDraft = { refreshDraft() }
                 svc.onFieldChange = { lastLetter = null; autoShift() }
                 refreshDraft()
+                svc.reader = reader
                 applyKeyboardPolicy()
                 guardTop()
                 svc.onClick = { root.clicked(it) }
@@ -276,7 +282,7 @@ class MainActivity : Activity() {
 
     private fun renderState(s: TopcaseService.State) {
         val ready = s.monitor != null
-        if (!ready) yieldFocus(false)
+        if (!ready) { yieldFocus(false); reader = false }
         state = s
         refreshStatus()
     }
@@ -308,7 +314,7 @@ class MainActivity : Activity() {
     // ---- dictation ----
 
     private fun refreshDictation() {
-        for (b in listOf(micButton, toolbarMicButton)) {
+        for (b in mics) {
             b.setImageResource(if (listening) R.drawable.ic_stop else R.drawable.ic_mic)
             b.setColorFilter(if (listening) WARN else MUTED)
             b.contentDescription = if (listening) "Stop dictation" else "Dictate"
@@ -332,7 +338,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_MIC) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) micButton.post { startDictation() }
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) root.post { startDictation() }
         else toast("Dictation needs the microphone")
     }
 
@@ -468,13 +474,12 @@ class MainActivity : Activity() {
             setPadding(dp(6), 0, dp(6), 0)
         }
         clipButton = iconButton(R.drawable.ic_clipboard, "Clipboard") { showClipboard(!clipboardOpen) }
-        toolbarMicButton = iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }
         panel.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(clipButton)
             addView(toolbarTitle, LinearLayout.LayoutParams(0, MATCH, 1f))
-            addView(toolbarMicButton)
-            for (b in listOf(clipButton, toolbarMicButton)) b.layoutParams.height = keyHeight(TOOLBAR_DP)
+            addView(panelTools(Panel.KEYBOARD))
+            clipButton.layoutParams.height = keyHeight(TOOLBAR_DP)
             monitorKeys = listOf(this)
         })
 
@@ -758,6 +763,7 @@ class MainActivity : Activity() {
         root.pad = trackpad
         fan = Fan(this, ::fanButtons, ::freePad) { usage.note(it) }
         root.addView(fan, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.onControl = { fan.stop() }
         trackpad.onPadFrame = { f -> fan.onFrame(f) { service?.submitPadFrame(it) } }
 
         statusBar = buildStatusBar()
@@ -778,6 +784,9 @@ class MainActivity : Activity() {
         // Above the keyboard panel so the bubble is never clipped by it.
         keyPreview = makeKeyPreview()
         root.addView(keyPreview)
+
+        again = View(this).apply { visibility = View.GONE; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; setOnClickListener { switchAt(this) } }
+        root.addView(again)
 
         menu = buildMenu()
         root.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -811,6 +820,9 @@ class MainActivity : Activity() {
     /** Rotating doesn't recreate the activity, so rebuild the panels at the new size. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        fan.stop()
+        endAgain.run()
+        mics.clear()
         val index = root.indexOfChild(dockPanel.appList)
         for (p in panels() + dockPanel.appList + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
@@ -828,22 +840,22 @@ class MainActivity : Activity() {
 
     private fun panels() = listOf(keyboardPanel, dockPanel)
 
-    /** Always in the same order, so the hand can learn it. The panel that is open closes. */
+    /** Always in the same order, so the hand can learn it. Each shows what it switches to. */
     private fun fanButtons(): List<Fan.Button> {
-        fun toggle(p: Panel, icon: Int) = Fan.Button(icon, p.label, panel == p) { show(if (panel == p) Panel.SYSTEM_KEYBOARD else p) }
-        val stop = listening
+        val next = panel.other
         return listOf(
-            toggle(Panel.DOCK, R.drawable.ic_dock),
-            toggle(Panel.KEYBOARD, R.drawable.ic_keyboard),
-            Fan.Button(if (stop) R.drawable.ic_stop else R.drawable.ic_mic, micButton.contentDescription.toString(), stop) { toggleDictation() },
+            Fan.Button(icon(next), next.label) { show(next) },
+            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { reader = false }
+            else Fan.Button(R.drawable.ic_reader, "Reader") { reader = true },
         )
     }
 
     private fun freePad(): Pair<Float, Float>? {
         if (menu.isShown || dockPanel.appList.isShown) return null
+        val bottom = panels().first { it.isShown }.top
         val top = statusBar.bottom + if (draftCard.isShown) draftCard.height else 0
-        val bottom = panels().firstOrNull { it.isShown }?.top ?: (root.height - navInset)
-        return top.toFloat() to bottom.toFloat()
+        // Above the keyboard on its side there is only the top bar. It leaves room between its ends.
+        return (if (draftCard.isShown || bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat() to bottom.toFloat()
     }
 
     private fun buildDockPanel() = DockPanel(
@@ -858,7 +870,32 @@ class MainActivity : Activity() {
         onPlace = { if (service?.placeWindow(it) != true) toast("No window") },
         onTyping = ::onSearchTyping,
         say = { toast(it) },
+        tools = panelTools(Panel.DOCK),
     )
+
+    /** In the top right corner of either panel: the way to the other one, and the microphone. */
+    private fun panelTools(on: Panel) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        addView(iconButton(icon(on.other), on.other.label) { switchAt(this@apply.getChildAt(0)) })
+        addView(iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }.also { mics += it })
+        for (i in 0 until childCount) getChildAt(i).layoutParams.height = keyHeight(TOOLBAR_DP)
+    }
+
+    private fun icon(p: Panel) = if (p == Panel.DOCK) R.drawable.ic_dock else R.drawable.ic_keyboard
+
+    /** The panels differ in height, so the switch moves away as it is pressed. For a moment its old place still works. */
+    private fun switchAt(pressed: View) {
+        if (pressed !== again) {
+            val at = IntArray(2).also(pressed::getLocationInWindow); val origin = IntArray(2).also(root::getLocationInWindow)
+            again.layoutParams = FrameLayout.LayoutParams(pressed.width, pressed.height).apply { leftMargin = at[0] - origin[0]; topMargin = at[1] - origin[1] }
+        }
+        show(panel.other)
+        again.visibility = View.VISIBLE
+        handler.removeCallbacks(endAgain)
+        handler.postDelayed(endAgain, AGAIN_MS)
+    }
+
+    private val endAgain = Runnable { again.visibility = View.GONE }
 
     private fun buildStatusBar(): LinearLayout {
         val bar = LinearLayout(this).apply {
@@ -876,10 +913,10 @@ class MainActivity : Activity() {
             isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
         }
         bar.addView(statusText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        panelButton = iconButton(R.drawable.ic_keyboard, "") { nextPanel() }
-        bar.addView(panelButton)
-        micButton = iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }
-        bar.addView(micButton)
+        readerMark = iconButton(R.drawable.ic_reader, "Reader") { reader = false }
+        readerMark.setColorFilter(TEXT)
+        readerMark.visibility = View.GONE
+        bar.addView(readerMark)
         return bar
     }
 
@@ -917,7 +954,7 @@ class MainActivity : Activity() {
         menuCard.removeAllViews()
         menuItem(R.drawable.ic_notifications, "Notifications") { service?.openNotifications() ?: openAccessibilitySettings() }
         menuItem(R.drawable.ic_apps, "Applications") {
-            if (panel != Panel.DOCK) show(Panel.DOCK, say = false)
+            if (panel != Panel.DOCK) show(Panel.DOCK)
             dockPanel.openAppList()
         }
         menuDivider()
@@ -1024,6 +1061,8 @@ class MainActivity : Activity() {
         const val SMALL_KEY_DP = 36
         const val TOOLBAR_DP = 40
         const val PANEL_DP = 5 * 46 + 2 * 36 + 7 * 4 + 40 + 20
+        const val AGAIN_MS = 700L
+        const val LOW_PAD_DP = 160
         const val MAX_PANEL_FRACTION = 0.7f
 
     }

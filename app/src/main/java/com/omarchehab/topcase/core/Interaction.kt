@@ -13,21 +13,27 @@ class InteractionTracker(private val slopPx: Float = GestureConfig().tapSlopPx) 
     var current = Interaction.MOVE
         private set
 
+    /** Whether this touch moved the pointer, with a held thing or without, and did nothing else since. */
+    var movedPointer = false
+        private set
+
+    var reader by gestures::reader
+
     fun onFrame(frame: PadFrame): Interaction {
         // Not on UP: the frame that ends a touch also says what it was.
-        if (frame.phase == PadPhase.DOWN && frame.pointerCount == 1) { current = Interaction.MOVE; scrolled = 0f }
+        if (frame.phase == PadPhase.DOWN && frame.pointerCount == 1) { current = Interaction.MOVE; scrolled = 0f; movedPointer = false }
         for (a in gestures.onFrame(frame)) when (a) {
-            is GestureAction.Move -> current = Interaction.MOVE
+            is GestureAction.Move -> { current = Interaction.MOVE; movedPointer = true }
             GestureAction.LeftClick -> current = Interaction.CLICK
-            GestureAction.RightClick -> current = Interaction.RIGHT_CLICK
+            GestureAction.RightClick -> { current = Interaction.RIGHT_CLICK; movedPointer = false }
             is GestureAction.Scroll -> {
                 // Two resting fingers jitter; that may still become a right click.
                 scrolled += abs(a.dx) + abs(a.dy)
-                if (scrolled > slopPx) current = Interaction.SCROLL
+                if (scrolled > slopPx) { current = Interaction.SCROLL; movedPointer = false }
             }
-            GestureAction.ScrollEnd, GestureAction.TwoFingers -> {}
+            GestureAction.ScrollEnd, GestureAction.Catch -> {}
             is GestureAction.Flick -> current = Interaction.SCROLL
-            GestureAction.DragStart, is GestureAction.DragMove, GestureAction.DragEnd -> current = Interaction.DRAG
+            GestureAction.DragStart, is GestureAction.DragMove, GestureAction.DragEnd -> { current = Interaction.DRAG; movedPointer = true }
         }
         return current
     }

@@ -56,15 +56,37 @@ class InputPipelineTest {
         pipeline.density = 1.5875f
         pipeline.dispatch(2, GestureAction.Flick(-4900f, 488f, 1000), 1000)
         pipeline.dispatch(2, GestureAction.Move(5f, 5f), 1400) // aiming meanwhile doesn't stop it
-        pipeline.dispatch(2, GestureAction.TwoFingers, 1800)
+        pipeline.dispatch(2, GestureAction.Catch, 1800)
         pipeline.dispatch(2, GestureAction.RightClick, 1900)
         assertEquals(1, sink.calls.count { it.name == "catch" })
         assertEquals(0, sink.calls.count { it.name == "button" })
         // At rest, the same tap is a right click.
-        pipeline.dispatch(2, GestureAction.TwoFingers, 2500)
+        pipeline.dispatch(2, GestureAction.Catch, 2500)
         pipeline.dispatch(2, GestureAction.RightClick, 2600)
         assertEquals(1, sink.calls.count { it.name == "catch" })
         assertEquals(2, sink.calls.count { it.name == "button" })
+    }
+
+    @Test fun `in reader mode a tap stops a coasting scroll instead of clicking`() {
+        val (pipeline, sink) = build()
+        pipeline.dispatch(2, GestureAction.Flick(-4900f, 488f, 1000), 1000)
+        pipeline.dispatch(2, GestureAction.Catch, 1500)
+        assertTrue(pipeline.caught)
+        pipeline.dispatch(2, GestureAction.LeftClick, 1560)
+        assertEquals(0, sink.calls.count { it.name == "button" }); assertEquals("scrollEnd", sink.calls.last().name)
+        pipeline.dispatch(2, GestureAction.Catch, 2000)
+        pipeline.dispatch(2, GestureAction.LeftClick, 2060)
+        assertEquals(2, sink.calls.count { it.name == "button" })
+    }
+
+    @Test fun `scrolls where it is told to, and clicks at the pointer`() {
+        val (pipeline, sink) = build()
+        pipeline.scrollFrom = { Point(it.x + 100f, 7f) }
+        pipeline.dispatch(2, GestureAction.Catch, 0)
+        pipeline.dispatch(2, GestureAction.Scroll(0f, 20f), 10)
+        pipeline.dispatch(2, GestureAction.Flick(-3000f, 1000f, 20), 20)
+        pipeline.dispatch(2, GestureAction.LeftClick, 900)
+        assertEquals(listOf(listOf(600f, 7f), listOf(600f, 7f), listOf(500f, 500f)), sink.calls.filter { it.name in listOf("scroll", "flick") }.map { it.args.subList(1, 3) } + listOf(sink.calls.last().args.subList(1, 3)))
     }
 
     @Test fun scrollForwards() {
