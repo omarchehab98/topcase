@@ -71,6 +71,7 @@ the service is on, both the trackpad and keyboard work.
 | Tap | Left click |
 | Two-finger tap | Right click |
 | Two-finger slide | Scroll |
+| Two-finger flick | Fling; flick again to go faster |
 | Tap, then press again and slide | **Grab and drag** (move a window, select text, drag a file) |
 
 The drag follows your finger live — press, then keep sliding, and lift to drop.
@@ -90,7 +91,8 @@ The drag follows your finger live — press, then keep sliding, and lift to drop
    - Each key gives a little pop-up preview and a haptic tap as you press it.
 
 While this keyboard is showing, Gboard stays hidden. With it collapsed, Gboard works normally on the
-monitor and using the trackpad doesn't dismiss it.
+monitor and using the trackpad doesn't dismiss it. To keep Gboard hidden without opening this keyboard, tap
+the **crossed-out keyboard** in the top bar; tap it again to bring Gboard back.
 
 **Clipboard:** the clipboard button above the keys shows text you copied or cut through DeskPad. Tap an
 item to paste it, or hold it to remove it. Android doesn't let DeskPad see what other apps copy. The list
@@ -144,7 +146,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **55 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **62 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 

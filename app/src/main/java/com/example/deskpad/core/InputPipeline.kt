@@ -9,6 +9,8 @@ class InputPipeline(
     private val cursor: CursorController,
     private val lock: LockController,
 ) {
+    private val booster = FlingBooster()
+
     fun dispatch(displayId: Int, action: GestureAction) {
         if (lock.isLocked) return
         when (action) {
@@ -21,6 +23,10 @@ class InputPipeline(
             is GestureAction.Scroll -> {
                 val p = cursor.positionFor(displayId)
                 sink.scroll(displayId, p.x, p.y, action.dx, action.dy)
+            }
+            is GestureAction.Fling -> {
+                val p = cursor.positionFor(displayId)
+                sink.fling(displayId, p.x, p.y, booster.boost(action.vy, action.timeMs))
             }
             GestureAction.DragStart -> {
                 val p = cursor.positionFor(displayId)

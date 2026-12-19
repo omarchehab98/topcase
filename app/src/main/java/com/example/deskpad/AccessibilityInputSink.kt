@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.graphics.Path
 import android.util.Log
+import com.example.deskpad.core.FlingSwipe
 import com.example.deskpad.core.InputSink
 import kotlin.math.abs
 
@@ -53,6 +54,7 @@ class AccessibilityInputSink(
     private var scrollX = 0f
     private var scrollY = 0f
     private var scrollDisplayId = INVALID
+    private var pendingFling: Float? = null // speed to fling at once the swipe in flight ends
 
     fun setDisplayBounds(width: Float, height: Float) {
         boundsW = width
@@ -151,24 +153,45 @@ class AccessibilityInputSink(
     override fun scroll(displayId: Int, x: Float, y: Float, hScroll: Float, vScroll: Float) {
         scrollDisplayId = displayId
         scrollX = x; scrollY = y
+        pendingFling = null
         scrollAccum += vScroll
+        dispatchScrollIfIdle()
+    }
+
+    /**
+     * The fingers left the pad while scrolling: one fast swipe, whose release the app turns into its
+     * own momentum. It replaces any scrolling still queued, which would otherwise stop the fling.
+     */
+    override fun fling(displayId: Int, x: Float, y: Float, speed: Float) {
+        scrollDisplayId = displayId
+        scrollX = x; scrollY = y
+        scrollAccum = 0f
+        pendingFling = speed
         dispatchScrollIfIdle()
     }
 
     private fun dispatchScrollIfIdle() {
         if (scrollInFlight) return
-        if (abs(scrollAccum) < MIN_SCROLL) return
         val displayId = scrollDisplayId
         if (displayId == INVALID) return
+        pendingFling?.let { speed ->
+            pendingFling = null
+            val s = FlingSwipe.at(scrollY, speed, boundsH)
+            dispatchSwipe(displayId, s.fromY, s.toY, s.durationMs)
+            return
+        }
+        if (abs(scrollAccum) < MIN_SCROLL) return
 
         val dy = scrollAccum.coerceIn(-MAX_SWIPE, MAX_SWIPE)
         scrollAccum -= dy
+        dispatchSwipe(displayId, clampY(scrollY - dy / 2f), clampY(scrollY + dy / 2f), SCROLL_MS)
+    }
+
+    private fun dispatchSwipe(displayId: Int, fromY: Float, toY: Float, durMs: Long) {
         val cx = clampX(scrollX)
-        val y1 = clampY(scrollY - dy / 2f)
-        val y2 = clampY(scrollY + dy / 2f)
-        val path = Path().apply { moveTo(cx, y1); lineTo(cx, y2) }
+        val path = Path().apply { moveTo(cx, fromY); lineTo(cx, toY) }
         val gesture = GestureDescription.Builder()
-            .addStroke(StrokeDescription(path, 0, SCROLL_MS))
+            .addStroke(StrokeDescription(path, 0, durMs))
             .setDisplayId(displayId)
             .build()
 

@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var statusDot: View
     private lateinit var lockButton: ImageButton
+    private lateinit var hideGboardButton: ImageButton
     private lateinit var micButton: ImageButton        // top bar
     private lateinit var toolbarMicButton: ImageButton // keyboard toolbar
     private lateinit var clipButton: ImageButton
@@ -140,9 +141,32 @@ class MainActivity : Activity() {
         if (yield) window.addFlags(flag) else window.clearFlags(flag)
     }
 
-    /** Gboard is off while the in-app keyboard is on screen, and normal otherwise. */
+    /**
+     * Gboard is off while the in-app keyboard is on screen or the user has switched it off, and normal
+     * otherwise. Leaving DeskPad always brings it back, so other phone apps can use it.
+     */
     private fun applyKeyboardPolicy() {
-        service?.setSystemKeyboardHidden(resumed && keyboardPanel.visibility == View.VISIBLE)
+        service?.setSystemKeyboardHidden(resumed && (hideGboard || keyboardPanel.visibility == View.VISIBLE))
+    }
+
+    private val prefs by lazy { getPreferences(MODE_PRIVATE) }
+
+    /** The user's choice to keep Gboard off without opening the in-app keyboard. Remembered. */
+    private var hideGboard: Boolean
+        get() = prefs.getBoolean(PREF_HIDE_GBOARD, false)
+        set(value) = prefs.edit().putBoolean(PREF_HIDE_GBOARD, value).apply()
+
+    private fun toggleGboard() {
+        hideGboard = !hideGboard
+        applyKeyboardPolicy()
+        refreshGboardButton()
+        toast(if (hideGboard) "On-screen keyboard hidden while DeskPad is open" else "On-screen keyboard back on")
+    }
+
+    private fun refreshGboardButton() {
+        hideGboardButton.setColorFilter(if (hideGboard) WARN else MUTED)
+        hideGboardButton.contentDescription =
+            if (hideGboard) "Allow the on-screen keyboard" else "Hide the on-screen keyboard"
     }
 
     private fun pollForService() {
@@ -675,6 +699,9 @@ class MainActivity : Activity() {
             text = "Starting…"; setTextColor(TEXT); textSize = 12f; typeface = Typeface.MONOSPACE
         }
         bar.addView(statusText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        hideGboardButton = iconButton(R.drawable.ic_keyboard_off, "") { toggleGboard() }
+        refreshGboardButton()
+        bar.addView(hideGboardButton)
         bar.addView(iconButton(R.drawable.ic_keyboard, "Keyboard") { toggleKeyboard() })
         micButton = iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }
         bar.addView(micButton)
@@ -729,6 +756,7 @@ class MainActivity : Activity() {
         const val POLL_MS = 1500L
         const val FOCUS_MOVE_MS = 1000L
         const val REQUEST_MIC = 1
+        const val PREF_HIDE_GBOARD = "hide_gboard"
         const val LETTERS = 0
         const val SYMBOLS = 1
         const val MORE_SYMBOLS = 2

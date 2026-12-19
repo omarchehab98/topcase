@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 55 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 62 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -107,7 +107,7 @@ One window across all displays has input focus, and Gboard shows only for it. Wh
 to the desktop, `MainActivity` sets `FLAG_NOT_FOCUSABLE` on itself so trackpad touches don't take focus
 back and close Gboard. The flag is cleared when the activity pauses, the display goes away, or phone
 system UI takes focus, since key events sent to an app with no focusable window cause an ANR. While the
-in-app keyboard is showing, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`, otherwise `AUTO`.
+in-app keyboard is showing, or the user has switched Gboard off, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`, otherwise `AUTO`.
 
 ### Real key events
 
@@ -149,6 +149,10 @@ segment. The result is a touch that tracks the finger in real time.
 Firing a swipe per touch frame makes gestures overlap and race (inconsistent, unresponsive). The
 sink instead **accumulates scroll deltas and keeps one swipe in flight**, draining whatever
 accumulated when the swipe completes — smooth momentum, no overlap.
+
+When the fingers lift while still moving, `GestureRecognizer` emits a `Fling` with their speed. The sink drops
+queued scrolling and sends one swipe at that speed, so the app's own momentum takes over. `FlingBooster`
+speeds up repeated flicks in the same direction.
 
 ### The cursor
 

@@ -1,5 +1,6 @@
 package com.example.deskpad.core
 
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /** Normalized touch phase for one frame from the phone's touchpad surface. */
@@ -23,6 +24,8 @@ sealed interface GestureAction {
     data object LeftClick : GestureAction
     data object RightClick : GestureAction
     data class Scroll(val dx: Float, val dy: Float) : GestureAction
+    /** Fingers lifted while still scrolling; [vy] is their speed in px/s. */
+    data class Fling(val vy: Float, val timeMs: Long) : GestureAction
     data object DragStart : GestureAction
     data class DragMove(val dx: Float, val dy: Float) : GestureAction
     data object DragEnd : GestureAction
@@ -33,6 +36,7 @@ data class GestureConfig(
     val tapSlopPx: Float = 16f,
     val tapTimeoutMs: Long = 250,
     val doubleTapWindowMs: Long = 300,
+    val minFlingSpeed: Float = 600f,
 )
 
 /**
@@ -43,7 +47,7 @@ data class GestureConfig(
  *  - 1-finger down→up within slop + timeout → LeftClick
  *  - 1-finger move beyond slop → Move deltas (no click on release)
  *  - 2-finger down→up (little movement) → RightClick
- *  - 2-finger move → Scroll deltas
+ *  - 2-finger move → Scroll deltas, then Fling if the fingers lift while moving
  *  - a down arriving within doubleTapWindow of a tap, then moving → DragStart/DragMove/DragEnd
  */
 class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
@@ -60,6 +64,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private var dragArmed = false
     private var dragging = false
     private var lastTapUpTime = NO_TAP
+    private val scrollSpeed = ScrollSpeed()
 
     fun onFrame(frame: PadFrame): List<GestureAction> {
         val out = mutableListOf<GestureAction>()
@@ -74,6 +79,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private fun onDown(frame: PadFrame) {
         if (!active) {
             active = true
+            scrollSpeed.reset()
             downX = frame.x; downY = frame.y; downTime = frame.timeMs
             lastX = frame.x; lastY = frame.y
             maxPointers = frame.pointerCount.coerceAtLeast(1)
@@ -99,7 +105,10 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
         if (hypot(frame.x - downX, frame.y - downY) > config.tapSlopPx) moved = true
 
         when {
-            twoFinger || frame.pointerCount >= 2 -> out += GestureAction.Scroll(dx, dy)
+            twoFinger || frame.pointerCount >= 2 -> {
+                scrollSpeed.add(dy, frame.timeMs)
+                out += GestureAction.Scroll(dx, dy)
+            }
             dragArmed || dragging -> {
                 if (!dragging) {
                     out += GestureAction.DragStart
@@ -120,7 +129,11 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
 
         when {
             dragging -> out += GestureAction.DragEnd
-            twoFinger || maxPointers >= 2 -> if (isTap) out += GestureAction.RightClick
+            twoFinger || maxPointers >= 2 -> {
+                val vy = scrollSpeed.at(frame.timeMs)
+                if (isTap) out += GestureAction.RightClick
+                else if (abs(vy) >= config.minFlingSpeed) out += GestureAction.Fling(vy, frame.timeMs)
+            }
             isTap -> {
                 out += GestureAction.LeftClick
                 lastTapUpTime = frame.timeMs

@@ -16,6 +16,9 @@ class InputPipelineTest {
         override fun button(displayId: Int, x: Float, y: Float, primary: Boolean, down: Boolean) {
             calls += Call("button", listOf(displayId, x, y, primary, down))
         }
+        override fun fling(displayId: Int, x: Float, y: Float, speed: Float) {
+            calls += Call("fling", listOf(displayId, x, y, speed))
+        }
         override fun scroll(displayId: Int, x: Float, y: Float, hScroll: Float, vScroll: Float) {
             calls += Call("scroll", listOf(displayId, x, y, hScroll, vScroll))
         }
@@ -41,6 +44,12 @@ class InputPipelineTest {
         pipeline.dispatch(2, GestureAction.LeftClick)
         val downs = sink.calls.filter { it.name == "button" }.map { it.args[4] }
         assertEquals(listOf(true, false), downs)
+    }
+
+    @Test fun flingForwards() {
+        val (pipeline, sink) = build(LockController())
+        pipeline.dispatch(2, GestureAction.Fling(-3000f, 0))
+        assertEquals(-3000f, sink.calls.single { it.name == "fling" }.args.last())
     }
 
     @Test fun scrollForwards() {
