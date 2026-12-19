@@ -40,8 +40,15 @@ before relying on its numbers.
 4. **Confirm in use.** A replay can't show how the user would have reacted to a pointer that behaved
    differently, so compare the same measures before and after, using the version in each log.
 
-There is no replay tool yet, and no recordings. Until there are, a change to pointer or scroll feel is a trial:
-say so, keep it easy to undo, and go by what the user reports.
+`tools/replay.py <log.csv>` replays moves and flicks through the current tuning. It can't say whether a change
+feels better, so a change to pointer or scroll feel is still a trial: say so and go by what the user reports.
+
+### 0.8
+
+- Scrolling overshot: a slow 237 px finger scroll in a browser moved the page 770 px, to its end. Each scroll was a
+  string of swipes that each left the app coasting. 0.9 holds one touch down instead.
+- Small aims overshot: to land 29 px of finger travel away in a chat app took 499 px and four reversals. 0.9 replaces
+  the constant 1.4 gain with a curve from 0.6 to 1.8.
 
 ## Known limits
 

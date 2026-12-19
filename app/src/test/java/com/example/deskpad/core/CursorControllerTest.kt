@@ -23,11 +23,6 @@ class CursorControllerTest {
         assertEquals(Point(1000f, 500f), centered().move(2, 9999f, 9999f))
     }
 
-    @Test fun sensitivityScalesDelta() {
-        val c = CursorController(2f).apply { setBounds(2, Bounds(1000f, 500f)) }
-        assertEquals(Point(520f, 250f), c.move(2, 10f, 0f))
-    }
-
     @Test fun reRegisteringSameBoundsKeepsPosition() {
         val c = centered()
         c.move(2, 100f, -30f) // -> (600, 220)

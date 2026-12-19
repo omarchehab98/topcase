@@ -53,7 +53,7 @@ class DeskPadA11yService : AccessibilityService() {
         set(value) { field = value; value?.invoke(currentState()) }
 
     private val lock = LockController()
-    private val cursor = CursorController(sensitivity = POINTER_GAIN)
+    private val cursor = CursorController()
     private val gestures = GestureRecognizer()
     private val resolver = DisplayTargetResolver()
 
@@ -143,7 +143,7 @@ class DeskPadA11yService : AccessibilityService() {
                 lastClick = cursor.positionFor(displayId)
                 syncBuffer()
             }
-            pipeline.dispatch(displayId, action)
+            pipeline.dispatch(displayId, action, frame.timeMs)
             usage.action(frame.timeMs, action, cursor.positionFor(displayId))
             if (action == GestureAction.LeftClick && !pending.isEmpty && !lock.isLocked) {
                 flushTries = 0
@@ -154,9 +154,16 @@ class DeskPadA11yService : AccessibilityService() {
     }
 
     fun setLocked(locked: Boolean) {
-        if (locked) { manualInput(); lock.lock() } else lock.unlock()
+        if (locked) { manualInput(); sink.scrollEnd(); lock.lock() } else lock.unlock()
         overlay.setDimmed(locked)
         notifyState()
+    }
+
+    val hasDisplay: Boolean get() = targetDisplayId != INVALID
+
+    /** Pulls down the monitor's notifications. The system's own action for this opens the phone's. */
+    fun openNotifications() {
+        if (hasDisplay) sink.pullDown(targetDisplayId)
     }
 
     val isLocked: Boolean get() = lock.isLocked
@@ -561,8 +568,11 @@ class DeskPadA11yService : AccessibilityService() {
         if (external != null) {
             cursor.setBounds(external.id, Bounds(external.width.toFloat(), external.height.toFloat()))
             sink.setDisplayBounds(external.width.toFloat(), external.height.toFloat())
-            usage.display(external.width, external.height)
-            displayManager.getDisplay(external.id)?.let { overlay.attach(it) }
+            displayManager.getDisplay(external.id)?.let {
+                overlay.attach(it)
+                val m = DisplayMetrics().also { m -> @Suppress("DEPRECATION") it.getRealMetrics(m) }
+                usage.display(external.width, external.height, m.density)
+            }
             // Do NOT re-centre here — setBounds preserves the current position across refreshes.
             val p = cursor.positionFor(external.id)
             overlay.moveTo(p.x, p.y)
@@ -602,7 +612,6 @@ class DeskPadA11yService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
-        const val POINTER_GAIN = 1.4f
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
         private const val FLUSH_RETRY_MS = 250L

@@ -5,9 +5,8 @@ import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.graphics.Path
 import android.util.Log
-import com.example.deskpad.core.FlingSwipe
 import com.example.deskpad.core.InputSink
-import kotlin.math.abs
+import com.example.deskpad.core.ScrollTouch
 
 /**
  * Drives the external display with no adb/root: pointer movement repositions the drawn [CursorOverlay];
@@ -15,8 +14,7 @@ import kotlin.math.abs
  *
  * Two gestures need care, and both use the same idea: keep exactly **one** gesture in flight at a
  * time and, when it completes, dispatch the next toward wherever the finger is now.
- *  - **Scroll**: per-frame deltas accumulate; each in-flight swipe drains what piled up. Firing a
- *    swipe per frame instead makes them overlap and race (felt inconsistent / unresponsive).
+ *  - **Scroll**: also a continued gesture, so the content follows the fingers (see [ScrollTouch]).
  *  - **Drag**: a *continued* gesture — the touch goes down and stays down, each segment continuing
  *    the last toward the current finger position, until release. Dispatching the whole drag as one
  *    stroke on release instead made the dragged item lurch at the end (the "delayed drag").
@@ -49,16 +47,17 @@ class AccessibilityInputSink(
     private var dragToY = 0f
 
     // Scroll state.
-    private var scrollAccum = 0f
+    private val scroll = ScrollTouch()
     private var scrollInFlight = false
     private var scrollX = 0f
-    private var scrollY = 0f
     private var scrollDisplayId = INVALID
-    private var pendingFling: Float? = null // speed to fling at once the swipe in flight ends
+    private var scrollStroke: StrokeDescription? = null // the touch held down on the monitor
+    private var scrollStrokeX = 0f
 
     fun setDisplayBounds(width: Float, height: Float) {
         boundsW = width
         boundsH = height
+        scroll.height = height
     }
 
     override fun moveCursor(displayId: Int, x: Float, y: Float) {
@@ -146,65 +145,62 @@ class AccessibilityInputSink(
         dragging = false; dragEnd = false; closing = false; dragStroke = null
     }
 
-    /**
-     * Two-finger scroll → a swipe on the external display. Deltas accumulate; a swipe is dispatched
-     * only when none is in flight, and its completion drains whatever accumulated while it ran.
-     */
+    // ---- two-finger scroll (one held touch, planned by ScrollTouch) ----
+
     override fun scroll(displayId: Int, x: Float, y: Float, hScroll: Float, vScroll: Float) {
-        scrollDisplayId = displayId
-        scrollX = x; scrollY = y
-        pendingFling = null
-        scrollAccum += vScroll
-        dispatchScrollIfIdle()
+        scrollDisplayId = displayId; scrollX = x
+        scroll.move(y, vScroll)
+        pumpScroll()
     }
 
-    /**
-     * The fingers left the pad while scrolling: one fast swipe, whose release the app turns into its
-     * own momentum. It replaces any scrolling still queued, which would otherwise stop the fling.
-     */
+    override fun scrollEnd() {
+        scroll.end()
+        pumpScroll()
+    }
+
     override fun fling(displayId: Int, x: Float, y: Float, speed: Float) {
-        scrollDisplayId = displayId
-        scrollX = x; scrollY = y
-        scrollAccum = 0f
-        pendingFling = speed
-        dispatchScrollIfIdle()
+        scrollDisplayId = displayId; scrollX = x
+        scroll.fling(y, speed)
+        pumpScroll()
     }
 
-    private fun dispatchScrollIfIdle() {
+    /** Sends the next piece of the scroll, if the last one is done. Each piece's completion calls this again. */
+    private fun pumpScroll() {
         if (scrollInFlight) return
-        val displayId = scrollDisplayId
-        if (displayId == INVALID) return
-        pendingFling?.let { speed ->
-            pendingFling = null
-            val s = FlingSwipe.at(scrollY, speed, boundsH)
-            dispatchSwipe(displayId, s.fromY, s.toY, s.durationMs)
-            return
-        }
-        if (abs(scrollAccum) < MIN_SCROLL) return
-
-        val dy = scrollAccum.coerceIn(-MAX_SWIPE, MAX_SWIPE)
-        scrollAccum -= dy
-        dispatchSwipe(displayId, clampY(scrollY - dy / 2f), clampY(scrollY + dy / 2f), SCROLL_MS)
+        val piece = scroll.next() ?: return
+        val held = scrollStroke
+        val fromX = if (held == null) clampX(scrollX) else scrollStrokeX
+        // A stroke has to go somewhere; a sideways px doesn't scroll anything.
+        val toX = if (piece.toY != piece.fromY) fromX else if (fromX > clampX(scrollX)) fromX - 1f else fromX + 1f
+        val path = Path().apply { moveTo(fromX, piece.fromY); lineTo(toX, piece.toY) }
+        val stroke = held?.continueStroke(path, 0L, piece.durationMs, !piece.lift)
+            ?: StrokeDescription(path, 0L, piece.durationMs, !piece.lift)
+        scrollStroke = if (piece.lift) null else stroke
+        scrollStrokeX = toX
+        scrollInFlight = true
+        val started = dispatch(scrollDisplayId, stroke, object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(d: GestureDescription?) { scrollInFlight = false; pumpScroll() }
+            override fun onCancelled(d: GestureDescription?) = dropScroll()
+        })
+        if (!started) dropScroll()
     }
 
-    private fun dispatchSwipe(displayId: Int, fromY: Float, toY: Float, durMs: Long) {
-        val cx = clampX(scrollX)
-        val path = Path().apply { moveTo(cx, fromY); lineTo(cx, toY) }
-        val gesture = GestureDescription.Builder()
-            .addStroke(StrokeDescription(path, 0, durMs))
-            .setDisplayId(displayId)
-            .build()
+    private fun dropScroll() {
+        scrollInFlight = false; scrollStroke = null
+        scroll.cancelled()
+    }
 
-        scrollInFlight = true
-        val started = try {
-            service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
-                override fun onCompleted(d: GestureDescription?) { scrollInFlight = false; dispatchScrollIfIdle() }
-                override fun onCancelled(d: GestureDescription?) { scrollInFlight = false; dispatchScrollIfIdle() }
-            }, null)
-        } catch (t: Throwable) {
-            Log.e(TAG, "scroll gesture failed", t); false
-        }
-        if (!started) scrollInFlight = false
+    /** A swipe down from the top edge, where the same drag by hand opens the notifications. */
+    fun pullDown(displayId: Int) {
+        val x = boundsW * NOTIFICATIONS_X
+        val path = Path().apply { moveTo(x, 1f); lineTo(x, boundsH * 0.6f) }
+        dispatch(displayId, StrokeDescription(path, 0L, PULL_MS), null)
+    }
+
+    private fun dispatch(displayId: Int, stroke: StrokeDescription, done: AccessibilityService.GestureResultCallback?) = try {
+        service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).setDisplayId(displayId).build(), done, null)
+    } catch (t: Throwable) {
+        Log.e(TAG, "gesture failed", t); false
     }
 
     override fun key(displayId: Int, keyCode: Int, metaState: Int, down: Boolean) {
@@ -238,8 +234,7 @@ class AccessibilityInputSink(
         const val TAP_MS = 40L
         const val LONG_PRESS_MS = 700L
         const val DRAG_SEG_MS = 45L   // per continued-drag segment; short = closely follows the finger
-        const val MIN_SCROLL = 24f    // ignore sub-slop jitter; must exceed the view's touch slop
-        const val MAX_SWIPE = 320f    // cap per-swipe travel (px) so a burst isn't a screen-long fling
-        const val SCROLL_MS = 90L     // short enough to feel responsive, long enough to register
+        const val NOTIFICATIONS_X = 0.125f // left part of the status bar; the right part may be quick settings
+        const val PULL_MS = 350L
     }
 }

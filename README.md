@@ -79,6 +79,8 @@ the service is on, both the trackpad and keyboard work.
 A soft light under your fingers shows what DeskPad made of the touch: gray for moving, blue for a click, purple
 for a right click, teal for scrolling, amber for dragging.
 
+**Notifications** in the menu pulls down the monitor's notifications.
+
 The drag follows your finger live — press, then keep sliding, and lift to drop.
 
 ### Keyboard
@@ -160,7 +162,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **71 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **83 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 
@@ -177,8 +179,8 @@ export ANDROID_HOME=/path/to/android-sdk
 `keystore.properties` and fill in your keystore path and passwords to produce signed release builds.
 Without it, debug builds and an unsigned release still build fine.
 
-**Tuning:** cursor sensitivity, scroll step, and drag/tap timings are constants in
-`CursorController` and `AccessibilityInputSink` — adjust to taste.
+**Tuning:** pointer curve, scroll gain, and drag/tap timings are constants in
+`PointerCurve`, `InputPipeline`, `Fling` and `Gestures`. `tools/replay.py` shows their effect on a usage log.
 
 **Design:** see [ARCHITECTURE.md](ARCHITECTURE.md) for how it all fits together — the pure `core/`
 pipeline, the accessibility techniques (coordinate-based typing, send-on-Enter, live drag), and the

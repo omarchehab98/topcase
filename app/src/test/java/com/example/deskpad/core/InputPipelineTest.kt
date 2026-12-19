@@ -16,6 +16,7 @@ class InputPipelineTest {
         override fun button(displayId: Int, x: Float, y: Float, primary: Boolean, down: Boolean) {
             calls += Call("button", listOf(displayId, x, y, primary, down))
         }
+        override fun scrollEnd() { calls += Call("scrollEnd", emptyList()) }
         override fun fling(displayId: Int, x: Float, y: Float, speed: Float) {
             calls += Call("fling", listOf(displayId, x, y, speed))
         }
@@ -35,35 +36,35 @@ class InputPipelineTest {
 
     @Test fun moveForwardsToCursor() {
         val (pipeline, sink) = build(LockController())
-        pipeline.dispatch(2, GestureAction.Move(10f, 0f))
+        pipeline.dispatch(2, GestureAction.Move(10f, 0f), 0)
         assertEquals(1, sink.calls.count { it.name == "moveCursor" })
     }
 
     @Test fun leftClickIsButtonDownThenUp() {
         val (pipeline, sink) = build(LockController())
-        pipeline.dispatch(2, GestureAction.LeftClick)
+        pipeline.dispatch(2, GestureAction.LeftClick, 0)
         val downs = sink.calls.filter { it.name == "button" }.map { it.args[4] }
         assertEquals(listOf(true, false), downs)
     }
 
     @Test fun flingForwards() {
         val (pipeline, sink) = build(LockController())
-        pipeline.dispatch(2, GestureAction.Fling(-3000f, 0))
-        assertEquals(-3000f, sink.calls.single { it.name == "fling" }.args.last())
+        pipeline.dispatch(2, GestureAction.Fling(-3000f, 1000f, 0), 0)
+        assertEquals(-3600f, sink.calls.single { it.name == "fling" }.args.last() as Float, 1f)
     }
 
     @Test fun scrollForwards() {
         val (pipeline, sink) = build(LockController())
-        pipeline.dispatch(2, GestureAction.Scroll(0f, 20f))
+        pipeline.dispatch(2, GestureAction.Scroll(0f, 20f), 0)
         assertEquals(1, sink.calls.count { it.name == "scroll" })
     }
 
     @Test fun lockedDropsEveryAction() {
         val lock = LockController().apply { lock() }
         val (pipeline, sink) = build(lock)
-        pipeline.dispatch(2, GestureAction.Move(10f, 0f))
-        pipeline.dispatch(2, GestureAction.LeftClick)
-        pipeline.dispatch(2, GestureAction.Scroll(0f, 20f))
+        pipeline.dispatch(2, GestureAction.Move(10f, 0f), 0)
+        pipeline.dispatch(2, GestureAction.LeftClick, 0)
+        pipeline.dispatch(2, GestureAction.Scroll(0f, 20f), 0)
         assertTrue("locked pipeline must not call the sink", sink.calls.isEmpty())
     }
 }

@@ -1,10 +1,9 @@
 package com.example.deskpad.core
 
 /**
- * Tracks an absolute cursor position per display. Touchpad deltas are scaled by [sensitivity]
- * and clamped to the display bounds. Pure — no Android dependency.
+ * Tracks an absolute cursor position per display, clamped to the display bounds. Pure — no Android dependency.
  */
-class CursorController(private val sensitivity: Float = 1f) {
+class CursorController {
 
     private class State(val bounds: Bounds, var pos: Point)
 
@@ -32,11 +31,11 @@ class CursorController(private val sensitivity: Float = 1f) {
     /** Current cursor position for a display (centre if untouched). */
     fun positionFor(displayId: Int): Point = state(displayId).pos
 
-    /** Applies a delta (× sensitivity), clamps to bounds, returns the new position. */
+    /** Applies a delta, clamps to bounds, returns the new position. */
     fun move(displayId: Int, dx: Float, dy: Float): Point {
         val s = state(displayId)
-        val nx = (s.pos.x + dx * sensitivity).coerceIn(0f, s.bounds.width)
-        val ny = (s.pos.y + dy * sensitivity).coerceIn(0f, s.bounds.height)
+        val nx = (s.pos.x + dx).coerceIn(0f, s.bounds.width)
+        val ny = (s.pos.y + dy).coerceIn(0f, s.bounds.height)
         s.pos = Point(nx, ny)
         return s.pos
     }

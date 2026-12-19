@@ -1,0 +1,82 @@
+package com.example.deskpad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class ScrollTouchTest {
+    private fun touch() = ScrollTouch().apply { height = 1000f }
+
+    /** Pieces join up, stay on screen, and no touch is pressed and let go without moving (a tap). */
+    private fun check(pieces: List<ScrollTouch.Piece>) {
+        var at: Float? = null
+        var moved = 0f
+        for (p in pieces) {
+            at?.let { assertEquals(it, p.fromY, 0f) }
+            assertTrue("$p", p.fromY in 1f..999f && p.toY in 1f..999f)
+            moved = if (at == null) abs(p.toY - p.fromY) else moved + abs(p.toY - p.fromY)
+            if (p.lift) assertTrue("tap in $pieces", moved >= ScrollTouch.MIN_SCROLL)
+            at = if (p.lift) null else p.toY
+        }
+    }
+
+    @Test fun `content moves exactly as far as asked, then rests before lifting`() {
+        val t = touch(); val out = mutableListOf<ScrollTouch.Piece>()
+        repeat(20) { t.move(500f, -10f); t.next()?.let(out::add) }
+        t.end()
+        while (true) out += t.next() ?: break
+        check(out)
+        assertEquals(-200f, out.sumOf { (it.toY - it.fromY).toDouble() }.toFloat(), 1f)
+        assertEquals(ScrollTouch.Piece(out.last().fromY, out.last().fromY, ScrollTouch.SETTLE_MS, true), out.last())
+    }
+
+    @Test fun `resting fingers keep hold`() {
+        val t = touch(); t.move(500f, 50f); t.next()
+        repeat(5) { assertFalse(t.next()!!.lift) }
+    }
+
+    @Test fun `jitter never touches the monitor, nor adds up across gestures`() {
+        val t = touch()
+        repeat(5) { t.move(500f, 15f); assertNull(t.next()); t.end() }
+        assertNull(t.next())
+    }
+
+    @Test fun `a fling leaves from where the touch is`() {
+        val t = touch(); t.move(500f, 60f); val first = t.next()!!
+        t.fling(500f, 3000f)
+        val last = t.next()!!
+        check(listOf(first, last))
+        assertEquals(3f, (last.toY - last.fromY) / last.durationMs, 0.01f)
+        assertTrue(last.lift)
+        assertNull(t.next())
+    }
+
+    @Test fun `without room a fling lets go and flicks from the cursor`() {
+        val t = touch(); t.move(900f, 60f); val out = mutableListOf(t.next()!!)
+        t.fling(900f, 5000f)
+        while (true) out += t.next() ?: break
+        check(out)
+        assertTrue(out.last().lift && out.last().toY > out.last().fromY)
+    }
+
+    @Test fun `at a screen edge it still scrolls and never taps`() {
+        for (y in listOf(0f, 1f, 500f, 999f, 1000f)) for (dy in listOf(-30f, 30f)) {
+            val t = touch(); val out = mutableListOf<ScrollTouch.Piece>()
+            repeat(100) { t.move(y, dy); t.next()?.let(out::add) }
+            t.end()
+            while (true) out += t.next() ?: break
+            check(out)
+            assertEquals(100 * dy, out.sumOf { (it.toY - it.fromY).toDouble() }.toFloat(), ScrollTouch.MIN_SCROLL)
+        }
+    }
+
+    @Test fun `after a cancel the next scroll starts afresh`() {
+        val t = touch(); t.move(500f, 60f); t.next(); t.cancelled()
+        assertNull(t.next())
+        t.move(400f, 30f)
+        assertEquals(400f, t.next()!!.fromY, 0f)
+    }
+}

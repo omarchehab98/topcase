@@ -25,11 +25,10 @@ that person, the person wins.
 
 ## Predictive assist
 
-Today's trackpad is primitive: the pointer moves 1.4 times the finger's distance at any speed, so a large
-monitor is slow to cross and small buttons are fiddly to hit. Assist uses what DeskPad can already read, the
+A plain trackpad leaves a large monitor slow to cross and small buttons fiddly to hit. Assist uses what DeskPad can already read, the
 position of every button and field, to close that gap. In this order:
 
-1. **Pointer and scroll tuned to the user.** Fast for long moves, precise for short ones. Flick strength
+1. **Pointer and scroll tuned to the user** (first version in 0.9). Fast for long moves, precise for short ones. Flick strength
    that matches how far the user usually wants to go.
 2. **Gentle pull.** Near the button the user is heading for, the pointer slows and drifts slightly toward it,
    like a light magnet. No interface at all; there are just fewer misses.

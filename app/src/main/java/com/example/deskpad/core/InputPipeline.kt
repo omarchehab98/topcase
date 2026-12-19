@@ -10,30 +10,35 @@ class InputPipeline(
     private val lock: LockController,
 ) {
     private val booster = FlingBooster()
+    private val curve = PointerCurve()
 
-    fun dispatch(displayId: Int, action: GestureAction) {
+    fun dispatch(displayId: Int, action: GestureAction, timeMs: Long) {
         if (lock.isLocked) return
         when (action) {
             is GestureAction.Move -> {
-                val p = cursor.move(displayId, action.dx, action.dy)
+                val p = move(displayId, action.dx, action.dy, timeMs)
                 sink.moveCursor(displayId, p.x, p.y)
             }
             GestureAction.LeftClick -> click(displayId, primary = true)
-            GestureAction.RightClick -> click(displayId, primary = false)
+            GestureAction.RightClick -> {
+                sink.scrollEnd() // two fingers may have jittered
+                click(displayId, primary = false)
+            }
             is GestureAction.Scroll -> {
                 val p = cursor.positionFor(displayId)
-                sink.scroll(displayId, p.x, p.y, action.dx, action.dy)
+                sink.scroll(displayId, p.x, p.y, action.dx * SCROLL_GAIN, action.dy * SCROLL_GAIN)
             }
+            GestureAction.ScrollEnd -> sink.scrollEnd()
             is GestureAction.Fling -> {
                 val p = cursor.positionFor(displayId)
-                sink.fling(displayId, p.x, p.y, booster.boost(action.vy, action.timeMs))
+                sink.fling(displayId, p.x, p.y, booster.boost(action.vy, action.travel, action.timeMs))
             }
             GestureAction.DragStart -> {
                 val p = cursor.positionFor(displayId)
                 sink.button(displayId, p.x, p.y, primary = true, down = true)
             }
             is GestureAction.DragMove -> {
-                val p = cursor.move(displayId, action.dx, action.dy)
+                val p = move(displayId, action.dx, action.dy, timeMs)
                 sink.moveCursor(displayId, p.x, p.y)
             }
             GestureAction.DragEnd -> {
@@ -43,9 +48,19 @@ class InputPipeline(
         }
     }
 
+    private fun move(displayId: Int, dx: Float, dy: Float, timeMs: Long): Point {
+        val gain = curve.gain(dx, dy, timeMs)
+        return cursor.move(displayId, dx * gain, dy * gain)
+    }
+
     private fun click(displayId: Int, primary: Boolean) {
         val p = cursor.positionFor(displayId)
         sink.button(displayId, p.x, p.y, primary, down = true)
         sink.button(displayId, p.x, p.y, primary, down = false)
+    }
+
+    private companion object {
+        /** Slightly less than the fingers travel: the pad is denser than the monitor. */
+        const val SCROLL_GAIN = 0.85f
     }
 }

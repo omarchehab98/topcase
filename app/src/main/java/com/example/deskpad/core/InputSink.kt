@@ -8,6 +8,8 @@ interface InputSink {
     fun moveCursor(displayId: Int, x: Float, y: Float)
     fun button(displayId: Int, x: Float, y: Float, primary: Boolean, down: Boolean)
     fun scroll(displayId: Int, x: Float, y: Float, hScroll: Float, vScroll: Float)
+    /** The fingers left the pad without flinging: let go of what [scroll] is holding. */
+    fun scrollEnd()
     fun fling(displayId: Int, x: Float, y: Float, speed: Float)
     fun key(displayId: Int, keyCode: Int, metaState: Int, down: Boolean)
 }

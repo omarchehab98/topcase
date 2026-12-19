@@ -6,6 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FlingTest {
+    private val MID = 250f + 350f * 0.25f / 0.45f // finger travel at which a flick keeps its speed
+
     /** Two fingers moving [step] px every 10 ms, lifting [rest] ms after the last move. */
     private fun scroll(step: Float, rest: Long = 5): List<GestureAction> {
         val r = GestureRecognizer()
@@ -19,27 +21,33 @@ class FlingTest {
     @Test fun `a quick flick flings at finger speed`() {
         val f = scroll(-30f).filterIsInstance<GestureAction.Fling>().single()
         assertEquals(-3000f, f.vy, 1f)
+        assertEquals(300f, f.travel, 1f)
     }
 
     @Test fun `a slow scroll or a pause before lifting does not fling`() {
         assertFalse(scroll(-2f).any { it is GestureAction.Fling })
-        assertFalse(scroll(-30f, rest = 200).any { it is GestureAction.Fling })
+        assertEquals(GestureAction.ScrollEnd, scroll(-30f, rest = 200).last())
     }
 
     @Test fun `repeated flicks build speed up to a limit`() {
         val b = FlingBooster()
-        val speeds = (0..6).map { b.boost(-3000f, it * 400L) }
-        assertEquals(-3000f, speeds[0], 0f)
+        val speeds = (0..6).map { b.boost(-3000f, MID, it * 400L) }
+        assertEquals(-3000f, speeds[0], 1f)
         assertTrue(speeds.zipWithNext().all { (a, c) -> c <= a })
-        assertEquals(-18000f, speeds.last(), 0f)
-        assertEquals(-24000f, b.boost(-9000f, 2800), 0f)
+        assertEquals(-15000f, speeds.last(), 1f)
+        assertEquals(-24000f, b.boost(-9000f, MID, 2800), 0f)
     }
 
     @Test fun `reversing or pausing starts over`() {
         val b = FlingBooster()
-        b.boost(-3000f, 0); b.boost(-3000f, 300)
-        assertEquals(3000f, b.boost(3000f, 600), 0f)
-        assertEquals(3000f, b.boost(3000f, 5000), 0f)
+        b.boost(-3000f, MID, 0); b.boost(-3000f, MID, 300)
+        assertEquals(3000f, b.boost(3000f, MID, 600), 1f)
+        assertEquals(3000f, b.boost(3000f, MID, 5000), 1f)
+    }
+
+    @Test fun `a longer flick lands harder than a short one at the same speed`() {
+        assertEquals(2250f, FlingBooster().boost(3000f, 100f, 0), 1f)
+        assertEquals(3600f, FlingBooster().boost(3000f, 900f, 0), 1f)
     }
 
     @Test fun `swipe starts at the cursor and moves at the asked speed`() {

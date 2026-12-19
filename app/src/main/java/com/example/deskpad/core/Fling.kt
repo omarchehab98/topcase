@@ -30,23 +30,33 @@ class ScrollSpeed {
     }
 }
 
-/** Builds speed over repeated flicks in the same direction, so a long page takes a few flicks. */
+/**
+ * Sets how hard a flick lands: gently when the fingers came a short way, harder the further they came,
+ * and harder again over repeated flicks in the same direction, so a long page takes a few of them.
+ */
 class FlingBooster {
     private var lastTimeMs = 0L
     private var lastSign = 0f
     private var streak = 0
 
-    fun boost(speed: Float, timeMs: Long): Float {
+    fun boost(speed: Float, travel: Float, timeMs: Long): Float {
         val continues = sign(speed) == lastSign && timeMs - lastTimeMs <= STREAK_MS
         streak = if (continues) minOf(streak + 1, GAINS.size - 1) else 0
         lastTimeMs = timeMs
         lastSign = sign(speed)
-        return (speed * GAINS[streak]).coerceIn(-MAX_SPEED, MAX_SPEED)
+        return (speed * reach(travel) * GAINS[streak]).coerceIn(-MAX_SPEED, MAX_SPEED)
     }
 
+    private fun reach(travel: Float) =
+        SHORT_GAIN + (LONG_GAIN - SHORT_GAIN) * ((travel - SHORT_PX) / (LONG_PX - SHORT_PX)).coerceIn(0f, 1f)
+
     private companion object {
+        const val SHORT_PX = 250f
+        const val LONG_PX = 600f
+        const val SHORT_GAIN = 0.75f
+        const val LONG_GAIN = 1.2f
         const val STREAK_MS = 1000L
-        val GAINS = floatArrayOf(1f, 1.6f, 2.5f, 4f, 6f)
+        val GAINS = floatArrayOf(1f, 1.25f, 2f, 3.2f, 5f)
         const val MAX_SPEED = 24000f
     }
 }

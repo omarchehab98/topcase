@@ -753,6 +753,7 @@ class MainActivity : Activity() {
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
+        menuItem(R.drawable.ic_notifications, "Notifications", enabled = service?.hasDisplay == true) { service?.openNotifications() }
         menuItem(R.drawable.ic_lock, "Lock trackpad") { service?.setLocked(true) }
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)

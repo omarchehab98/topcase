@@ -52,7 +52,7 @@ class UiCheck {
         fun openMenu() { byDesc("Menu").single().performClick(); settle() }
         fun row(t: String) = all(root).first { it is TextView && it.isShown && it.text.toString() == t }
         fun press(t: String) { (row(t).parent as View).performClick(); settle() }
-        openMenu(); assertTrue(says("Lock trackpad")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
+        openMenu(); assertFalse((row("Notifications").parent as View).isEnabled); assertTrue(says("Lock trackpad")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
         press("Record usage"); assertTrue(u.enabled); assertFalse(says("Lock trackpad")) // a choice closes the menu
         openMenu(); for (t in listOf("Share logs", "Delete logs")) { val r = row(t).parent as View; assertFalse(r.isEnabled); assertTrue(r.alpha < 0.5f) } // recording, nothing yet
         assertTrue(says("On")); assertTrue(says("DeskPad ${BuildConfig.VERSION_NAME.substringBefore('-')}"))

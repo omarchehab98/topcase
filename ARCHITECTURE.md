@@ -26,12 +26,14 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 71 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 83 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
 │   ├── InputSink.kt          the interface the pipeline drives (implemented by the Android layer)
-│   ├── CursorController.kt   cursor position/sensitivity per display, clamped to bounds
+│   ├── CursorController.kt   cursor position per display, clamped to bounds
+│   ├── PointerCurve.kt       pointer gain by finger speed: precise when slow, far when fast
+│   ├── ScrollTouch.kt        plans a two-finger scroll as one held touch
 │   ├── LockController.kt     the freeze-all-input safety gate
 │   ├── DisplayTargetResolver resolves which display is the external one
 │   ├── KeyMapper.kt          character/modifier mapping helpers
@@ -145,15 +147,16 @@ next is dispatched from the previous one's completion callback); a held-still fi
 zero-drift hold segment to keep the touch alive; release dispatches a final `willContinue = false`
 segment. The result is a touch that tracks the finger in real time.
 
-### Scroll without overlap
+### Scroll as one held touch
 
-Firing a swipe per touch frame makes gestures overlap and race (inconsistent, unresponsive). The
-sink instead **accumulates scroll deltas and keeps one swipe in flight**, draining whatever
-accumulated when the swipe completes — smooth momentum, no overlap.
+Like a drag, a scroll is a continued gesture, so content follows the fingers and stops when they do. `ScrollTouch`
+plans it one piece at a time. A string of separate swipes doesn't work: the app coasts on after each one, and a slow
+scroll went up to three times too far. The touch rests 110 ms before lifting for the same reason, and starts away
+from a screen edge it couldn't move past, because a touch that doesn't move is a tap.
 
-When the fingers lift while still moving, `GestureRecognizer` emits a `Fling` with their speed. The sink drops
-queued scrolling and sends one swipe at that speed, so the app's own momentum takes over. `FlingBooster`
-speeds up repeated flicks in the same direction.
+When the fingers lift while still moving, `GestureRecognizer` emits a `Fling` with their speed. Queued scrolling is
+dropped and the held touch leaves at that speed, so the app's own momentum takes over. `FlingBooster` makes short
+flicks gentler, long ones stronger, and speeds up repeated flicks in the same direction.
 
 ### Usage recording
 

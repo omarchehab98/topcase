@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.example.deskpad.core.GestureAction
 import com.example.deskpad.core.Point
+import com.example.deskpad.core.PointerCurve
 import com.example.deskpad.core.UsageStore
 import java.io.File
 import kotlin.math.roundToInt
@@ -23,8 +24,8 @@ import kotlin.math.roundToInt
  * It never records text: no typed or dictated words, clipboard, labels, window titles or view ids.
  *
  * Lines are CSV; the first field is the kind and the second the time in ms since boot:
- *  - `m` start of a file: wall clock ms, app version, pointer gain, pad density
- *  - `d` display: width, height
+ *  - `m` start of a file: wall clock ms, app version, pointer gain (slow-fast), pad density
+ *  - `d` display: width, height, density
  *  - `f` finger: D/M/U/C (down, move, up, cancel) or h (an earlier point batched with the next M),
  *    finger count, then x,y per finger
  *  - `a` what DeskPad did: action, its two values, pointer x, y
@@ -42,8 +43,8 @@ class UsageRecorder private constructor(context: Context) {
 
     // Everything below is used only on the worker, apart from the volatile ones.
     private val store = UsageStore(File(context.filesDir, "usage")) {
-        "m,${SystemClock.uptimeMillis()},${System.currentTimeMillis()},${BuildConfig.VERSION_NAME},${DeskPadA11yService.POINTER_GAIN},$density" +
-            "\nd,${SystemClock.uptimeMillis()},$displayW,$displayH"
+        "m,${SystemClock.uptimeMillis()},${System.currentTimeMillis()},${BuildConfig.VERSION_NAME},${PointerCurve.SLOW}-${PointerCurve.FAST},$density" +
+            "\nd,${SystemClock.uptimeMillis()},$displayW,$displayH,$displayDensity"
     }
     private val flush = Runnable { runCatching { store.flush() } }
     private var flushDue = false
@@ -52,6 +53,7 @@ class UsageRecorder private constructor(context: Context) {
     private var windowIds = emptySet<Int>()
     @Volatile private var displayW = 0
     @Volatile private var displayH = 0
+    @Volatile private var displayDensity = 0f
     private var lastSnapshotMs = 0L // main thread
 
     @Volatile var enabled = prefs.getBoolean("on", false)
@@ -79,10 +81,10 @@ class UsageRecorder private constructor(context: Context) {
 
     fun flushNow() { worker.post(flush) }
 
-    fun display(width: Int, height: Int) {
-        if (width == displayW && height == displayH) return
-        displayW = width; displayH = height
-        write(listOf("d,${SystemClock.uptimeMillis()},$width,$height"))
+    fun display(width: Int, height: Int, density: Float) {
+        if (width == displayW && height == displayH && density == displayDensity) return
+        displayW = width; displayH = height; displayDensity = density
+        write(listOf("d,${SystemClock.uptimeMillis()},$width,$height,$density"))
     }
 
     fun touch(e: MotionEvent) {
@@ -108,6 +110,7 @@ class UsageRecorder private constructor(context: Context) {
         val (name, v1, v2) = when (a) {
             is GestureAction.Move -> Triple("move", a.dx, a.dy)
             is GestureAction.Scroll -> Triple("scroll", a.dx, a.dy)
+            GestureAction.ScrollEnd -> Triple("scrollend", 0f, 0f)
             is GestureAction.Fling -> Triple("fling", 0f, a.vy)
             is GestureAction.DragMove -> Triple("dragmove", a.dx, a.dy)
             GestureAction.LeftClick -> Triple("click", 0f, 0f)
