@@ -38,7 +38,11 @@ sealed interface GestureAction {
 /** Tunable thresholds for gesture recognition. */
 data class GestureConfig(
     val tapSlopPx: Float = 16f,
-    val tapTimeoutMs: Long = 250,
+    /** Two fingers never land or lift quite together, so they may wander more. Real scrolls go 10 times as far. */
+    val twoFingerTapSlopPx: Float = 30f,
+    /** Recorded taps take 50 to 140 ms, but now and then a still one takes over 300. */
+    val tapTimeoutMs: Long = 350,
+    val dragSlopPx: Float = 6f,
     val doubleTapWindowMs: Long = 300,
     val minFlingSpeed: Float = 600f,
 )
@@ -51,6 +55,7 @@ data class GestureConfig(
  *  - 1-finger down→up within slop + timeout → LeftClick
  *  - 1-finger move beyond slop → Move deltas (no click on release)
  *  - 2-finger down→up (little movement) → RightClick
+ *  - a second tap that stays put → another LeftClick, so a double tap is a double click
  *  - 2-finger move → Scroll deltas, then Fling if the fingers lift while moving, else ScrollEnd
  *  - a down arriving within doubleTapWindow of a tap, then moving → DragStart/DragMove/DragEnd
  */
@@ -64,6 +69,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private var lastY = 0f
     private var maxPointers = 0
     private var moved = false
+    private var reach = 0f // farthest from where it landed
     private var twoFinger = false
     private var dragArmed = false
     private var dragging = false
@@ -91,6 +97,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             lastX = frame.x; lastY = frame.y
             maxPointers = frame.pointerCount.coerceAtLeast(1)
             moved = false
+            reach = 0f
             twoFinger = frame.pointerCount >= 2
             dragging = false
             dragArmed = lastTapUpTime != NO_TAP &&
@@ -110,7 +117,8 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
         val dx = frame.x - lastX
         val dy = frame.y - lastY
         lastX = frame.x; lastY = frame.y
-        if (hypot(frame.x - downX, frame.y - downY) > config.tapSlopPx) moved = true
+        reach = maxOf(reach, hypot(frame.x - downX, frame.y - downY))
+        if (reach > config.tapSlopPx) moved = true
 
         when {
             twoFinger || frame.pointerCount >= 2 -> {
@@ -119,12 +127,13 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
                 out += GestureAction.Scroll(dx, dy)
             }
             dragArmed || dragging -> {
-                if (!dragging) {
+                if (dragging) out += GestureAction.DragMove(dx, dy)
+                else if (reach > config.dragSlopPx) {
                     out += GestureAction.DragStart
+                    out += GestureAction.DragMove(frame.x - downX, frame.y - downY)
                     dragging = true
                     dragArmed = false
                 }
-                out += GestureAction.DragMove(dx, dy)
             }
             moved -> out += GestureAction.Move(dx, dy)
         }
@@ -132,9 +141,10 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
 
     private fun onUp(frame: PadFrame, out: MutableList<GestureAction>) {
         if (!active) return
-        val dist = hypot(frame.x - downX, frame.y - downY)
+        reach = maxOf(reach, hypot(frame.x - downX, frame.y - downY))
         val duration = frame.timeMs - downTime
-        val isTap = !moved && dist <= config.tapSlopPx && duration <= config.tapTimeoutMs
+        val slop = if (twoFinger || maxPointers >= 2) config.twoFingerTapSlopPx else config.tapSlopPx
+        val isTap = reach <= slop && duration <= config.tapTimeoutMs
 
         when {
             dragging -> out += GestureAction.DragEnd

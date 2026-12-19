@@ -30,6 +30,29 @@ class GestureRecognizerTest {
         assertFalse(out.contains(GestureAction.LeftClick))
     }
 
+    @Test fun aStillSlowTapClicks() {
+        val out = feed(GestureRecognizer(), PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.MOVE, 1, 106f, 100f, 200), PadFrame(PadPhase.UP, 1, 106f, 100f, 312))
+        assertEquals(listOf(GestureAction.LeftClick), out)
+    }
+
+    @Test fun aDoubleTapIsTwoClicksEvenWithAnEmptyMove() {
+        val out = feed(GestureRecognizer(), PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.UP, 1, 100f, 100f, 62),
+            PadFrame(PadPhase.DOWN, 1, 100f, 100f, 180), PadFrame(PadPhase.MOVE, 1, 101f, 100f, 200), PadFrame(PadPhase.UP, 1, 101f, 100f, 238))
+        assertEquals(listOf(GestureAction.LeftClick, GestureAction.LeftClick), out)
+    }
+
+    @Test fun aDragLosesNothingToItsSlop() {
+        val out = feed(GestureRecognizer(), PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.UP, 1, 100f, 100f, 62),
+            PadFrame(PadPhase.DOWN, 1, 100f, 100f, 180), PadFrame(PadPhase.MOVE, 1, 104f, 100f, 200), PadFrame(PadPhase.MOVE, 1, 110f, 100f, 210))
+        assertEquals(listOf(GestureAction.LeftClick, GestureAction.DragStart, GestureAction.DragMove(10f, 0f)), out)
+    }
+
+    @Test fun anUnsteadyTwoFingerTapStillRightClicks() {
+        val out = feed(GestureRecognizer(), PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.DOWN, 2, 100f, 100f, 40),
+            PadFrame(PadPhase.MOVE, 2, 100f, 125f, 150), PadFrame(PadPhase.UP, 2, 100f, 125f, 320))
+        assertEquals(GestureAction.RightClick, out.last())
+    }
+
     @Test fun twoFingerTapIsRightClick() {
         val out = feed(
             GestureRecognizer(),

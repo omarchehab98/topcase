@@ -239,6 +239,7 @@ class MainActivity : Activity() {
                 refreshDictation()
                 applyKeyboardPolicy()
                 guardTop()
+                svc.onClick = { root.clicked(it) }
                 touchpad.onPadFrame = { service?.submitPadFrame(it) }
                 svc.onState = { renderState(it) }
             }

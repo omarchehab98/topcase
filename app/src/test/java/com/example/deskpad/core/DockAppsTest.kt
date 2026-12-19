@@ -47,6 +47,19 @@ class DockAppsTest {
         val l = DockLayout(400f, 1f, 3, 2); assertEquals((l.centers[2] + l.centers[3]) / 2, l.divider!!, 0.01f)
     }
 
+    private val slots = listOf(0f, 100f, 200f, 300f)
+    private fun path(r: Reorder, vararg xs: Int) = xs.map { r.moveTo(it.toFloat(), slots) }
+
+    @Test fun `icons make way a third of the way there, in both directions`() {
+        assertEquals(listOf(1, 1, 2, 2, 3), path(Reorder(100f, 1), 115, 129, 131, 229, 231))
+        assertEquals(listOf(2, 2, 1, 1, 0), path(Reorder(200f, 2), 185, 171, 169, 71, 69))
+    }
+
+    @Test fun `turning back swaps back, a wobble doesn't`() {
+        assertEquals(listOf(2, 2, 1), path(Reorder(100f, 1), 140, 130, 127)); assertEquals(listOf(1, 1), path(Reorder(100f, 1), 108, 96))
+        assertEquals(listOf(3, 0), path(Reorder(0f, 0), 900, -50)) // and fast swipes skip places
+    }
+
     @Test fun `there is always room for a recent app`() {
         assertEquals(1, DockLayout.recentRoom(395f, 6)); assertEquals(3, DockLayout.recentRoom(395f, 3)); assertEquals(3, DockLayout.recentRoom(900f, 6))
     }

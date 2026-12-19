@@ -14,6 +14,9 @@ class InputPipeline(
     private var coastsUntil = 0L
     private var caught = false // the two fingers now on the pad stopped a coasting scroll
 
+    /** Called on each click that reaches the monitor, so it can be felt. */
+    var onClick: (primary: Boolean) -> Unit = {}
+
     /** Of the monitor, to tell how long a fling coasts there. */
     var density = 1f
 
@@ -70,6 +73,7 @@ class InputPipeline(
         val p = cursor.positionFor(displayId)
         sink.button(displayId, p.x, p.y, primary, down = true)
         sink.button(displayId, p.x, p.y, primary, down = false)
+        onClick(primary)
     }
 
     private companion object {

@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import com.example.deskpad.core.DockApps
 import com.example.deskpad.core.DockLayout
 import com.example.deskpad.core.Place
+import com.example.deskpad.core.Reorder
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -128,16 +129,26 @@ class DockPanel(
         val slop = ViewConfiguration.get(context).scaledTouchSlop
         val sx = surface.fingerX; val sy = surface.fingerY
         var moved = false
+        var reorder: Reorder? = null
+        var entered = fromDock
+        // Fingers hide the icons, so it can be held well above them. Only far up is it taken off.
+        val above = minOf(dp(FAR_DP), top / 2)
         surface.takeTouch { e, done ->
             if (!moved && hypot(e.x - sx, e.y - sy) > slop) { moved = true; menu.close() }
             val x = middleX + e.x - sx; val y = middleY + e.y - sy
             icon.translationX = x - size / 2; icon.translationY = y - size / 2
-            val over = y >= top - dp(16)
+            val over = y >= top - (if (entered) above else dp(16))
+            if (over) entered = true
             if (moved) {
                 icon.alpha = if (over || !fromDock) 1f else 0.5f // off the Dock: about to be removed
                 val line = row.plan.divider
                 val back = over && isRecent && line != null && x - row.left > line
-                val to = if (over && room && !back) spot(x - row.left, others) else null
+                val inRow = x - row.left
+                val to = if (!over || !room || back) { reorder = null; null } else {
+                    val now = reorder ?: (gap?.let { Reorder(middleX - row.left, it) } ?: Reorder(inRow, spot(inRow, others))).also { reorder = it }
+                    now.slot = now.slot.coerceAtMost(others)
+                    if (gap != null) now.moveTo(inRow, row.plan.centers.take(row.places)).coerceAtMost(others) else now.slot
+                }
                 if (to != gap || back != home) {
                     if (to != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
                     gap = to; home = back
@@ -173,7 +184,7 @@ class DockPanel(
         a.start()
     }
 
-    /** The place among the pinned icons nearest to [x], as they are shown now. */
+    /** Where an icon arriving at [x] goes among the pinned ones, as they are shown now. */
     private fun spot(x: Float, others: Int): Int {
         val places = row.plan.centers.take(row.places)
         val showsGap = row.gap != null || others < DockApps.PLACES
@@ -199,6 +210,7 @@ class DockPanel(
     companion object {
         private const val PREF = "dock_apps"
         private const val LIFTED = 1.15f
+        private const val FAR_DP = 150
         const val SIDE_DP = 8
     }
 }

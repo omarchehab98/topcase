@@ -232,7 +232,9 @@ class UiCheck {
         one("Close apps").performClick(); idle(50)
         drag(icon("Chrome"), after("Clock")); assertEquals(listOf("Clock", "Chrome"), icons().take(2)) // reorder
         drag(icon("Camera"), Pair(2f + root.width / 2f - 400f, mid(row).second)); assertEquals(listOf("Camera", "Clock", "Chrome"), icons().take(3)) // pin a recent
-        drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.4f), "$name-dock-remove"); assertEquals(listOf("Camera", "Chrome"), icons().take(2)); assertFalse("Clock" in icons())
+        // held above the Dock, where the finger doesn't hide the icons, it still reorders; only far up it comes off
+        drag(icon("Clock"), Pair(mid(icon("Chrome")).first, mid(row).second - 230f), "$name-dock-above"); assertEquals(listOf("Camera", "Chrome", "Clock"), icons().take(3))
+        drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.15f), "$name-dock-remove"); assertEquals(listOf("Camera", "Chrome"), icons().take(2)); assertFalse("Clock" in icons())
         mid(icon("Camera")).let { touch(0, it); idle(700); assertNotNull(item("Close app")); touch(1, it) }; idle(400) // held still: its actions, which stay
         shot(root, "$name-dock-actions"); assertNotNull(item("Close app")); assertEquals("Camera", icons()[0]); assertNull(opened.nextStartedActivity)
         touch(0, Pair(root.width / 2f, root.height * 0.3f)); touch(1, Pair(root.width / 2f, root.height * 0.3f)); idle(400); assertNull(item("Close app"))
@@ -244,7 +246,7 @@ class UiCheck {
         assertEquals(listOf("Chrome", "Calendar"), icons().take(2))
         // a covered app is brought to the front to close it; here no window ever comes, so it gives up
         act("Chrome", "Close app"); assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName); idle(4000); assertNull(opened.nextStartedActivity)
-        drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.4f))
+        drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.15f))
         selector(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Close apps").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
         selector(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
         val six = icons().take(6); assertTrue(six.toString(), six.containsAll(listOf("Camera", "Chrome", "Clock", "Contacts", "Drive", "Files")))

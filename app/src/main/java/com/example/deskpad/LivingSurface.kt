@@ -50,6 +50,16 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
     }
 
+    /** A click on the monitor: one tap for left, and two, as from two fingers, for right. */
+    fun clicked(left: Boolean) {
+        tap()
+        if (!left) postDelayed(::tap, SECOND_TAP_MS)
+    }
+
+    private fun tap() {
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+    }
+
     private var control: View? = null
     private var letGo = true
     private var onPad = false
@@ -210,4 +220,6 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         val left = a[0] - b[0]; val top = a[1] - b[1]
         return x >= left - slop && y >= top - slop && x <= left + v.width + slop && y <= top + v.height + slop
     }
+
+    private companion object { const val SECOND_TAP_MS = 90L }
 }

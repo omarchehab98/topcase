@@ -112,6 +112,7 @@ class DeskPadA11yService : AccessibilityService() {
         overlay = CursorOverlay(this)
         sink = AccessibilityInputSink(this, overlay)
         pipeline = InputPipeline(sink, cursor, lock)
+        pipeline.onClick = { onClick?.invoke(it) }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
         instance = this
@@ -135,6 +136,9 @@ class DeskPadA11yService : AccessibilityService() {
         if (::displayManager.isInitialized) runCatching { displayManager.unregisterDisplayListener(displayListener) }
         if (::overlay.isInitialized) runCatching { overlay.detach() }
     }
+
+    /** A click reached the monitor: left if true, right if false. */
+    var onClick: ((Boolean) -> Unit)? = null
 
     /** Called on the main thread (touch events). Runs the whole pipeline inline. */
     fun submitPadFrame(frame: PadFrame) {

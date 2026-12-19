@@ -1,5 +1,6 @@
 package com.example.deskpad.core
 
+import kotlin.math.abs
 import kotlin.math.floor
 
 /** The apps on the Dock: [pinned] ones where the user put them, then the others opened last, newest first. */
@@ -71,5 +72,38 @@ class DockLayout(width: Float, unit: Float, pinned: Int, recent: Int) {
         /** How many recent apps fit next to the pinned ones. */
         fun recentRoom(widthDp: Float, pinned: Int) =
             (floor((widthDp - DIVIDER) / PITCH).toInt() - pinned).coerceIn(0, MAX_RECENT)
+    }
+}
+
+/**
+ * Where a dragged icon would land, while it moves along the Dock. The next icon makes way early, once the dragged
+ * one has gone [EARLY] of the way to it, as on the Mac. Going back works the same way, so it goes by direction:
+ * with one fixed line halfway, every swap would come late.
+ */
+class Reorder(x: Float, var slot: Int) {
+    private var far = x // the farthest it got in this direction
+    private var right: Boolean? = null
+
+    /** [centers] are the middles of the slots as shown, with the gap at [slot]. */
+    fun moveTo(x: Float, centers: List<Float>): Int {
+        if (centers.size < 2) return slot
+        val pitch = centers[1] - centers[0]
+        when (right) {
+            null -> if (abs(x - far) > TURN * pitch) { right = x > far; far = x }
+            true -> if (x > far) far = x else if (far - x > TURN * pitch) { right = false; far = x }
+            false -> if (x < far) far = x else if (x - far > TURN * pitch) { right = true; far = x }
+        }
+        when (right) {
+            true -> slot = maxOf(slot, centers.count { it + EARLY * pitch < x })
+            false -> slot = minOf(slot, centers.count { it - EARLY * pitch < x } - 1)
+            null -> {}
+        }
+        slot = slot.coerceIn(0, centers.size - 1)
+        return slot
+    }
+
+    private companion object {
+        const val EARLY = 0.3f
+        const val TURN = 0.12f // a wobble isn't turning back
     }
 }
