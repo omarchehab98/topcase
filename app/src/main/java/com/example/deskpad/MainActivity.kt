@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.Formatter
@@ -47,6 +48,7 @@ import com.example.deskpad.core.AndroidKey
 import com.example.deskpad.core.KeyboardMode
 import com.example.deskpad.core.LongPressSymbols
 import com.example.deskpad.core.Modifier
+import com.example.deskpad.core.ShiftState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -97,7 +99,10 @@ class MainActivity : Activity() {
     private var yieldingFocus = false
     private var topInset = 0
     private var edgeTouch = false
-    private var shiftOn = false
+    private val shift = ShiftState()
+    private var lastLetter: Char? = null // typed last; a space for a new word, null if unknown
+    private var spacedMs = 0L            // when space was last typed right after a letter
+    private var repeats = 0              // of the key being held
     private var page = LETTERS // LETTERS, SYMBOLS, or MORE_SYMBOLS
     private var shiftKey: KeyButton? = null
     private val armed = mutableSetOf<Modifier>() // CTRL / ALT waiting for the next key
@@ -143,6 +148,7 @@ class MainActivity : Activity() {
         wiredService?.onState = null
         wiredService?.onManualInput = null
         wiredService?.onPendingDictation = null
+        wiredService?.onFieldChange = null
         wiredService = null
         handler.removeCallbacksAndMessages(null)
     }
@@ -201,7 +207,7 @@ class MainActivity : Activity() {
         if (clipboardOpen) showClipboard(false)
         refreshKeyboardMode()
         applyKeyboardPolicy()
-        if (keyboardMode == KeyboardMode.DESKPAD) service?.resyncIfChanged()
+        if (keyboardMode == KeyboardMode.DESKPAD) { service?.resyncIfChanged(); autoShift() }
         toast(keyboardMode.label, Toast.LENGTH_SHORT)
     }
 
@@ -222,10 +228,12 @@ class MainActivity : Activity() {
             wiredService?.onState = null
             wiredService?.onManualInput = null
             wiredService?.onPendingDictation = null
+            wiredService?.onFieldChange = null
             wiredService = svc
             if (svc != null) {
                 svc.onManualInput = { dictation.cancel() }
                 svc.onPendingDictation = { refreshDictation() }
+                svc.onFieldChange = { lastLetter = null; autoShift() }
                 refreshDictation()
                 applyKeyboardPolicy()
                 guardTop()
@@ -353,29 +361,61 @@ class MainActivity : Activity() {
 
     private fun onKey(c: Char) {
         if (locked()) return
-        val ch = if (shiftOn && c in 'a'..'z') c.uppercaseChar() else c
+        val ch = if (shift.on && c in 'a'..'z') c.uppercaseChar() else c
         val mods = takeModifiers()
         if (mods.isEmpty()) keyResult(service?.typeText(ch.toString()) == true)
         else service?.pressChar(ch, mods, ::keyResult)
-        if (shiftOn) { shiftOn = false; refreshShift() }
+        lastLetter = ch.takeIf { it.isLetter() || it == ' ' }
+        shift.used()
+        autoShift()
     }
+
+    /** Two quick spaces after a word end the sentence. */
+    private fun onSpace() {
+        val now = SystemClock.uptimeMillis()
+        val after = lastLetter
+        if (after == ' ' && armed.isEmpty() && now - spacedMs <= DOUBLE_SPACE_MS && service?.endSentence() == true) {
+            spacedMs = 0L
+            autoShift()
+            return
+        }
+        onKey(' ')
+        spacedMs = if (after != null && after != ' ') now else 0L
+    }
+
+    /** Capital for a new sentence, where the field asks for it. */
+    private fun autoShift() {
+        if (keyboardMode == KeyboardMode.DESKPAD && page == LETTERS) shift.auto(service?.wantsCapital() == true)
+        refreshShift()
+    }
+
+    /** For the smart tap targets: only in sentences, and not for a shortcut. */
+    private fun oddsAfter(): Char? =
+        if (page == LETTERS && armed.isEmpty() && service?.inProse == true) lastLetter else null
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
         if (locked()) return
         if (!repeat) {
             heldModifiers = takeModifiers()
-            if (shiftOn && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
+            if (shift.on && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
                 heldModifiers = heldModifiers + Modifier.SHIFT // e.g. shift+arrow selects
-                shiftOn = false; refreshShift()
+                shift.used(); refreshShift()
             }
-        }
+            lastLetter = null
+            repeats = 0
+        } else repeats++
         val mods = heldModifiers
         when {
+            // Held for a while, backspace goes on by whole words.
+            mods.isEmpty() && keyCode == AndroidKey.DEL && repeats > WORDS_AFTER && service?.inProse == true ->
+                if (repeats % WORD_EVERY == 0) service?.pressKey(keyCode, setOf(Modifier.CTRL)) {}
             mods.isEmpty() && keyCode == AndroidKey.DEL -> keyResult(service?.backspace() == true, quiet = repeat)
             mods.isEmpty() && keyCode == AndroidKey.ENTER -> service?.enter()
             else -> service?.pressKey(keyCode, mods) { keyResult(it, quiet = repeat) }
         }
+        if (!repeat && keyCode == AndroidKey.DEL) autoShift()
+        if (keyCode == AndroidKey.ENTER) handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) // sending empties the field
     }
 
     private fun keyResult(sent: Boolean) = keyResult(sent, quiet = false)
@@ -407,6 +447,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(PANEL_BG)
+            isClickable = true // a near miss isn't a click on the monitor
             setPadding(dp(8), dp(8), dp(8), dp(12))
             visibility = View.GONE
         }
@@ -425,7 +466,11 @@ class MainActivity : Activity() {
             for (b in listOf(clipButton, toolbarMicButton)) b.layoutParams.height = keyHeight(TOOLBAR_DP)
         })
 
-        keysArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        keysArea = KeySurface(this, previous = ::oddsAfter, moveCaret = { right ->
+            lastLetter = null
+            if (!locked()) service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
+        })
+        root.keys = keysArea
         keysArea.addView(actionsRow())
         for (r in extraKeyRows()) keysArea.addView(r)
         rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -520,7 +565,7 @@ class MainActivity : Activity() {
                 rowsContainer.addView(keyRow("qwertyuiop"))
                 rowsContainer.addView(centeredKeyRow("asdfghjkl"))
                 rowsContainer.addView(row {
-                    shiftKey = iconKey(R.drawable.ic_shift, "Shift") { shiftOn = !shiftOn; refreshShift() }
+                    shiftKey = iconKey(R.drawable.ic_shift, "Shift") { shift.tap(SystemClock.uptimeMillis()); refreshShift() }
                     addView(shiftKey)
                     for (c in "zxcvbnm") addView(charKey(c))
                     addView(backspaceKey())
@@ -534,12 +579,12 @@ class MainActivity : Activity() {
     /** Gboard-style bottom row: mode-switch · comma · wide space · period · enter. */
     private fun bottomRow() = row {
         if (page == LETTERS) {
-            addView(specialKey("?123", 1.5f) { page = SYMBOLS; shiftOn = false; populateRows() })
+            addView(specialKey("?123", 1.5f) { page = SYMBOLS; shift.reset(); populateRows() })
         } else {
-            addView(specialKey("ABC", 1.5f) { page = LETTERS; populateRows() })
+            addView(specialKey("ABC", 1.5f) { page = LETTERS; populateRows(); autoShift() })
         }
         addView(charKey(if (page == MORE_SYMBOLS) '<' else ','))
-        addView(specialKey("space", 5f) { onKey(' ') })
+        addView(specialKey("space", 5f) { onSpace() }.apply { movesCaret = true })
         addView(charKey(if (page == MORE_SYMBOLS) '>' else '.'))
         addView(iconKey(R.drawable.ic_enter, "Enter") { onSpecial(AndroidKey.ENTER, repeat = false) })
     }
@@ -675,12 +720,13 @@ class MainActivity : Activity() {
     }
 
     private fun refreshShift() {
-        letterKeys.forEach { it.text = if (shiftOn) it.text.toString().uppercase() else it.text.toString().lowercase() }
+        letterKeys.forEach { it.text = if (shift.on) it.text.toString().uppercase() else it.text.toString().lowercase() }
         // Filled key when shift is engaged, outline when not — the Gboard cue.
         shiftKey?.apply {
-            icon = getDrawable(if (shiftOn) R.drawable.ic_shift_on else R.drawable.ic_shift)
-            setTextColor(if (shiftOn) TEXT else MUTED)
-            setBackgroundColor(if (shiftOn) ENGAGED else SPECIAL_BG)
+            icon = getDrawable(if (shift.locked) R.drawable.ic_caps_lock else if (shift.on) R.drawable.ic_shift_on else R.drawable.ic_shift)
+            contentDescription = if (shift.locked) "Caps lock" else "Shift"
+            setTextColor(if (shift.on) TEXT else MUTED)
+            setBackgroundColor(if (shift.on) ENGAGED else SPECIAL_BG)
         }
     }
 
@@ -898,6 +944,10 @@ class MainActivity : Activity() {
         const val FOCUS_MOVE_MS = 1000L
         const val REQUEST_MIC = 1
         const val PREF_KEYBOARD = "keyboard_mode"
+        const val AFTER_ENTER_MS = 400L
+        const val DOUBLE_SPACE_MS = 700L
+        const val WORDS_AFTER = 24 // repeats, a bit over a second
+        const val WORD_EVERY = 4
         const val LETTERS = 0
         const val SYMBOLS = 1
         const val MORE_SYMBOLS = 2

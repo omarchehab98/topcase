@@ -37,6 +37,9 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     /** Panels full of controls, which tick once as a whole rather than at each key. */
     var panels: List<View> = emptyList()
 
+    /** The keys press themselves, so a touch there only gets its light: a burst under each finger as it lands. */
+    var keys: View? = null
+
     /** Stays dark, for the lock screen. */
     var quiet = false
         set(value) { field = value; if (value) { glow.clear(); invalidate() } }
@@ -49,6 +52,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     private var control: View? = null
     private var letGo = true
     private var onPad = false
+    private var onKeys = false
     private var inList = false // the control is in something that scrolls
     private var downX = 0f
     private var downY = 0f
@@ -75,7 +79,8 @@ class LivingSurface(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_DOWN -> {
                 val hit = viewAt(this, x, y)
                 onPad = hit === pad
-                control = hit?.takeIf { it !== pad && it.width < width } // not a backdrop
+                onKeys = hit != null && keys?.let { holds(it, hit) } == true
+                control = hit?.takeIf { it !== pad && !onKeys && it.width < width } // not a backdrop
                 over = null
                 downX = x; downY = y
                 inList = control?.let(::scrolls) == true
@@ -86,6 +91,13 @@ class LivingSurface(context: Context) : FrameLayout(context) {
                 if (now != null && now !== over) tick()
                 over = now
             }
+        }
+        if (onKeys) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                glow.burst(e.getX(e.actionIndex), e.getY(e.actionIndex), e.eventTime)
+            }
+            invalidate()
+            return
         }
         val phase = when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> PadPhase.DOWN
@@ -105,8 +117,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         letGo = false
         val by = if (v.width > width / 2) 0.98f else 0.9f
         v.animate().scaleX(by).scaleY(by).setDuration(60).setInterpolator(null).start()
-        // Keys have their own.
-        if (v !is KeyButton) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
     }
 
     private fun release(v: View) {

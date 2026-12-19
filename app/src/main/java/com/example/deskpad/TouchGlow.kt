@@ -57,6 +57,12 @@ class TouchGlow(density: Float) {
         }
     }
 
+    /** A key press: light that is already spreading as the finger lands. */
+    fun burst(x: Float, y: Float, now: Long) {
+        fading.addLast(Fading(Spot(x, y), Interaction.CLICK, now, KEY_SIZE, over = true))
+        while (fading.size > MAX_FADING) fading.removeFirst()
+    }
+
     fun clear() { fingers = emptyList(); fading.clear(); down = false; gatherSince = 0L }
 
     private fun gathered(now: Long) = if (gatherSince == 0L) 0f else ((now - gatherSince) / GATHER_MS).coerceIn(0f, 1f)
@@ -89,6 +95,7 @@ class TouchGlow(density: Float) {
 
     companion object {
         const val FADE_MS = 350L
+        private const val KEY_SIZE = 0.4f
         private const val GATHER_MS = 120f
         private const val HOLD_ALPHA = 0.5f
         private const val TAP_ALPHA = 0.9f

@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
@@ -72,6 +73,9 @@ class DeskPadA11yService : AccessibilityService() {
 
     /** Called when the user clicks, types or locks, any of which ends a dictation in progress. */
     var onManualInput: (() -> Unit)? = null
+
+    /** Called once a click on the monitor has had time to focus a field. */
+    var onFieldChange: (() -> Unit)? = null
 
     /** Called when [pendingDictation] changes. */
     var onPendingDictation: (() -> Unit)? = null
@@ -147,7 +151,10 @@ class DeskPadA11yService : AccessibilityService() {
                 manualInput()
                 followFocus = false
                 lastClick = cursor.positionFor(displayId)
+                clickedMs = SystemClock.uptimeMillis()
+                dropProof()
                 syncBuffer()
+                main.postDelayed({ onFieldChange?.invoke() }, FIELD_MS)
             }
             pipeline.dispatch(displayId, action, frame.timeMs)
             usage.action(frame.timeMs, action, cursor.positionFor(displayId))
@@ -206,6 +213,7 @@ class DeskPadA11yService : AccessibilityService() {
     /** Windows are moving, so the last click no longer says where to type. The focus does. */
     private fun leaveClickedField() {
         manualInput()
+        dropProof()
         lastDesktopTouchMs = SystemClock.uptimeMillis()
         lastClick = null
         followFocus = true
@@ -247,7 +255,7 @@ class DeskPadA11yService : AccessibilityService() {
     /** Load the clicked field's current text into the local copy. */
     private fun syncBuffer() {
         edit = TextEdit(targetField()?.let { currentText(it) } ?: "")
-        stale = false
+        stale = true // the click puts the caret somewhere in it; look where before typing
     }
 
     /** Re-read [n]'s text and selection if they may have changed since our last edit. */
@@ -281,6 +289,7 @@ class DeskPadA11yService : AccessibilityService() {
     /** Write the recognizer's current guess for this utterance, replacing its previous guess. */
     fun dictate(words: String, final: Boolean) {
         if (!lock.isLocked && words.isNotBlank()) {
+            dropProof()
             val n = targetField()
             if (!pending.isEmpty || (n == null && inputConnection() == null)) {
                 pending.add(words, final)
@@ -337,14 +346,89 @@ class DeskPadA11yService : AccessibilityService() {
         onManualInput?.invoke()
     }
 
+    // ---- typing straight into the field ----
+    //
+    // The input connection types at the field's real caret and leaves the rest of the field alone.
+    // Writing the whole text back (ACTION_SET_TEXT) works in more places, but turns mentions and formatting
+    // into plain text. So use the connection once the field has focus, and check the first time in each app
+    // that the text really arrived. If it didn't, write it the old way and stay with that for the app.
+
+    private val direct = HashMap<String?, Boolean>()
+    private val unproven = StringBuilder()
+    private var proof = 0 // the check under way
+    private var clickedMs = 0L
+
+    /** Something other than typing is about to change the field, so a check under way would prove nothing. */
+    private fun dropProof() { proof++; unproven.clear() }
+
+    private fun canTypeDirectly(n: AccessibilityNodeInfo?): Boolean {
+        if (inputConnection() == null) return false
+        if (n == null) return true
+        if (direct[n.packageName?.toString()] == false) return false
+        // Right after a click the connection may still be the last field's.
+        return followFocus || (n.isFocused && SystemClock.uptimeMillis() - clickedMs > CONNECT_MS)
+    }
+
+    private fun typeDirectly(n: AccessibilityNodeInfo?, insert: CharSequence) {
+        val app = n?.packageName?.toString()
+        val check = app != null && app !in direct && !n.isPassword
+        if (check && unproven.isEmpty()) {
+            stale = true
+            refreshIfStale(n)
+            val before = edit
+            val mine = ++proof
+            main.postDelayed({
+                if (mine != proof) return@postDelayed
+                val typed = unproven.toString()
+                unproven.clear()
+                if (lock.isLocked || typed.isEmpty() || !n.refresh()) return@postDelayed
+                val arrived = currentText(n) != before.text
+                direct[app] = arrived
+                if (!arrived) write(n, before.insert(typed))
+            }, PROVE_MS)
+        }
+        if (check) unproven.append(insert)
+        commitText(insert)
+    }
+
+    private fun inputType(): Int =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || inputConnection() == null) 0
+        else inputMethod?.currentInputEditorInfo?.inputType ?: 0
+
+    /** Whether the field is for sentences: a message or a note, not a password, an address or a terminal. */
+    val inProse: Boolean get() = inputType().let {
+        it and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT && it and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
+    }
+
+    /** Whether the field wants the next letter to be a capital. */
+    fun wantsCapital(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || lock.isLocked) return false
+        val type = inputType()
+        if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT || type and CAPS == 0) return false
+        return (inputConnection()?.getCursorCapsMode(type) ?: 0) != 0
+    }
+
+    /** Turns a word and a space into the end of a sentence. Returns false if that doesn't fit here. */
+    fun endSentence(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || lock.isLocked || !inProse) return false
+        val ic = inputConnection() ?: return false
+        val around = ic.getSurroundingText(2, 0, 0) ?: return false
+        val before = around.text.take(around.selectionStart)
+        if (around.selectionStart != around.selectionEnd || before.length < 2 || before.last() != ' ' ||
+            !before[before.length - 2].isLetterOrDigit()) return false
+        manualInput()
+        dropProof()
+        ic.deleteSurroundingText(1, 0)
+        return commitText(". ")
+    }
+
     /** Insert [insert] at the caret and push the buffer to the clicked desktop field. */
     fun typeText(insert: CharSequence): Boolean {
         if (lock.isLocked) return false
         manualInput()
-        // After a real key the caret may have moved, and apps can be slow to report where to. The
-        // input connection always types at the real caret.
-        if (followFocus && commitText(insert)) return true
-        val n = targetField() ?: return commitText(insert)
+        val n = targetField()
+        if (canTypeDirectly(n)) { typeDirectly(n, insert); return true }
+        if (n == null) return false
         refreshIfStale(n)
         return write(n, edit.insert(insert))
     }
@@ -353,8 +437,12 @@ class DeskPadA11yService : AccessibilityService() {
     fun backspace(): Boolean {
         if (lock.isLocked) return false
         manualInput()
-        if (followFocus && sendKey(AndroidKey.DEL, emptySet())) return true
-        val n = targetField() ?: return sendKey(AndroidKey.DEL, emptySet())
+        val n = targetField()
+        if (canTypeDirectly(n)) {
+            if (unproven.isNotEmpty()) unproven.setLength(unproven.length - 1)
+            return sendKey(AndroidKey.DEL, emptySet())
+        }
+        if (n == null) return false
         refreshIfStale(n)
         val next = edit.backspace()
         return next === edit || write(n, next)
@@ -409,6 +497,7 @@ class DeskPadA11yService : AccessibilityService() {
     fun pressKey(keyCode: Int, modifiers: Set<Modifier>, onResult: (Boolean) -> Unit) {
         if (lock.isLocked) return
         manualInput()
+        dropProof()
         if (sendKey(keyCode, modifiers)) return onResult(true)
         val n = targetField()
         if (n == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -457,6 +546,7 @@ class DeskPadA11yService : AccessibilityService() {
     fun enter(): Boolean {
         if (lock.isLocked) return false
         manualInput()
+        dropProof()
         val n = targetField() ?: return sendKey(AndroidKey.ENTER, emptySet())
         // 1) A send/submit button on the field's own row (chat, search) — the most reliable submit,
         //    and it needs no input focus.
@@ -511,6 +601,7 @@ class DeskPadA11yService : AccessibilityService() {
     fun editAction(actionId: Int): Boolean {
         if (lock.isLocked) return false
         manualInput()
+        dropProof()
         if (actionId != AccessibilityNodeInfo.ACTION_PASTE) rememberSelection()
         val ok = targetField()?.performAction(actionId) ?: false
         stale = true // paste/cut change the field's text
@@ -531,6 +622,7 @@ class DeskPadA11yService : AccessibilityService() {
     fun selectAll(): Boolean {
         if (lock.isLocked) return false
         manualInput()
+        dropProof()
         val n = targetField() ?: return false
         val len = n.text?.length ?: 0
         stale = true
@@ -663,6 +755,11 @@ class DeskPadA11yService : AccessibilityService() {
         private const val IME_ENTER_RETRY_MS = 180L
         private const val FLUSH_RETRY_MS = 250L
         private const val FLUSH_TRIES = 10
+        private const val CONNECT_MS = 250L
+        private const val FIELD_MS = 400L
+        private const val PROVE_MS = 600L
+        private const val CAPS = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+            InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
         private val SUBMIT_HINTS = listOf("send", "search", "go", "submit", "post", "reply", "return")
 
         /** Set while the service is connected; the UI talks to it through this. */

@@ -33,6 +33,10 @@ class UiCheck {
         all(root).first{it.contentDescription=="Dock"}.performClick(); idle(50)
         assertTrue(shown("q")); assertTrue(shown("ESC")); assertTrue(shown("Copy"))
         btn("CTRL").performClick(); idle(50); shot(root, name)
+        fun keyTouch(t: String, act: Int) { val k = btn(t); val at = IntArray(2).also(k::getLocationInWindow); val now = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(now, now, act, at[0] + k.width / 2f, at[1] + k.height / 2f, 0)) }
+        val shift = all(root).first { it.contentDescription == "Shift" } as KeyButton
+        repeat(2) { shift.performClick() }; idle(50); assertEquals("Caps lock", shift.contentDescription); assertTrue(shown("G"))
+        keyTouch("G", 0); idle(60); shot(root, "$name-key"); keyTouch("G", 3); shift.performClick(); idle(400); assertTrue(shown("g")); assertEquals("Shift", shift.contentDescription)
         println("$name root=${root.width}x${root.height} qwerty=${btn("q").height} panelTop=${(btn("Copy").parent.parent as View).top}")
         val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
         DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc)
@@ -204,6 +208,36 @@ class UiCheck {
         touch(0, mid(mode)); touch(1, mid(mode)); idle(400); assertFalse(mode.contentDescription == "System keyboard"); assertEquals(1f, mode.scaleX, 0.001f)
         DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
+    /** Two fingers on the keys: nothing swaps or gets lost, and near misses count. */
+    @Test fun typing() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val log = StringBuilder(); var carets = ""
+        fun key(c: String) = KeyButton(a, onPreview = { _, _ -> }) { log.append(c) }.apply { text = c; setBackgroundColor(Look.KEY_BG); layoutParams = LinearLayout.LayoutParams(0, 100, 1f).apply { marginEnd = 10 } }
+        val space = KeyButton(a) { log.append('_') }.apply { movesCaret = true; layoutParams = LinearLayout.LayoutParams(400, 100) }
+        val keys = KeySurface(a, { null }) { carets += if (it) ">" else "<" }
+        keys.addView(LinearLayout(a).apply { for (c in "abcd") addView(key(c.toString())) }, LinearLayout.LayoutParams(400, 100)); keys.addView(space)
+        val root = LivingSurface(a).apply { addView(keys, 400, 200); this.keys = keys }
+        val f = FrameLayout(a); a.setContentView(f); f.addView(root, 600, 300); idle(50)
+        fun touch(action: Int, vararg p: Triple<Int, Float, Float>) {
+            val props = Array(p.size) { i -> MotionEvent.PointerProperties().apply { id = p[i].first } }
+            val at = Array(p.size) { i -> MotionEvent.PointerCoords().apply { x = p[i].second; y = p[i].third; pressure = 1f; size = 1f } }
+            val t = android.os.SystemClock.uptimeMillis()
+            MotionEvent.obtain(t, t, action, p.size, props, at, 0, 0, 1f, 1f, 0, 0, 0, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+        }
+        fun typed(want: String) { idle(50); assertEquals(want, log.toString()); log.clear() }
+        val one = Triple(0, 45f, 50f); val two = Triple(1, 145f, 50f); val three = Triple(0, 245f, 50f)
+        // a down, b down, a up, c down, b up, c up
+        touch(0, one); touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), one, two); touch(MotionEvent.ACTION_POINTER_UP, one, two)
+        touch(MotionEvent.ACTION_POINTER_DOWN, three, two); touch(MotionEvent.ACTION_POINTER_UP or (1 shl 8), three, two); touch(1, three); typed("abc")
+        // b lifted before a
+        touch(0, one); touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), one, two); touch(MotionEvent.ACTION_POINTER_UP or (1 shl 8), one, two); touch(1, one); typed("ab")
+        touch(0, Triple(0, 93f, 50f)); touch(1, Triple(0, 93f, 50f)); typed("a") // in the gap
+        touch(0, one); touch(2, three); touch(1, three); typed("c") // slid to another
+        touch(0, Triple(0, 100f, 160f)); touch(1, Triple(0, 100f, 160f)); typed("_")
+        touch(0, Triple(0, 100f, 160f)); touch(2, Triple(0, 140f, 160f)); touch(2, Triple(0, 170f, 160f)); assertTrue(carets, carets.length >= 2 && carets.all { it == '>' })
+        carets = ""; touch(2, Triple(0, 120f, 160f)); assertTrue(carets, carets.isNotEmpty() && carets.all { it == '<' }); touch(1, Triple(0, 120f, 160f)); typed("")
+        touch(0, one); touch(3, one); typed("") // taken away by the system
+    }
     @Test fun lockHold() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); var n = 0
         val h = HoldToUnlock(a, 1, 1, 1) { n++ }; val f = FrameLayout(a); a.setContentView(f); f.addView(h, 100, 100); idle(50)
@@ -214,8 +248,9 @@ class UiCheck {
     @Test fun holds() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val log = mutableListOf<String>()
-        fun host(k: KeyButton) { val f = FrameLayout(a); a.setContentView(f); f.addView(k, 100, 100); idle(50) }
+        fun host(k: KeyButton) { val f = FrameLayout(a); a.setContentView(f); f.addView(KeySurface(a, { null }) {}.apply { addView(k, 100, 100) }, 100, 100); idle(50) }
         val q = KeyButton(a, hint = "%", onHold = { log += "%" }) { log += "q" }; host(q)
+        fun ev(k: View, act: Int, x: Float = 5f) { this@UiCheck.ev(k.parent as View, act, x) }
         ev(q, 0); idle(100); ev(q, 1); idle(50); assertEquals(listOf("q"), log); log.clear()
         ev(q, 0); idle(500); ev(q, 1); idle(50); assertEquals(listOf("%"), log); log.clear()
         ev(q, 0); ev(q, 2, 900f); idle(500); ev(q, 1, 900f); idle(50); assertEquals(emptyList<String>(), log)

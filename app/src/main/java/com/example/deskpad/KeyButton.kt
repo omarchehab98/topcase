@@ -5,14 +5,14 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.widget.Button
 
 /**
- * A keyboard key. Taps fire on release, like any button, with two optional extras:
+ * A keyboard key. [KeySurface] decides which key a touch is for and tells it. It types on release, with two
+ * optional extras:
  *  - [repeats]: fires on press, then keeps firing while held (backspace, arrows).
  *  - [onHold]: holding arms a second action, fired on release, and swaps the preview to [hint].
  *
@@ -61,46 +61,51 @@ class KeyButton(
         setOnClickListener { onPress(false) }
     }
 
-    @SuppressLint("ClickableViewAccessibility") // performClick is called for taps below
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                down = true; held = false; isPressed = true
-                haptic()
-                onPreview?.invoke(this, text.toString())
-                if (repeats) {
-                    onPress(false)
-                    postDelayed(repeat, HOLD_MS)
-                } else if (onHold != null) {
-                    postDelayed(hold, HOLD_MS)
-                }
-            }
-            MotionEvent.ACTION_MOVE -> if (down && !inside(event)) release()
-            MotionEvent.ACTION_UP -> if (down) {
-                val wasHeld = held
-                release()
-                if (!repeats) { if (wasHeld) onHold?.invoke() else performClick() }
-            }
-            MotionEvent.ACTION_CANCEL -> release()
+    /** Types a character, so a finger may slide to it from another one. */
+    val isCharacter get() = onPreview != null
+
+    /** The space bar: sliding along it moves the caret. */
+    var movesCaret = false
+
+    private val shape = GradientDrawable().apply { cornerRadius = 7 * resources.displayMetrics.density }
+    private var fill = 0
+
+    override fun setBackgroundColor(color: Int) { fill = color; background = shape; paintFill() }
+    override fun setPressed(pressed: Boolean) { super.setPressed(pressed); if (fill != 0) paintFill() }
+    private fun paintFill() = shape.setColor(if (isPressed) Look.lit(fill) else fill)
+
+    /** A finger landed on it, or slid to it ([quiet]). */
+    fun press(quiet: Boolean = false) {
+        down = true; held = false; isPressed = true
+        if (!quiet) haptic()
+        onPreview?.invoke(this, text.toString())
+        if (repeats) {
+            onPress(false)
+            postDelayed(repeat, HOLD_MS)
+        } else if (onHold != null) {
+            postDelayed(hold, HOLD_MS)
         }
-        return true
     }
 
-    override fun onDetachedFromWindow() {
+    /** The finger lifted, or the next key was pressed. */
+    fun finish() {
+        if (!down) return
+        val wasHeld = held
         release()
-        super.onDetachedFromWindow()
+        if (!repeats) { if (wasHeld) onHold?.invoke() else performClick() }
     }
 
-    private fun release() {
+    /** Let go without typing. */
+    fun release() {
         if (!down) return
         down = false; held = false; isPressed = false
         removeCallbacks(repeat); removeCallbacks(hold)
         onPreview?.invoke(this, null)
     }
 
-    private fun inside(e: MotionEvent): Boolean {
-        val slop = ViewConfiguration.get(context).scaledTouchSlop
-        return e.x >= -slop && e.y >= -slop && e.x <= width + slop && e.y <= height + slop
+    override fun onDetachedFromWindow() {
+        release()
+        super.onDetachedFromWindow()
     }
 
     private fun haptic() {

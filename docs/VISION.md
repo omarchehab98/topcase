@@ -58,6 +58,12 @@ Rectangle and the Dock do on a Mac, with no more than is needed: five apps, all 
 window. Places never shift, so it can be used without looking. Tiling, closing and window lists stay out until daily
 use asks for them.
 
+## The keyboard
+
+It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
+when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
+middle of a key always types that key. Swipe typing, autocorrect and suggestions are out; Gboard has them, one tap away.
+
 ## Predictive assist
 
 A plain trackpad leaves a large monitor slow to cross and small buttons fiddly to hit. Assist uses what DeskPad can already read, the

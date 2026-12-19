@@ -20,10 +20,18 @@ object Look {
     val WARN = 0xFFD29922.toInt()
     val RECORDING = 0xFFF85149.toInt() // the only red
 
+    /** A key under a finger. */
+    fun lit(color: Int) = mix(color, CLICKING, 0.28f)
+
     // The light under a finger.
     val MOVING = 0xFF8B98A8.toInt()
     val CLICKING = 0xFF58A6FF.toInt()
     val RIGHT_CLICKING = 0xFFBC8CFF.toInt()
     val SCROLLING = 0xFF39C5CF.toInt()
     val DRAGGING = 0xFFE3A03A.toInt()
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun part(shift: Int) = ((a ushr shift and 255) * (1 - t) + (b ushr shift and 255) * t).toInt() shl shift
+        return (255 shl 24) or part(16) or part(8) or part(0)
+    }
 }

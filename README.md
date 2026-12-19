@@ -104,7 +104,11 @@ Tap the keyboard icon until the Dock shows.
 3. Type. The layout is the familiar Gboard-style keyboard:
    - A number row and letters, with **Shift** and a **?123** symbols page (and a further **=\<** page).
      Hold a letter for the symbol in its corner.
-   - **Backspace** (hold to keep deleting), **Space**, and **Enter**.
+   - Near misses count: a touch between keys goes to the nearest, and in messages the likelier letter gets a
+     little more room. Slide to another key before lifting to correct a press.
+   - **Shift** twice quickly for caps lock. New sentences start with a capital where the field asks for it.
+   - **Backspace** (hold to keep deleting, then by whole words in messages), **Space**, and **Enter**.
+   - Slide along **Space** to move the caret. Two quick spaces after a word end the sentence.
    - A **Copy / Paste / Cut / All** row for quick editing.
    - Termux-style extra keys: ESC, TAB, HOME, END, PGUP, PGDN and arrows. **CTRL** and **ALT** apply to
      the next key you press. These need Android 13 or newer and a focused field on the monitor.
@@ -174,7 +178,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **97 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **105 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 

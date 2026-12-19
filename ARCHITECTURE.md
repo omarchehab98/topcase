@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 97 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 105 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -37,6 +37,8 @@ com.example.deskpad
 │   ├── LockController.kt     the freeze-all-input safety gate
 │   ├── DisplayTargetResolver resolves which display is the external one
 │   ├── KeyMapper.kt          character/modifier mapping helpers
+│   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
+│   ├── ShiftState.kt         shift, caps lock and automatic capitals
 │   ├── WindowPicker.kt       which window on the monitor the Dock moves
 │   ├── DockApps.kt           which apps are on the Dock, and where
 │   └── Geometry.kt           Point, Bounds
@@ -51,6 +53,7 @@ com.example.deskpad
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
     ├── Look.kt                colors
+    ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
     ├── DockPanel.kt           apps and window places
     ├── AppCatalog.kt          the phone's apps and icons
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it
@@ -98,10 +101,12 @@ drag state machines below stay lock-free.
 These are the non-obvious parts that make DeskPad work on a second display. Each was validated
 against a logging test surface on a real secondary display.
 
-### Keyboard: coordinate-based editing, no focus
+### Keyboard: typing into the field
 
-While DeskPad is foreground on the phone, **nothing on the desktop is input-focused** —
-`findFocus(FOCUS_INPUT)` returns null. So typing can't rely on focus. Instead:
+Typing goes through the accessibility input connection (Android 13+) once the clicked field has focus. It types at
+the real caret and leaves mentions and formatting alone. The first time in each app, the service checks that the
+text arrived, and otherwise rewrites it the older way and keeps to that for the app. The older way also covers the
+moment after a click, dictation, and fields that never get focus:
 
 - The field is located by the **coordinates of your last click**: `getWindowsOnAllDisplays()`
   (not `getWindows()`, which only sees the default display) → the deepest node whose
@@ -109,6 +114,9 @@ While DeskPad is foreground on the phone, **nothing on the desktop is input-focu
 - Text is written with `ACTION_SET_TEXT` + `ACTION_SET_SELECTION`. Because `SET_TEXT` is
   asynchronous, re-reading the node every keystroke drops characters, so the service keeps a local
   `StringBuilder` mirror of the field's text, synced when you click the field.
+- `KeySurface` takes every touch on the keys and asks `KeyPicker` which key was meant: the nearest one, aiming a
+  little higher than the touch, with borders between letters moved by up to a fifth of a key towards the likelier
+  letter (`LetterOdds`, from `tools/letter_odds.py`). The odds apply only in fields that ask for sentence capitals.
 - On-screen keys are `Button`s (they never take input focus), so clicking them doesn't steal the
   desktop field's selection. The keyboard layout mirrors Gboard (letters / `?123` / `=\<` pages).
 
