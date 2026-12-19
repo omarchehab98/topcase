@@ -20,7 +20,7 @@ import com.omarchehab.topcase.core.PadPhase
 class TouchGlow(density: Float) {
 
     private class Spot(val x: Float, val y: Float)
-    private class Fading(val spot: Spot, val kind: Interaction, val since: Long, val size: Float, val over: Boolean)
+    private class Fading(val spot: Spot, val kind: Interaction, val since: Long, val size: Float)
 
     private val radius = 80 * density
     private val tracker = InteractionTracker()
@@ -28,7 +28,6 @@ class TouchGlow(density: Float) {
     private val fading = ArrayDeque<Fading>()
     private var kind = Interaction.MOVE
     private var down = false
-    private var over = false // this touch is on a control
     private var gatherSince = 0L // 0 when not on a control
     private val paints = Interaction.entries.associateWith { k ->
         val c = color(k)
@@ -44,13 +43,12 @@ class TouchGlow(density: Float) {
         val seen = tracker.onFrame(frame)
         kind = if (dragging) Interaction.DRAG else when (pressing) { null -> seen; true -> Interaction.CLICK; false -> Interaction.MOVE }
         if (frame.phase == PadPhase.DOWN) down = true
-        over = pressing != null || dragging
         if (pressing != true) gatherSince = 0L else if (gatherSince == 0L) gatherSince = frame.timeMs
         if (!down) return // a finger left over after the gesture ended does nothing, so it doesn't glow
         fingers = List(e.pointerCount) { Spot(e.getX(it), e.getY(it)) }
         if (frame.phase == PadPhase.UP) {
             down = false
-            for (f in fingers) fading.addLast(Fading(f, kind, frame.timeMs, gather(frame.timeMs), over))
+            for (f in fingers) fading.addLast(Fading(f, kind, frame.timeMs, gather(frame.timeMs)))
             while (fading.size > MAX_FADING) fading.removeFirst()
             fingers = emptyList()
             gatherSince = 0L
@@ -59,7 +57,7 @@ class TouchGlow(density: Float) {
 
     /** A key press: light that is already spreading as the finger lands. */
     fun burst(x: Float, y: Float, now: Long) {
-        fading.addLast(Fading(Spot(x, y), Interaction.CLICK, now, KEY_SIZE, over = true))
+        fading.addLast(Fading(Spot(x, y), Interaction.CLICK, now, KEY_SIZE))
         while (fading.size > MAX_FADING) fading.removeFirst()
     }
 
@@ -68,18 +66,17 @@ class TouchGlow(density: Float) {
     private fun gathered(now: Long) = if (gatherSince == 0L) 0f else ((now - gatherSince) / GATHER_MS).coerceIn(0f, 1f)
     private fun gather(now: Long) = 1f - 0.45f * gathered(now)
 
-    /** Draws the light of presses ([over]) or of the pad. Returns whether it needs drawing again. */
-    fun draw(canvas: Canvas, now: Long, over: Boolean): Boolean {
+    /** Returns whether it needs drawing again. */
+    fun draw(canvas: Canvas, now: Long): Boolean {
         while (fading.isNotEmpty() && now - fading.first().since > FADE_MS) fading.removeFirst()
         for (f in fading) {
-            if (f.over != over) continue
             val t = ((now - f.since) / FADE_MS.toFloat()).coerceIn(0f, 1f)
             val tapped = f.kind == Interaction.CLICK || f.kind == Interaction.RIGHT_CLICK
             val size = if (tapped) f.size + 0.5f * (1 - (1 - t) * (1 - t)) else f.size
             spot(canvas, f.spot, f.kind, size, (if (tapped) TAP_ALPHA else HOLD_ALPHA) * (1 - t))
         }
         val g = gathered(now)
-        if (over == this.over) for (f in fingers) spot(canvas, f, kind, gather(now), HOLD_ALPHA + (TAP_ALPHA - HOLD_ALPHA) * g)
+        for (f in fingers) spot(canvas, f, kind, gather(now), HOLD_ALPHA + (TAP_ALPHA - HOLD_ALPHA) * g)
         return fading.isNotEmpty() || (fingers.isNotEmpty() && gatherSince != 0L && g < 1f)
     }
 

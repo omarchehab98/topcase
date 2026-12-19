@@ -21,7 +21,7 @@ import kotlin.math.hypot
  * no control needs code for them.
  *
  * Whatever the first finger lands on owns the touch until the last finger lifts:
- *  - the pad: it stays a trackpad wherever it wanders. Controls stay dark and don't react, not even to
+ *  - the pad: it stays a trackpad wherever it wanders. Controls don't react, not even to
  *    a second finger, and there is one soft tick on reaching them, for someone not looking.
  *  - a control: it gives under the finger and gathers the light. Sliding off lets it go. In a list there is
  *    no tap to feel, since the finger may only be scrolling.
@@ -174,20 +174,10 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         v.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(OvershootInterpolator()).start()
     }
 
-    /** Light from the pad lies under the controls, so they stay dark; a press shines over them. */
-    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        val more = super.drawChild(canvas, child, drawingTime)
-        if (child === pad) light(canvas, over = false)
-        return more
-    }
-
+    /** The light shines over everything, so a finger is never without it. */
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        light(canvas, over = true)
-    }
-
-    private fun light(canvas: Canvas, over: Boolean) {
-        if (!quiet && glow.draw(canvas, SystemClock.uptimeMillis(), over)) postInvalidateOnAnimation()
+        if (!quiet && glow.draw(canvas, SystemClock.uptimeMillis())) postInvalidateOnAnimation()
     }
 
     /** The topmost control at a point, or the pad, or null for something that takes no touches. */

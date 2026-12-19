@@ -184,6 +184,17 @@ class UiCheck {
         idle(300); touch(0, x, y); idle(700); touch(1, x, y); idle(3500); assertFalse(fan.isOpen) // unused, they leave
         touch(0, root.width - 6f, y); idle(700); shot(root, "$name-fan-edge"); touch(1, root.width - 6f, y)
     }
+    /** A finger on the Dock, between its buttons, is lit like anywhere else. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun glowOnDock() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        all(root).first { it.contentDescription == "System keyboard" }.performClick(); idle(50)
+        val row = all(root).filterIsInstance<DockRow>().single(); val at = IntArray(2).also(row::getLocationInWindow)
+        val x = at[0] + 60f; val y = at[1] + row.height / 2f
+        fun light(): Float { val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b)); return Color.luminance(b.getPixel(x.toInt(), y.toInt())) }
+        val dark = light(); val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, 0, x, y, 0)); idle(100)
+        assertTrue(light() > dark + 0.03f); shot(root, "glow-dock")
+    }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun fanPortrait() = fan("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun fanLandscape() = fan("landscape")
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun fanDay() = fan("day")
@@ -329,10 +340,10 @@ class UiCheck {
         // pad to button: one tick, no press, no click
         touch(0, pad); touch(2, Pair(500f, 600f)); assertEquals(0, ticks); touch(2, mid(mode)); touch(2, mid(mode)); assertEquals(1, ticks)
         idle(80); shot(root, "touch-wander"); assertFalse(mode.isPressed); assertEquals(1f, mode.scaleX); touch(1, mid(mode)); idle(50); same(); assertEquals(5, frames)
-        // ... and the button stays as dark as it was, though the light passes under it
+        // ... but the light goes along, over the button
         fun brightest(v: View): Float { val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b)); val m = mid(v)
             return (-30..30).flatMap { dx -> (-20..20).map { dy -> Color.luminance(b.getPixel(m.first.toInt() + dx, m.second.toInt() + dy)) } }.max() }
-        idle(500); val dark = brightest(mode); touch(0, pad); touch(2, mid(mode)); idle(80); assertEquals(dark, brightest(mode), 0.01f); touch(1, mid(mode)); idle(500); frames = 0
+        idle(500); val dark = brightest(mode); touch(0, pad); touch(2, mid(mode)); idle(80); assertTrue(brightest(mode) > dark + 0.02f); touch(1, mid(mode)); idle(500); frames = 0
         // a second finger landing on a button belongs to the pad
         touch(0, pad); touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), pad, mid(mode)); touch(MotionEvent.ACTION_POINTER_UP or (1 shl 8), pad, mid(mode)); touch(1, pad); idle(50); same()
         // the status words are trackpad
