@@ -29,6 +29,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Rest | A finger kept still on the trackpad | long press |
 | Fan | The buttons that open around a resting finger | radial menu |
 | Feedback | What the person tells the project, as a GitHub issue | |
+| Draft | Text on the phone with no field to go to yet, typed or spoken. The next field clicked gets it | pending, buffer |
 | Dictation | Speaking instead of typing | voice |
 | Usage, log | What is recorded, when the user turns it on; the file it is in | |
 

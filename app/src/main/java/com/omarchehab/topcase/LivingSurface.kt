@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import com.omarchehab.topcase.core.PadFrame
@@ -160,7 +161,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
 
     private fun press(v: View) {
         letGo = false
-        val by = if (v.width > width / 2) 0.98f else 0.9f
+        val by = if (v is EditText) 1f else if (v.width > width / 2) 0.98f else 0.9f // text stays put under a finger placing the caret
         v.animate().scaleX(by).scaleY(by).setDuration(60).setInterpolator(null).start()
         if (!inList) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
     }

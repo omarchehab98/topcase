@@ -25,7 +25,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -46,10 +45,13 @@ import com.omarchehab.topcase.Look.SPECIAL_BG
 import com.omarchehab.topcase.Look.TEXT
 import com.omarchehab.topcase.Look.WARN
 import com.omarchehab.topcase.core.AndroidKey
+import com.omarchehab.topcase.core.Key
+import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.Panel
 import com.omarchehab.topcase.core.LongPressSymbols
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.ShiftState
+import com.omarchehab.topcase.core.TextEdit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,16 +81,14 @@ class MainActivity : Activity() {
     private lateinit var clipArea: LinearLayout
     private lateinit var clipList: ScrollView
     private var listening = false
-    private var buffering = false // dictating with no text field to type into yet
+    private var draftInUse = false
     private var clipboardOpen = false
     private lateinit var dictation: Dictation
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var dockPanel: DockPanel
     private val catalog by lazy { AppCatalog(applicationContext) }
     private lateinit var toolbarTitle: TextView
-    private lateinit var pendingCard: LinearLayout
-    private lateinit var pendingText: TextView
-    private lateinit var pendingHint: TextView
+    private lateinit var draftCard: DraftCard
     private var lastToast: Toast? = null
     private lateinit var statusBar: LinearLayout
     private lateinit var rowsContainer: LinearLayout
@@ -127,8 +127,9 @@ class MainActivity : Activity() {
             onWords = { words, final -> service?.dictate(words, final) },
             onListening = { on ->
                 listening = on
-                if (!on) buffering = false
                 refreshDictation()
+                refreshDraft()
+                if (!on) autoShift()
             },
             onProblem = { toast(it) },
         )
@@ -154,7 +155,7 @@ class MainActivity : Activity() {
         usage.flushNow()
         wiredService?.onState = null
         wiredService?.onManualInput = null
-        wiredService?.onPendingDictation = null
+        wiredService?.onDraft = null
         wiredService?.onFieldChange = null
         wiredService = null
         handler.removeCallbacksAndMessages(null)
@@ -251,14 +252,14 @@ class MainActivity : Activity() {
         if (svc !== wiredService) {
             wiredService?.onState = null
             wiredService?.onManualInput = null
-            wiredService?.onPendingDictation = null
+            wiredService?.onDraft = null
             wiredService?.onFieldChange = null
             wiredService = svc
             if (svc != null) {
                 svc.onManualInput = { dictation.cancel() }
-                svc.onPendingDictation = { refreshDictation() }
+                svc.onDraft = { refreshDraft() }
                 svc.onFieldChange = { lastLetter = null; autoShift() }
-                refreshDictation()
+                refreshDraft()
                 applyKeyboardPolicy()
                 guardTop()
                 svc.onClick = { root.clicked(it) }
@@ -306,50 +307,15 @@ class MainActivity : Activity() {
 
     // ---- dictation ----
 
-    /** The mic shows as stop while listening, and while there are words waiting that it would clear. */
     private fun refreshDictation() {
-        val pending = service?.pendingDictation.orEmpty()
-        val stop = listening || pending.isNotBlank()
         for (b in listOf(micButton, toolbarMicButton)) {
-            b.setImageResource(if (stop) R.drawable.ic_stop else R.drawable.ic_mic)
-            b.setColorFilter(if (stop) WARN else MUTED)
-            b.contentDescription = when {
-                pending.isNotBlank() || buffering -> "Clear dictation"
-                listening -> "Stop dictation"
-                else -> "Dictate"
-            }
+            b.setImageResource(if (listening) R.drawable.ic_stop else R.drawable.ic_mic)
+            b.setColorFilter(if (listening) WARN else MUTED)
+            b.contentDescription = if (listening) "Stop dictation" else "Dictate"
         }
-        pendingCard.visibility = if (pending.isNotBlank() || buffering) View.VISIBLE else View.GONE
-        pendingText.text = pending.ifBlank { "Listening…" }
-        pendingHint.text = if (listening) "Click a text field to insert" else "Click a text field to insert · tap to continue"
     }
 
-    /** Words dictated before choosing a field, shown under the top bar. */
-    private fun buildPendingCard() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        visibility = View.GONE
-        setPadding(dp(14), dp(10), dp(14), dp(10))
-        background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(12).toFloat() }
-        pendingText = TextView(context).apply {
-            setTextColor(TEXT); textSize = 16f
-            maxLines = 5; gravity = Gravity.BOTTOM // past five lines, show the latest words
-        }
-        pendingHint = TextView(context).apply { setTextColor(MUTED); textSize = 11f; setPadding(0, dp(6), 0, 0) }
-        addView(pendingText); addView(pendingHint)
-        setOnClickListener { if (!dictation.active) startDictation() }
-    }
-
-    private fun toggleDictation() {
-        val svc = service
-        when {
-            buffering || !svc?.pendingDictation.isNullOrBlank() -> {
-                dictation.cancel()
-                svc?.clearPendingDictation()
-            }
-            dictation.active -> dictation.stop()
-            else -> startDictation()
-        }
-    }
+    private fun toggleDictation() = if (dictation.active) dictation.stop() else startDictation()
 
     private fun startDictation() {
         val svc = service
@@ -358,9 +324,7 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             else -> {
-                buffering = svc.pendingDictation.isNotBlank() || !svc.canType
                 dictation.start()
-                refreshDictation()
             }
         }
     }
@@ -377,12 +341,54 @@ class MainActivity : Activity() {
         lastToast = Toast.makeText(this, text, length).also { it.show() }
     }
 
+    // ---- the draft ----
+
+    private fun buildDraftCard() = DraftCard(
+        this,
+        onTouch = {
+            yieldFocus(false) // so Android's handles and toolbar stay while a finger works on the text
+            lastLetter = null
+            service?.takeDraft()
+        },
+        onTap = { if (panel != Panel.KEYBOARD) show(Panel.KEYBOARD) else autoShift() },
+        onChange = { service?.changeDraft(it) },
+        copy = { service?.copy(it) },
+        copied = { service?.copied() },
+        onClear = { dictation.cancel(); service?.clearDraft(); autoShift() },
+    )
+
+    private fun refreshDraft() {
+        val svc = service
+        val inUse = svc?.draft?.inUse == true
+        draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse, listening && svc?.writesDraft == true)
+        // The keys are the monitor's again, so touching them shouldn't take its focus.
+        if (draftInUse && !inUse && state?.monitor != null && !hasWindowFocus()) yieldFocus(true)
+        draftInUse = inUse
+    }
+
+    // ---- where keys go ----
+
+    /** Every key ends up here. Anything on the phone that wants them before the monitor does goes first in here. */
+    private fun type(key: Key) {
+        val svc = service
+        if (svc == null) {
+            if (key !is Key.Press || !key.repeat) openAccessibilitySettings()
+            return
+        }
+        val act = svc.actFor(key)
+        if (act == KeyAct.DRAFT || (!svc.act(act, key) && key is Key.Text)) {
+            svc.useDraft()
+            draftCard.type(key)
+            if (svc.draft.isEmpty) svc.clearDraft() // e.g. nothing to paste
+        }
+    }
+
     private fun onKey(c: Char) {
         if (dockPanel.appList.typing) { dockPanel.appList.type(c); shift.used(); return refreshShift() }
-        val ch = if (shift.on && c in 'a'..'z') c.uppercaseChar() else c
         val mods = takeModifiers()
-        if (mods.isEmpty()) keyResult(service?.typeText(ch.toString()) == true)
-        else service?.pressChar(ch, mods, ::keyResult)
+        val capital = if (mods.isEmpty()) shift.on else shift.chosen
+        val ch = if (capital && c in 'a'..'z') c.uppercaseChar() else c
+        type(if (mods.isEmpty()) Key.Text(ch.toString()) else Key.Shortcut(ch, mods))
         lastLetter = ch.takeIf { it.isLetter() || it == ' ' }
         shift.used()
         autoShift()
@@ -392,7 +398,8 @@ class MainActivity : Activity() {
     private fun onSpace() {
         val now = SystemClock.uptimeMillis()
         val after = lastLetter
-        if (after == ' ' && armed.isEmpty() && now - spacedMs <= DOUBLE_SPACE_MS && service?.endSentence() == true) {
+        if (after == ' ' && armed.isEmpty() && now - spacedMs <= DOUBLE_SPACE_MS &&
+            (if (service?.draft?.inUse == true) draftCard.endSentence() else service?.endSentence() == true)) {
             spacedMs = 0L
             autoShift()
             return
@@ -416,7 +423,7 @@ class MainActivity : Activity() {
         if (dockPanel.appList.typing) return dockPanel.appList.press(keyCode, repeat)
         if (!repeat) {
             heldModifiers = takeModifiers()
-            if (shift.on && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
+            if (shift.chosen && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
                 heldModifiers = heldModifiers + Modifier.SHIFT // e.g. shift+arrow selects
                 shift.used(); refreshShift()
             }
@@ -424,26 +431,12 @@ class MainActivity : Activity() {
             repeats = 0
         } else repeats++
         val mods = heldModifiers
-        when {
-            // Held for a while, backspace goes on by whole words.
-            mods.isEmpty() && keyCode == AndroidKey.DEL && repeats > WORDS_AFTER && service?.inProse == true ->
-                if (repeats % WORD_EVERY == 0) service?.pressKey(keyCode, setOf(Modifier.CTRL)) {}
-            mods.isEmpty() && keyCode == AndroidKey.DEL -> keyResult(service?.backspace() == true, quiet = repeat)
-            mods.isEmpty() && keyCode == AndroidKey.ENTER -> service?.enter()
-            else -> service?.pressKey(keyCode, mods) { keyResult(it, quiet = repeat) }
-        }
-        if (!repeat && keyCode == AndroidKey.DEL) autoShift()
+        // Held for a while, backspace goes on by whole words.
+        if (mods.isEmpty() && keyCode == AndroidKey.DEL && repeats > WORDS_AFTER && service?.inProse == true) {
+            if (repeats % WORD_EVERY == 0) type(Key.Press(keyCode, setOf(Modifier.CTRL), repeat))
+        } else type(Key.Press(keyCode, mods, repeat))
+        if (!repeat && (keyCode == AndroidKey.DEL || draftInUse)) autoShift()
         if (keyCode == AndroidKey.ENTER) handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) // sending empties the field
-    }
-
-    private fun keyResult(sent: Boolean) = keyResult(sent, quiet = false)
-
-    private fun keyResult(sent: Boolean, quiet: Boolean) {
-        if (sent || quiet) return
-        toast(
-            if (service == null) "Turn on Topcase"
-            else "Click a text field"
-        )
     }
 
     /** CTRL and ALT apply to one key, then switch off. */
@@ -487,7 +480,7 @@ class MainActivity : Activity() {
 
         keysArea = KeySurface(this, previous = ::oddsAfter, moveCaret = { right ->
             lastLetter = null
-            if (!dockPanel.appList.typing) service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
+            if (!dockPanel.appList.typing) type(Key.Caret(right))
         })
         root.keys = keysArea
         for (r in extraKeyRows()) { keysArea.addView(r); monitorKeys += r }
@@ -551,8 +544,8 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = dp(4) }
         minHeight = dp(56)
         setOnClickListener {
-            if (service?.typeText(clip) != true) toast("Click a text field")
-            else showClipboard(false)
+            type(Key.Text(clip))
+            lastLetter = null; showClipboard(false); autoShift()
         }
         setOnLongClickListener { service?.clips?.remove(clip); populateClips(); true }
     }
@@ -619,15 +612,15 @@ class MainActivity : Activity() {
 
     /** On top of the clipboard. Copy and cut stay, so the new clip shows; paste goes back to typing. */
     private fun actionsRow() = row {
-        fun action(label: String, run: () -> Boolean) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
-            if (!run()) toast("Click a text field")
-            else if (label == "Paste") { lastLetter = null; showClipboard(false); autoShift() }
+        fun action(label: String, key: Key.Edit) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
+            type(key)
+            if (key == Key.Edit.PASTE) { lastLetter = null; showClipboard(false); autoShift() }
             else populateClips()
         })
-        action("Copy") { service?.editAction(AccessibilityNodeInfo.ACTION_COPY) == true }
-        action("Cut") { service?.editAction(AccessibilityNodeInfo.ACTION_CUT) == true }
-        action("Paste") { service?.editAction(AccessibilityNodeInfo.ACTION_PASTE) == true }
-        action("Select all") { service?.selectAll() == true }
+        action("Copy", Key.Edit.COPY)
+        action("Cut", Key.Edit.CUT)
+        action("Paste", Key.Edit.PASTE)
+        action("Select all", Key.Edit.SELECT_ALL)
     }
 
     /** Termux's extra-keys bar. */
@@ -768,11 +761,11 @@ class MainActivity : Activity() {
         trackpad.onPadFrame = { f -> fan.onFrame(f) { service?.submitPadFrame(it) } }
 
         statusBar = buildStatusBar()
-        pendingCard = buildPendingCard()
+        draftCard = buildDraftCard()
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(statusBar, LinearLayout.LayoutParams(MATCH, WRAP))
-            addView(pendingCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), 0, dp(12), 0) })
+            addView(draftCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), 0, dp(12), 0) })
         }, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
 
         keyboardPanel = buildKeyboardPanel()
@@ -829,6 +822,7 @@ class MainActivity : Activity() {
         refreshPanel()
         refreshModifiers()
         refreshDictation()
+        refreshDraft()
         root.requestApplyInsets()
     }
 
@@ -837,7 +831,7 @@ class MainActivity : Activity() {
     /** Always in the same order, so the hand can learn it. The panel that is open closes. */
     private fun fanButtons(): List<Fan.Button> {
         fun toggle(p: Panel, icon: Int) = Fan.Button(icon, p.label, panel == p) { show(if (panel == p) Panel.SYSTEM_KEYBOARD else p) }
-        val stop = listening || !service?.pendingDictation.isNullOrBlank()
+        val stop = listening
         return listOf(
             toggle(Panel.DOCK, R.drawable.ic_dock),
             toggle(Panel.KEYBOARD, R.drawable.ic_keyboard),
@@ -847,7 +841,7 @@ class MainActivity : Activity() {
 
     private fun freePad(): Pair<Float, Float>? {
         if (menu.isShown || dockPanel.appList.isShown) return null
-        val top = statusBar.bottom + if (pendingCard.isShown) pendingCard.height else 0
+        val top = statusBar.bottom + if (draftCard.isShown) draftCard.height else 0
         val bottom = panels().firstOrNull { it.isShown }?.top ?: (root.height - navInset)
         return top.toFloat() to bottom.toFloat()
     }

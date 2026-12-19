@@ -36,6 +36,8 @@ com.omarchehab.topcase
 │   ├── MonitorPicker.kt      which display is the monitor
 │   ├── KeyMapper.kt          character/modifier mapping helpers
 │   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
+│   ├── KeyRoute.kt           what each key does: in a field, in the draft, or on the monitor without either
+│   ├── Draft.kt              text waiting on the phone for a field
 │   ├── ShiftState.kt         shift, caps lock and automatic capitals
 │   ├── WindowPicker.kt       which window on the monitor the Dock moves
 │   ├── Tiling.kt             the next width for a window button, from where the window is
@@ -60,6 +62,8 @@ com.omarchehab.topcase
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
     ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
+    ├── DraftCard.kt          the draft, as a text field only Topcase's keys write in
+    ├── MonitorKeys.kt        what keys do on the monitor without a field: scroll, go back, move focus
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app
@@ -96,7 +100,8 @@ TrackpadView          GestureRecognizer        InputPipeline           Accessibi
    `PointerOverlay` and dispatches touch gestures to the monitor `displayId`.
 
 The keyboard is a parallel path: `MainActivity`'s on-screen keys call methods on
-`TopcaseService`, which edits the clicked desktop field directly (see below).
+`TopcaseService`, which edits the clicked desktop field directly (see below). Every key goes through
+`MainActivity.type`, and `KeyRoute` (core) decides what it does.
 
 ## Threading
 
@@ -134,22 +139,38 @@ moment after a click, dictation, and fields that never get focus:
 One window across all displays has input focus, and Gboard shows only for it. When a click moves focus
 to the desktop, `MainActivity` sets `FLAG_NOT_FOCUSABLE` on itself so trackpad touches don't take focus
 back and close Gboard. The flag is cleared when the activity pauses, the display goes away, or phone
-system UI takes focus, since key events sent to an app with no focusable window cause an ANR. While the
+system UI takes focus or a finger touches the draft, since key events sent to an app with no focusable window cause an ANR. While the
 in-app keyboard is showing, or the user has switched Gboard off, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`, otherwise `AUTO`.
 
 ### Real key events
 
 ESC, TAB, arrows and CTRL/ALT combos can't be expressed as text edits. They go through the accessibility
 input connection (`flagInputMethodEditor`, API 33+), which sends `KeyEvent`s to the focused editor.
-Plain arrows fall back to `GLOBAL_ACTION_DPAD_*` outside a text field. Afterwards the text mirror is
+Afterwards the text mirror is
 marked stale and typing follows input focus instead of the last click, since TAB can move it.
+
+### Keys without a field
+
+With no field there is no connection to send key events through, so `MonitorKeys` does what each key would have done:
+scroll actions on whatever scrolls under the pointer (or a touch there, if nothing offers them), `ACTION_FOCUS` on the
+next node for Tab, a click on the focused node for Enter, and global actions for Back and the arrows. Global actions go
+to the focused display, so when that is the phone, a small touch that clicks nothing gives the monitor focus first;
+otherwise Back would leave Topcase. An arrow that finds nothing to focus scrolls.
+
+### The draft
+
+Text typed or spoken with no field to write to goes to `Draft`, in memory only. `DraftCard` shows it in a real `EditText`
+and gives it Topcase's keys as key events, so carets, words and selection are Android's own. What was touched last has
+the keys: typing into the draft or tapping it takes them, and a click on the monitor, Escape or Tab gives them back.
+The caret shows only while the draft has them. Typing into it leaves input focus where it was; only a finger on the
+card takes it, for the selection handles. After a click that focuses a field, the whole draft is put there the way
+typing is.
 
 ### Dictation
 
 `Dictation` wraps the `SpeechRecognizer` that works on the phone, and no other; `DictationSpan` (core) replaces each partial guess with the next,
 written through the same `ACTION_SET_TEXT` path as the keys. Text typed in Gboard is re-read first so it
-isn't overwritten. With no field to write to, words go to `DictationBuffer` and are flushed after the next
-click that focuses one.
+isn't overwritten. With no field to write to, words go to the draft.
 
 ### Enter that actually submits
 

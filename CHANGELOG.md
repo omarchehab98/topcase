@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7
+No text field? No problem. I used to reply "Click a text field" to everything, and a mentor told me that isn't a personality. Now just type:
+your words wait in a draft you can edit, then land in the next field you click. Escape, Page down, Tab and the arrows found work too. ✍️
+
 ## 1.6
 Hiring update: I now find the right candidate from a typo, initials or a vague job description. Pull down Applications and type "mail",
 "taxi" or "calcualtor". First match gets the offer; press Enter to sign. I don't keep notes from the interview. 🔎

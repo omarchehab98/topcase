@@ -14,15 +14,21 @@ class DictationSpan(text: String, caret: Int) {
     fun render(words: String): Rendered {
         val w = words.trim()
         if (w.isEmpty()) return Rendered(before + after, before.length)
-        val lead = if (before.isNotEmpty() && !before.last().isWhitespace() &&
-            before.last() !in OPENERS && w.first() !in CLOSERS) " " else ""
-        val trail = if (after.isNotEmpty() && after.first().isLetterOrDigit()) " " else ""
-        val head = before + lead + w
-        return Rendered(head + trail + after, head.length)
+        val head = before + lead(before, w) + w
+        return Rendered(head + trail(w, after) + after, head.length)
     }
 
-    private companion object {
-        const val OPENERS = "([{\"'/@#"
-        const val CLOSERS = ".,!?;:)]}"
+    companion object {
+        private const val OPENERS = "([{\"'/@#"
+        private const val CLOSERS = ".,!?;:)]}"
+
+        /** The space [words] need after [before]. */
+        fun lead(before: CharSequence, words: CharSequence) =
+            if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS &&
+                words.first() !in CLOSERS && !words.first().isWhitespace()) " " else ""
+
+        /** The space [words] need before [after]. */
+        fun trail(words: CharSequence, after: CharSequence) =
+            if (after.isNotEmpty() && after.first().isLetterOrDigit() && !words.last().isWhitespace()) " " else ""
     }
 }

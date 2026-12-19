@@ -170,19 +170,19 @@ class UiCheck {
         openMenu(); assertFalse(says("Share logs")); assertFalse(says("Delete logs")); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
         assertFalse(says("Notifications")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Ready")); assertFalse(says("Recording")); status(false)
         svc.dictate("remind me to", false); svc.dictate("Remind me to call", true); svc.dictate("Sam tonight", false); idle(50)
-        assertEquals("Remind me to call Sam tonight", svc.pendingDictation)
-        assertTrue(says("Remind me to call Sam tonight")); assertTrue(says("Click a text field")); assertEquals(2, byDesc("Clear dictation").size)
-        shot(root, "$name-pending")
-        byDesc("Clear dictation")[0].performClick(); idle(50)
-        assertEquals("", svc.pendingDictation); assertFalse(says("Click a text field")); assertEquals(2, byDesc("Dictate").size)
+        assertEquals("Remind me to call Sam tonight", svc.draft.text)
+        assertTrue(says("Remind me to call Sam tonight")); assertEquals(name == "portrait", says("Click a text field")); assertEquals(2, byDesc("Dictate").size)
+        shot(root, "$name-draft")
+        byDesc("Clear").single().performClick(); idle(50)
+        assertEquals("", svc.draft.text); assertFalse(says("Click a text field"))
         all(root).first{it.contentDescription=="Clipboard"}.performClick(); idle(50); shot(root, "$name-clip")
         for (c in svc.clips.items) assertTrue(c, all(root).first{it is TextView && it.text.toString()==c}.height > 50)
         all(root).first{it is ImageButton && it.contentDescription=="Menu"}.let { assertTrue(it.left < 60) }
-        for (t in listOf("Copy", "Cut", "Paste", "Select all")) { assertTrue(t, shown(t) && btn(t).height > 40); btn(t).performClick(); idle(20); assertTrue(shown(t)) } // no field: stays open
+        for (t in listOf("Copy", "Cut", "Select all")) { assertTrue(t, shown(t) && btn(t).height > 40); btn(t).performClick(); idle(20); assertTrue(shown(t)) } // no field: stays open
         assertFalse(shown("q")); assertTrue(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
         assertEquals(h0, (btn("Escape").parent.parent as View).height)
         all(root).first{it is TextView && it.text.toString()=="See you at 7"}.performLongClick(); idle(50); assertEquals(2, svc.clips.items.size)
-        all(root).first{it.contentDescription=="Back to keyboard"}.performClick(); idle(50); assertTrue(shown("q"))
+        all(root).first{it.contentDescription=="Back to keyboard"}.performClick(); idle(50); assertTrue(shown("Q")) // a letter would start a sentence
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val h = (btn("Escape").parent.parent as View).height
         btn("?123").performClick(); idle(50); shot(root, "$name-sym"); assertEquals(h, (btn("Escape").parent.parent as View).height)
@@ -491,6 +491,95 @@ class UiCheck {
         // a quick press works and springs back
         touch(0, mid(mode)); touch(1, mid(mode)); idle(400); assertFalse(mode.contentDescription == "System keyboard"); assertEquals(1f, mode.scaleX, 0.001f)
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+    }
+    /** Typed with no field to go to, text is a draft on the phone that can be edited like any other. */
+    private fun draft(name: String) {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun byDesc(d: String) = all(root).first { it.contentDescription == d && it.isShown }
+        fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString().equals(t, ignoreCase = true) }
+        fun tap(vararg keys: String) { for (k in keys) { if (k == "Backspace" || k == "Enter") byDesc(k).performClick() else btn(k).performClick() }; idle(20) }
+        byDesc("System keyboard").performClick(); idle(50); byDesc("Dock").performClick(); idle(50); org.robolectric.shadows.ShadowToast.reset()
+        val field = all(root).filterIsInstance<EditText>().single(); fun text() = svc.draft.text.also { assertEquals(it, field.text.toString()) }
+        fun at(from: Int, to: Int = from) { assertEquals(from, svc.draft.edit.start); assertEquals(to, svc.draft.edit.end); assertEquals(from, minOf(field.selectionStart, field.selectionEnd)); assertEquals(to, maxOf(field.selectionStart, field.selectionEnd)) }
+        // without a draft these have nothing to do here, and say nothing
+        tap("Escape", "Page up", "Page down", "Home", "End", "Tab", "↑", "←", "Enter", "Backspace", "Space"); assertFalse(field.isShown); assertNull(org.robolectric.shadows.ShadowToast.getLatestToast())
+        tap("s", "e", "e", "Space", "y", "o", "u"); assertEquals("See you", text()); at(7); assertTrue(field.isShown); assertTrue(field.isFocused); assertFalse(field.showSoftInputOnFocus); val card = all(root).filterIsInstance<DraftCard>().single(); assertTrue(IntArray(2).also(card::getLocationInWindow)[1] + card.height <= (btn("Escape").parent.parent.parent as View).let { IntArray(2).also(it::getLocationInWindow)[1] }); shot(root, "$name-typed")
+        tap("Space", "Space", "o"); assertEquals("See you. O", text()); tap("Backspace", "Backspace", "Backspace"); assertEquals("See you", text())
+        tap("←", "←", "←", "n", "Space"); assertEquals("See n you", text()); at(6); tap("Backspace", "Backspace"); assertEquals("See you", text()); at(4)
+        tap("End", "Enter", "a"); assertEquals("See you\nA", text()); tap("↑"); assertTrue(svc.draft.edit.start <= 7); tap("Home"); at(0); tap("End"); at(7)
+        // speaking goes over the selection, at the caret
+        val shift = byDesc("Shift"); for (i in 1..3) { if (shift.let { (it as KeyButton).currentTextColor } != Look.TEXT) { idle(400); shift.performClick() }; tap("←") }; at(4, 7); shot(root, "$name-selected")
+        svc.dictate("them", false); svc.dictate("them all", true); idle(20); assertEquals("See them all\nA", text()); at(12)
+        tap("Control", "a"); at(0, 14); tap("Control", "x"); assertEquals("", text()); assertFalse(field.isShown); assertEquals("See them all\nA", svc.clips.items.first())
+        tap("Control", "v"); assertEquals("See them all\nA", text()); tap("Control", "Backspace"); assertEquals("See them all\n", text()); tap("Backspace")
+        byDesc("Clipboard").performClick(); idle(50); tap("Select all", "Copy"); at(0, 12); tap("Paste"); assertEquals("See them all", text()); at(12)
+        // a finger chooses the place
+        fun touch(act: Int, x: Float, y: Float) { val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, x, y, 0)) }
+        val o = IntArray(2).also(field::getLocationInWindow); val x = o[0] + field.totalPaddingLeft + field.layout.getPrimaryHorizontal(3) + 2f; val y = o[1] + field.totalPaddingTop + 10f
+        // Escape gives the keys back to the monitor; touching it takes them again
+        tap("Escape"); assertFalse(svc.draft.inUse); assertFalse(field.isFocused); shot(root, "$name-resting"); tap("↑", "Page down", "Enter"); assertEquals("See them all", text())
+        touch(0, x, y); idle(30); touch(1, x, y); idle(400); assertTrue(svc.draft.inUse); at(3); tap("n"); assertEquals("Seen them all", text())
+        for (w in "and then some more words until it needs several lines to hold all of them, which it does, up to five of them and no more than that because the trackpad needs the room".split(" ")) svc.dictate(w, true)
+        idle(50); shot(root, "$name-long"); byDesc("Clear").performClick(); idle(50); assertEquals("", text()); assertFalse(field.isShown); assertFalse(svc.draft.inUse)
+        assertNull(org.robolectric.shadows.ShadowToast.getLatestToast())
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun draftPortrait() = draft("portrait-draft")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun draftLandscape() = draft("landscape-draft")
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun draftDay() = draft("day-draft")
+
+    /** The next field clicked gets the whole draft, spaced from what is there. */
+    @Test fun draftDelivered() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        fun set(n: String, v: Any?) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }.set(svc, v)
+        val written = mutableListOf<String>()
+        val node = android.view.accessibility.AccessibilityNodeInfo.obtain().apply {
+            isEditable = true; isFocused = true; text = "Dear"; setTextSelection(4, 4); setBoundsInScreen(android.graphics.Rect(0, 0, 900, 900)); packageName = "app.notes"
+            Shadows.shadowOf(this).setOnPerformActionListener { id, args -> if (id == android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT) written += args.getCharSequence("ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE").toString(); true }
+        }
+        Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(android.view.accessibility.AccessibilityWindowInfo.obtain().also { Shadows.shadowOf(it).apply { setId(1); setRoot(node); setBoundsInScreen(android.graphics.Rect(0, 0, 900, 900)) } }))
+        svc.changeDraft(com.omarchehab.topcase.core.TextEdit("all,\nhello ")); set("targetDisplayId", 3)
+        TopcaseService::class.java.getDeclaredMethod("deliverSoon").apply { isAccessible = true }.invoke(svc); idle(100)
+        assertTrue(svc.writesDraft); set("lastClick", com.omarchehab.topcase.core.Point(50f, 50f)); idle(400)
+        assertEquals(listOf("Dear all,\nhello "), written); assertTrue(svc.draft.isEmpty); assertFalse(svc.writesDraft)
+    }
+
+    /** Keys on the monitor with no field there: what they act on, and how. */
+    @Test fun keysWithoutField() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get(); val did = mutableListOf<String>()
+        fun node(name: String, vararg can: android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction, box: android.graphics.Rect = android.graphics.Rect(0, 0, 1000, 1000)) =
+            android.view.accessibility.AccessibilityNodeInfo.obtain().apply {
+                isVisibleToUser = true; isEnabled = true; setBoundsInScreen(box); for (c in can) addAction(c)
+                Shadows.shadowOf(this).setOnPerformActionListener { id, _ -> did += "$name ${android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(id, null).id}"; true }
+            }
+        val down = android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD; val up = android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD
+        val screen = node("root"); val list = node("list", down); val shelf = node("shelf", down).apply { className = "android.widget.HorizontalScrollView" }
+        val one = node("one").apply { isFocusable = true; isClickable = true }; val two = node("two").apply { isFocusable = true }
+        for ((p, c) in listOf(screen to list, list to shelf, screen to one, screen to two)) Shadows.shadowOf(p).addChild(c)
+        val window = android.view.accessibility.AccessibilityWindowInfo.obtain()
+        Shadows.shadowOf(window).apply { setId(1); setType(android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION); setRoot(screen); setBoundsInScreen(android.graphics.Rect(0, 0, 1000, 1000)); setFocused(true) }
+        for (n in listOf(screen, list, shelf, one, two)) android.view.accessibility.AccessibilityNodeInfo::class.java.getMethod("setSealed", Boolean::class.java).invoke(n, true)
+        Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window))
+        val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, m, args -> did += if (m.name == "scroll") "scroll ${args[4]}" else m.name; null } as com.omarchehab.topcase.core.InputSink
+        var touches = 0
+        val keys = MonitorKeys(svc, { sink }, { MonitorKeys.Desk(3, 1000f, 1f, com.omarchehab.topcase.core.Point(500f, 500f)) }, { null }, { touches++ }, {})
+        val global = Shadows.shadowOf(svc).globalActionsPerformed
+        fun press(act: com.omarchehab.topcase.core.KeyAct, repeat: Boolean = false): List<String> { did.clear(); keys.press(act, repeat); idle(30); return did.toList() }
+        assertEquals(listOf("list ${down.id}"), press(com.omarchehab.topcase.core.KeyAct.PAGE_DOWN)) // not the sideways shelf
+        assertEquals(emptyList<String>(), press(com.omarchehab.topcase.core.KeyAct.PAGE_UP)) // at the top already
+        assertEquals(listOf("one ${android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS}"), press(com.omarchehab.topcase.core.KeyAct.NEXT))
+        assertEquals(listOf("two ${android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS}"), press(com.omarchehab.topcase.core.KeyAct.PREVIOUS))
+        press(com.omarchehab.topcase.core.KeyAct.BACK); assertEquals(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK, global.last())
+        press(com.omarchehab.topcase.core.KeyAct.DOWN); assertEquals(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DPAD_DOWN, global.last())
+        did.clear(); idle(100); assertEquals(listOf("scroll -48.0"), did); assertEquals(listOf("scroll -48.0"), press(com.omarchehab.topcase.core.KeyAct.DOWN, repeat = true)); idle(200); assertEquals("scrollEnd", did.last())
+        // the end is as many pages as it takes, until another key or touch
+        press(com.omarchehab.topcase.core.KeyAct.BOTTOM); idle(400); assertTrue("$did", did.size in 3..5); keys.stop(); val n = did.size; idle(500); assertEquals(n, did.size)
+        // while the phone has input focus, Back would leave Topcase: the monitor gets it first, or nothing happens
+        Shadows.shadowOf(window).setFocused(false); val before = global.size
+        assertEquals(listOf("catchScroll", "scrollEnd"), press(com.omarchehab.topcase.core.KeyAct.BACK)); assertEquals(1, touches); idle(400); assertEquals(before, global.size)
+        repeat(2) { press(com.omarchehab.topcase.core.KeyAct.BACK) }; Shadows.shadowOf(window).setFocused(true); idle(400); assertEquals(before + 1, global.size)
     }
     /** Two fingers on the keys: nothing swaps or gets lost, and near misses count. */
     @Test fun typing() {

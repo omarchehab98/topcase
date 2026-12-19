@@ -2,6 +2,8 @@ package com.omarchehab.topcase
 
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityOptions
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -14,6 +16,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.text.TextUtils
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
@@ -27,19 +30,25 @@ import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Bounds
 import com.omarchehab.topcase.core.ClipHistory
 import com.omarchehab.topcase.core.PointerController
-import com.omarchehab.topcase.core.DictationBuffer
 import com.omarchehab.topcase.core.DictationSpan
 import com.omarchehab.topcase.core.DisplayInfo
+import com.omarchehab.topcase.core.Draft
 import com.omarchehab.topcase.core.MonitorPicker
 import com.omarchehab.topcase.core.OpenApps
+import com.omarchehab.topcase.core.PadPhase
 import com.omarchehab.topcase.core.GestureAction
 import com.omarchehab.topcase.core.GestureRecognizer
 import com.omarchehab.topcase.core.InputPipeline
+import com.omarchehab.topcase.core.Key
+import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.KeyMapper
+import com.omarchehab.topcase.core.KeyRoute
+import com.omarchehab.topcase.core.KeysGoTo
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.TextEdit
+import com.omarchehab.topcase.core.WindowPicker
 
 /**
  * The hub. As an enabled AccessibilityService it runs whenever the user has
@@ -76,12 +85,13 @@ class TopcaseService : AccessibilityService() {
     /** Called once a click on the monitor has had time to focus a field. */
     var onFieldChange: (() -> Unit)? = null
 
-    /** Called when [pendingDictation] changes. */
-    var onPendingDictation: (() -> Unit)? = null
+    /** Called when [draft] changes. */
+    var onDraft: (() -> Unit)? = null
 
-    private val pending = DictationBuffer()
-    private var flushTries = 0
-    private val flushPending = Runnable { tryFlush() }
+    val draft = Draft()
+    private var deliveryTries = 0
+    private var delivering = false // a click may be about to focus a field for the draft
+    private val delivery = Runnable { tryDeliver() }
 
     private var span: DictationSpan? = null
     private var lastDesktopTouchMs = 0L
@@ -143,10 +153,12 @@ class TopcaseService : AccessibilityService() {
     fun submitPadFrame(frame: PadFrame) {
         val displayId = targetDisplayId
         if (displayId == INVALID) return
+        if (frame.phase == PadPhase.DOWN) monitorKeys.stop()
         for (action in gestures.onFrame(frame)) {
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
+            if (action == GestureAction.LeftClick || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
             if (action == GestureAction.LeftClick) {
                 manualInput()
                 followFocus = false
@@ -158,11 +170,7 @@ class TopcaseService : AccessibilityService() {
             }
             pipeline.dispatch(displayId, action, frame.timeMs)
             usage.action(frame.timeMs, action, pointer.positionFor(displayId))
-            if (action == GestureAction.LeftClick && !pending.isEmpty) {
-                flushTries = 0
-                main.removeCallbacks(flushPending)
-                main.postDelayed(flushPending, FLUSH_RETRY_MS)
-            }
+            if (action == GestureAction.LeftClick) deliverSoon()
         }
     }
 
@@ -266,6 +274,7 @@ class TopcaseService : AccessibilityService() {
     /** Windows are moving, so the last click no longer says where to type. The focus does. */
     private fun leaveClickedField() {
         manualInput()
+        leaveDraft()
         dropProof()
         lastDesktopTouchMs = SystemClock.uptimeMillis()
         lastClick = null
@@ -296,8 +305,6 @@ class TopcaseService : AccessibilityService() {
     // The Topcase keys are Buttons, which never take input focus, so the desktop field stays
     // focused while you type. Each keystroke edits that focused field's text via accessibility —
     // insert at the caret, delete, submit, and the standard clipboard actions.
-
-    val hasFocusedField: Boolean get() = targetField() != null
 
     /** The field's real text ("" when it's only showing its hint placeholder). */
     private fun currentText(n: AccessibilityNodeInfo): String =
@@ -342,9 +349,9 @@ class TopcaseService : AccessibilityService() {
         if (words.isNotBlank()) {
             dropProof()
             val n = targetField()
-            if (!pending.isEmpty || (n == null && inputConnection() == null)) {
-                pending.add(words, final)
-                onPendingDictation?.invoke()
+            if (writesDraft) {
+                draft.say(words, final)
+                onDraft?.invoke()
             } else if (n != null) {
                 val s = span ?: run {
                     refreshIfStale(n)
@@ -358,42 +365,93 @@ class TopcaseService : AccessibilityService() {
                 commitText("$words ") // e.g. a terminal, which has no text to revise
             }
         }
-        if (final) { span = null; pending.endUtterance() }
+        if (final) { span = null; draft.endUtterance() }
     }
 
-    /** Words dictated with no text field to go to. The next clicked field gets them. */
-    val pendingDictation: String get() = pending.text
+    // ---- the draft ----
 
-    fun clearPendingDictation() {
-        main.removeCallbacks(flushPending)
-        pending.clear()
-        onPendingDictation?.invoke()
+    /** Whether letters and words go to the draft, starting it if need be. */
+    val writesDraft: Boolean
+        get() = draft.inUse || delivering || (inputConnection() == null && targetField() == null)
+
+    /** The person touched it. */
+    fun takeDraft() {
+        stopDelivery()
+        useDraft()
+    }
+
+    /** Something is about to be typed into it. */
+    fun useDraft() {
+        manualInput()
+        draft.inUse = true
+        onDraft?.invoke()
+    }
+
+    private fun leaveDraft() {
+        if (!draft.inUse) return
+        draft.inUse = false
+        onDraft?.invoke()
+    }
+
+    /** The person edited it on the phone. */
+    fun changeDraft(next: TextEdit) {
+        draft.change(next)
+        onDraft?.invoke()
+    }
+
+    fun clearDraft() {
+        stopDelivery()
+        draft.clear()
+        onDraft?.invoke()
+    }
+
+    private fun stopDelivery() {
+        delivering = false
+        main.removeCallbacks(delivery)
+    }
+
+    private fun deliverSoon() {
+        stopDelivery()
+        if (draft.isEmpty) return
+        deliveryTries = 0
+        delivering = true
+        main.postDelayed(delivery, DELIVERY_RETRY_MS)
     }
 
     /**
-     * After a click, put the pending words into the field it focused: the one clicked, or one the
-     * click opened (a search icon, say). That takes a moment, so retry for a while. If no field turns
-     * up, the words stay pending.
+     * After a click, put the draft into the field it focused: the one clicked, or one the click opened (a search
+     * icon, say). That takes a moment, so retry for a while. If no field turns up, the draft stays.
      */
-    private fun tryFlush() {
-        if (pending.isEmpty) return
-        val last = ++flushTries >= FLUSH_TRIES
+    private fun tryDeliver() {
+        if (draft.isEmpty) return stopDelivery()
+        val last = ++deliveryTries >= DELIVERY_TRIES
         val n = targetField() ?: focusedNode()?.takeIf { it.isEditable }?.also { followFocus = true }
         val ready = if (n != null) n.isFocused || last else inputConnection() != null
         if (!ready) {
-            if (!last) main.postDelayed(flushPending, FLUSH_RETRY_MS)
+            if (last) stopDelivery() else main.postDelayed(delivery, DELIVERY_RETRY_MS)
             return
         }
         // Insert at the caret the click placed; an unfocused field has none, so that appends.
         if (n != null) { if (n.isFocused) stale = true else syncBuffer() }
-        val words = pending.text
-        clearPendingDictation()
-        dictate(words, final = true)
+        manualInput()
+        if (deliver(n)) clearDraft() else stopDelivery()
+    }
+
+    private fun deliver(n: AccessibilityNodeInfo?): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canTypeDirectly(n)) {
+            val around = inputConnection()?.getSurroundingText(1, 1, 0)
+            val text = around?.text ?: ""
+            typeDirectly(n, draft.between(text.take(around?.selectionStart ?: 0), text.drop(around?.selectionEnd ?: 0)))
+            return true
+        }
+        if (n == null) return false
+        refreshIfStale(n)
+        return write(n, edit.insert(draft.between(edit.text.take(edit.start), edit.text.drop(edit.end))))
     }
 
     private fun manualInput() {
         span = null
-        pending.endUtterance()
+        draft.endUtterance()
         onManualInput?.invoke()
     }
 
@@ -446,13 +504,14 @@ class TopcaseService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || inputConnection() == null) 0
         else inputMethod?.currentInputEditorInfo?.inputType ?: 0
 
-    /** Whether the field is for sentences: a message or a note, not a password, an address or a terminal. */
-    val inProse: Boolean get() = inputType().let {
+    /** Whether this is for sentences: the draft, a message or a note, not a password, an address or a terminal. */
+    val inProse: Boolean get() = writesDraft || inputType().let {
         it and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT && it and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
     }
 
     /** Whether the field wants the next letter to be a capital. */
     fun wantsCapital(): Boolean {
+        if (writesDraft) return TextUtils.getCapsMode(draft.text, draft.edit.start, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val type = inputType()
         if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT || type and CAPS == 0) return false
@@ -461,7 +520,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Turns a word and a space into the end of a sentence. Returns false if that doesn't fit here. */
     fun endSentence(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !inProse) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || writesDraft || !inProse) return false
         val ic = inputConnection() ?: return false
         val around = ic.getSurroundingText(2, 0, 0) ?: return false
         val before = around.text.take(around.selectionStart)
@@ -473,8 +532,67 @@ class TopcaseService : AccessibilityService() {
         return commitText(". ")
     }
 
+    // ---- where a key goes ----
+
+    /** What [key] does now. [KeyAct.DRAFT] is for the screen that shows the draft; the rest is [act]'s. */
+    fun actFor(key: Key): KeyAct = KeyRoute.of(key, keysGoTo(), draftWaits = !draft.isEmpty)
+
+    private fun keysGoTo() = when {
+        draft.inUse -> KeysGoTo.DRAFT
+        delivering -> KeysGoTo.NOTHING // so letters typed before the draft has landed go along with it
+        inputConnection() != null -> if (inputType() == InputType.TYPE_NULL) KeysGoTo.TERMINAL else KeysGoTo.FIELD
+        targetField() != null -> KeysGoTo.FIELD
+        else -> KeysGoTo.NOTHING
+    }
+
+    /** Returns false if a field should have taken the text and didn't. */
+    fun act(act: KeyAct, key: Key): Boolean {
+        when (act) {
+            KeyAct.FIELD -> return toField(key)
+            KeyAct.LEAVE_DRAFT -> { manualInput(); leaveDraft() }
+            KeyAct.COPY -> selection()?.let { rememberSelection(it); it.performAction(AccessibilityNodeInfo.ACTION_COPY) }
+            KeyAct.DRAFT, KeyAct.NOTHING -> Unit
+            else -> {
+                manualInput()
+                dropProof()
+                if (act == KeyAct.NEXT || act == KeyAct.PREVIOUS) leaveDraft()
+                monitorKeys.press(act, repeat = key is Key.Press && key.repeat)
+                if (act == KeyAct.PRESS) deliverSoon() // it may have opened a field, like a click
+            }
+        }
+        return true
+    }
+
+    private fun toField(key: Key): Boolean {
+        when (key) {
+            is Key.Text -> return typeText(key.text)
+            is Key.Edit -> editAction(key)
+            is Key.Caret -> pressKey(if (key.right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet(), key)
+            is Key.Shortcut -> pressChar(key)
+            is Key.Press ->
+                if (key.modifiers.isEmpty() && key.code == AndroidKey.DEL) backspace()
+                else if (key.modifiers.isEmpty() && key.code == AndroidKey.ENTER) enter()
+                else pressKey(key.code, key.modifiers, key)
+        }
+        return true
+    }
+
+    private val monitorKeys by lazy {
+        MonitorKeys(
+            this, sink = { sink },
+            desk = {
+                (if (hasMonitor) findMonitor() else null)?.let {
+                    MonitorKeys.Desk(it.id, it.height.toFloat(), pipeline.density, pointer.positionFor(it.id))
+                }
+            },
+            front = { id -> WindowPicker.front(windows.on(id))?.window },
+            onTouch = { lastDesktopTouchMs = SystemClock.uptimeMillis() },
+            onFocus = { followFocus = true; stale = true },
+        )
+    }
+
     /** Insert [insert] at the caret and push the buffer to the clicked desktop field. */
-    fun typeText(insert: CharSequence): Boolean {
+    private fun typeText(insert: CharSequence): Boolean {
         manualInput()
         val n = targetField()
         if (canTypeDirectly(n)) { typeDirectly(n, insert); return true }
@@ -484,7 +602,7 @@ class TopcaseService : AccessibilityService() {
     }
 
     /** Delete the selection, or the char before the caret. */
-    fun backspace(): Boolean {
+    private fun backspace(): Boolean {
         manualInput()
         val n = targetField()
         if (canTypeDirectly(n)) {
@@ -502,9 +620,6 @@ class TopcaseService : AccessibilityService() {
     // Text edits can't express ESC, TAB, arrows or CTRL+C. Those go through the accessibility input
     // connection (Android 13+), which delivers key events to the field that has input focus. Focus
     // stays on the desktop because MainActivity yields it.
-
-    /** Whether keys have somewhere to go: an editable field, or an app such as a terminal. */
-    val canType: Boolean get() = hasFocusedField || inputConnection() != null
 
     private fun inputConnection() =
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
@@ -540,44 +655,25 @@ class TopcaseService : AccessibilityService() {
     }
 
     /**
-     * Press a key on the desktop. [onResult] gets false if nothing there could take it. If the clicked
-     * field isn't focused yet, focuses it and retries once the input connection is up.
+     * Press a key in the field. One that isn't focused yet is focused first. If it still can't take [key], the key
+     * does what it does without a field.
      */
-    fun pressKey(keyCode: Int, modifiers: Set<Modifier>, onResult: (Boolean) -> Unit) {
+    private fun pressKey(keyCode: Int, modifiers: Set<Modifier>, key: Key) {
         manualInput()
         dropProof()
-        if (sendKey(keyCode, modifiers)) return onResult(true)
-        val n = targetField()
-        if (n == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return onResult(dpad(keyCode, modifiers))
-        }
-        n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        main.postDelayed({ onResult(sendKey(keyCode, modifiers)) }, IME_ENTER_RETRY_MS)
+        if (sendKey(keyCode, modifiers)) return
+        targetField()?.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        main.postDelayed({
+            if (!sendKey(keyCode, modifiers)) act(KeyRoute.of(key, KeysGoTo.NOTHING, draftWaits = false), key)
+        }, IME_ENTER_RETRY_MS)
     }
 
-    /** Press the key that types [c], e.g. for CTRL+C. */
-    fun pressChar(c: Char, modifiers: Set<Modifier>, onResult: (Boolean) -> Unit) {
-        if (modifiers == setOf(Modifier.CTRL) && c.lowercaseChar() in "cx") rememberSelection()
-        val key = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(charArrayOf(c))
-            ?.firstOrNull { it.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(it.keyCode) }
-            ?: return onResult(false)
-        pressKey(key.keyCode, if (key.isShiftPressed) modifiers + Modifier.SHIFT else modifiers, onResult)
-    }
-
-    /** Plain arrows also work outside text fields, via Android's own D-pad action. */
-    private fun dpad(keyCode: Int, modifiers: Set<Modifier>): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || modifiers.isNotEmpty()) return false
-        // It goes to the focused display, so without this it could move around Topcase itself.
-        if (windowsOnAllDisplays.get(targetDisplayId).orEmpty().none { it.isFocused }) return false
-        return performGlobalAction(
-            when (keyCode) {
-                AndroidKey.DPAD_UP -> GLOBAL_ACTION_DPAD_UP
-                AndroidKey.DPAD_DOWN -> GLOBAL_ACTION_DPAD_DOWN
-                AndroidKey.DPAD_LEFT -> GLOBAL_ACTION_DPAD_LEFT
-                AndroidKey.DPAD_RIGHT -> GLOBAL_ACTION_DPAD_RIGHT
-                else -> return false
-            }
-        )
+    /** Press the key that types the character, e.g. for CTRL+C. */
+    private fun pressChar(key: Key.Shortcut) {
+        if (key.modifiers == setOf(Modifier.CTRL) && key.char.lowercaseChar() in "cx") targetField()?.let(::rememberSelection)
+        val press = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(charArrayOf(key.char))
+            ?.firstOrNull { it.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(it.keyCode) } ?: return
+        pressKey(press.keyCode, if (press.isShiftPressed) key.modifiers + Modifier.SHIFT else key.modifiers, key)
     }
 
     /**
@@ -590,7 +686,7 @@ class TopcaseService : AccessibilityService() {
      *      disturb the phone), wait for the IME to bind, then retry the editor action;
      *   3. click the app's own send/submit button — the fallback for fields with no editor action.
      */
-    fun enter(): Boolean {
+    private fun enter(): Boolean {
         manualInput()
         dropProof()
         val n = targetField() ?: return sendKey(AndroidKey.ENTER, emptySet())
@@ -643,19 +739,30 @@ class TopcaseService : AccessibilityService() {
         return null
     }
 
-    /** Clipboard / selection actions: ACTION_COPY / ACTION_PASTE / ACTION_CUT. */
-    fun editAction(actionId: Int): Boolean {
+    /** The buttons above the clips. A terminal has no text to select, but can be pasted into. */
+    private fun editAction(which: Key.Edit) {
         manualInput()
         dropProof()
-        if (actionId != AccessibilityNodeInfo.ACTION_PASTE) rememberSelection()
-        val ok = targetField()?.performAction(actionId) ?: false
+        val n = targetField()
+        when (which) {
+            Key.Edit.COPY, Key.Edit.CUT -> n?.let {
+                rememberSelection(it)
+                it.performAction(if (which == Key.Edit.CUT) AccessibilityNodeInfo.ACTION_CUT else AccessibilityNodeInfo.ACTION_COPY)
+            }
+            Key.Edit.PASTE -> if (n?.performAction(AccessibilityNodeInfo.ACTION_PASTE) != true) copied()?.let(::typeText)
+            Key.Edit.SELECT_ALL -> n?.performAction(
+                AccessibilityNodeInfo.ACTION_SET_SELECTION,
+                Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, n.text?.length ?: 0)
+                },
+            )
+        }
         stale = true // paste/cut change the field's text
-        return ok
     }
 
-    /** Add the field's selected text to [clips]. Password fields are skipped. */
-    private fun rememberSelection() {
-        val n = targetField() ?: return
+    /** Add the selected text to [clips]. Password fields are skipped. */
+    private fun rememberSelection(n: AccessibilityNodeInfo) {
         n.refresh()
         if (n.isPassword) return
         val text = currentText(n)
@@ -664,20 +771,29 @@ class TopcaseService : AccessibilityService() {
         if (from in 0 until to && to <= text.length) clips.add(text.substring(from, to))
     }
 
-    fun selectAll(): Boolean {
-        manualInput()
-        dropProof()
-        val n = targetField() ?: return false
-        val len = n.text?.length ?: 0
-        stale = true
-        return n.performAction(
-            AccessibilityNodeInfo.ACTION_SET_SELECTION,
-            Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, len)
-            },
-        )
+    /** Text selected on the monitor outside a field. */
+    private fun selection(): AccessibilityNodeInfo? {
+        var left = MAX_NODES
+        fun find(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (left-- <= 0) return null
+            if (n.textSelectionStart >= 0 && n.textSelectionStart != n.textSelectionEnd) return n
+            for (i in 0 until n.childCount) n.getChild(i)?.let(::find)?.let { return it }
+            return null
+        }
+        return windowsOnAllDisplays.get(targetDisplayId).orEmpty().firstNotNullOfOrNull { w -> w.root?.let(::find) }
     }
+
+    private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
+
+    /** Copy [text] on the phone, so the monitor can paste it too. */
+    fun copy(text: String) {
+        clips.add(text)
+        clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
+    }
+
+    /** The last text copied. Android tells only while Topcase has input focus; otherwise, the last through Topcase. */
+    fun copied(): String? =
+        clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.takeIf { it.isNotEmpty() } ?: clips.items.firstOrNull()
 
     private fun setText(n: AccessibilityNodeInfo, text: String, caret: Int): Boolean {
         val ok = n.performAction(
@@ -790,8 +906,9 @@ class TopcaseService : AccessibilityService() {
     companion object {
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
-        private const val FLUSH_RETRY_MS = 250L
-        private const val FLUSH_TRIES = 10
+        private const val DELIVERY_RETRY_MS = 250L
+        private const val DELIVERY_TRIES = 10
+        private const val MAX_NODES = 3000
         private const val CONNECT_MS = 250L
         private const val FIELD_MS = 400L
         private const val LOOK_MS = 200L

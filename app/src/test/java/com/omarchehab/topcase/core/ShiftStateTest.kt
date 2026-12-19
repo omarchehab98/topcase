@@ -21,4 +21,10 @@ class ShiftStateTest {
         s.auto(true); assertTrue(s.on); s.tap(1000); assertFalse(s.on)
         s.auto(true); s.tap(5000); s.tap(5200); assertTrue(s.locked)
     }
+
+    @Test fun `a capital it offers by itself is not a Shift for shortcuts`() {
+        s.auto(true); assertFalse(s.chosen)
+        s.reset(); s.auto(false); s.tap(1000); assertTrue(s.chosen)
+        s.reset(); s.tap(5000); s.tap(5200); s.auto(true); assertTrue(s.chosen)
+    }
 }
