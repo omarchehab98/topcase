@@ -57,7 +57,8 @@ One of the three things the bottom of the phone can offer, next to Gboard and De
 Rectangle and the Dock do on a Mac, with no more than is needed: six pinned apps, the ones opened last, and three
 places for the front window. It starts empty, with outlines that invite the first three apps. Icons are centered and grow by up to a fifth when there are few. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
-onto. Tiling, closing and window lists stay out until daily use asks for them.
+onto. Holding an icon opens its actions, and moving on
+drags it instead, so one gesture serves both. Tiling and window lists stay out until daily use asks for them.
 
 ## The keyboard
 

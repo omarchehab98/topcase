@@ -17,7 +17,7 @@ class AppSelector(
     context: Context,
     private val catalog: AppCatalog,
     private val onOpen: (AppCatalog.App) -> Unit,
-    private val onLift: (AppCatalog.App) -> Unit,
+    private val onLift: (AppCatalog.App, View) -> Unit,
 ) : LinearLayout(context) {
 
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
@@ -69,7 +69,8 @@ class AppSelector(
             setPadding(dp(4), dp(6), dp(4), 0)
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         setOnClickListener { onOpen(app) }
-        setOnLongClickListener { onLift(app); true }
+        isHapticFeedbackEnabled = false // the lift has its own
+        setOnLongClickListener { onLift(app, it); true }
     }
 
     private fun cell() = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)

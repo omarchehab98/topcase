@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 108 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 109 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -56,6 +56,7 @@ com.example.deskpad
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── DockRow.kt             its icons, gliding into place
+    ├── DockMenu.kt            what can be done with an icon, e.g. close the app
     ├── AppSelector.kt         all apps, full screen
     ├── AppCatalog.kt          the phone's apps and icons
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it

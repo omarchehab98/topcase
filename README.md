@@ -92,7 +92,8 @@ Tap the keyboard icon until the Dock shows.
 
 - **Apps:** tap one to open it on the monitor, or to bring its window to the front. Up to six are pinned; to the
   right of the line are the others you opened last.
-- **Arrange:** hold an icon to drag it. Move it along the Dock, drop a recent app among the pinned ones to pin it, or
+- **Actions:** hold an icon and let go for its menu: close the app, or keep it in the Dock or remove it.
+- **Arrange:** hold an icon and keep moving to drag it. Move it along the Dock, drop a recent app among the pinned ones to pin it, or
   drag an icon off the Dock to remove it.
 - **All apps:** **Apps** in the menu, or an empty place on the Dock. Tap an app to open it, or hold it and drag it down onto the Dock.
 - **Windows:** the bottom row puts the monitor's front window on the left half, full screen or the right half.
@@ -181,7 +182,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **108 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **109 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 

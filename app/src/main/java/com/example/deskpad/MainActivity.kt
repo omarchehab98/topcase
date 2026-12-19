@@ -217,6 +217,7 @@ class MainActivity : Activity() {
         keyboardPanel.visibility = if (mode == KeyboardMode.DESKPAD) View.VISIBLE else View.GONE
         dockPanel.visibility = if (mode == KeyboardMode.DOCK) View.VISIBLE else View.GONE
         dockPanel.selector.close()
+        dockPanel.menu.close()
         if (mode == KeyboardMode.DOCK) dockPanel.refresh()
         keyboardButton.setImageResource(if (mode == KeyboardMode.DOCK) R.drawable.ic_dock else R.drawable.ic_keyboard)
         keyboardButton.setColorFilter(if (mode == KeyboardMode.SYSTEM) MUTED else TEXT)
@@ -761,6 +762,7 @@ class MainActivity : Activity() {
         dockPanel = buildDockPanel()
         root.addView(dockPanel.selector, FrameLayout.LayoutParams(MATCH, MATCH))
         for (p in panels()) root.addView(p, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
+        root.addView(dockPanel.menu, FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
 
         // Above the keyboard panel so the bubble is never clipped by it; below the lock overlay.
@@ -792,7 +794,8 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (dockPanel.selector.isShown) dockPanel.selector.close()
+        if (dockPanel.menu.isShown) dockPanel.menu.close()
+        else if (dockPanel.selector.isShown) dockPanel.selector.close()
         else if (menu.isShown) closeMenu()
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -801,11 +804,12 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val index = root.indexOfChild(dockPanel.selector)
-        for (p in panels() + dockPanel.selector) root.removeView(p)
+        for (p in panels() + dockPanel.selector + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
         root.addView(dockPanel.selector, index, FrameLayout.LayoutParams(MATCH, MATCH))
         for (p in panels()) root.addView(p, index + 1, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
+        root.addView(dockPanel.menu, root.indexOfChild(keyPreview), FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
         refreshKeyboardMode()
         refreshModifiers()
@@ -822,6 +826,7 @@ class MainActivity : Activity() {
             if (!opened && !locked()) toast(if (service?.hasDisplay == true) "Couldn't open it" else "Connect a display first")
             opened
         },
+        onClose = { id -> service?.closeApp(id) { if (!it && !locked()) toast("Couldn't close it") } ?: toast("Connect a display first") },
         onPlace = { if (service?.placeWindow(it) != true && !locked()) toast("No window to move") },
         say = { toast(it) },
     )

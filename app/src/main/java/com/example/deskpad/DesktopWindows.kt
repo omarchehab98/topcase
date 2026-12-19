@@ -3,6 +3,7 @@ package com.example.deskpad
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.example.deskpad.core.DeskWindow
 import com.example.deskpad.core.Place
 import com.example.deskpad.core.WindowPicker
@@ -20,12 +21,8 @@ class DesktopWindows(
     fun place(displayId: Int, width: Int, place: Place): Boolean {
         val windows = service.windowsOnAllDisplays.get(displayId).orEmpty()
         val r = Rect()
-        val front = WindowPicker.front(windows.map { w ->
-            w.getBoundsInScreen(r)
-            DeskWindow(w.id, w.root?.packageName?.toString().orEmpty(), r.left, r.top, r.right, r.bottom)
-        }) ?: return false
-        val bar = mutableListOf<AccessibilityNodeInfo>()
-        windows.first { it.id == front.titleBar.id }.root?.let { collect(it, bar) }
+        val front = WindowPicker.front(describe(windows)) ?: return false
+        val bar = parts(windows, front)
 
         for (n in bar) {
             // The title bar's own actions, always in this order. Ids of Android's standard ones start differently.
@@ -54,6 +51,30 @@ class DesktopWindows(
         val y = (t.top + t.bottom) / 2f
         drag(displayId, (from + to) / 2f, y, if (place == Place.LEFT) 1f else width - 1f, y + t.bottom - t.top)
         return true
+    }
+
+    /** Closes an app's windows with their close button. False if none is in sight: covered ones aren't reported. */
+    fun close(displayId: Int, app: String): Boolean {
+        val windows = service.windowsOnAllDisplays.get(displayId).orEmpty()
+        val r = Rect()
+        var closed = false
+        for (w in WindowPicker.titled(describe(windows)).filter { it.window.app == app }) {
+            val buttons = parts(windows, w).filter { it.isClickable }.sortedBy { it.getBoundsInScreen(r); r.left }
+            // It comes after maximize, the only one that can be held.
+            val maximize = buttons.indexOfLast { it.isLongClickable }
+            val close = if (maximize >= 0) buttons.getOrNull(maximize + 1) else null
+            if (close != null) { close.performAction(AccessibilityNodeInfo.ACTION_CLICK); closed = true }
+        }
+        return closed
+    }
+
+    private fun describe(windows: List<AccessibilityWindowInfo>) = windows.map { w ->
+        val r = Rect().also(w::getBoundsInScreen)
+        DeskWindow(w.id, w.root?.packageName?.toString().orEmpty(), r.left, r.top, r.right, r.bottom)
+    }
+
+    private fun parts(windows: List<AccessibilityWindowInfo>, w: WindowPicker.Titled) = ArrayList<AccessibilityNodeInfo>().also { out ->
+        windows.first { it.id == w.titleBar.id }.root?.let { collect(it, out) }
     }
 
     private fun collect(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>) {

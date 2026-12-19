@@ -36,6 +36,15 @@ class UiCheck {
             done.clear(); val found = windows.place(3, 2560, com.example.deskpad.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found)
         }
         assertEquals(0, drags)
+        // the close button is the one after maximize, as Android reports them
+        fun button(name: String, left: Int, holds: Boolean) = android.view.accessibility.AccessibilityNodeInfo.obtain().apply {
+            isClickable = true; isLongClickable = holds; setBoundsInScreen(android.graphics.Rect(left, 134, left + 76, 210))
+            Shadows.shadowOf(this).setOnPerformActionListener { _, _ -> done += name; false }
+        }
+        val real = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = "com.android.systemui" }
+        for (b in listOf(button("close", 2136, false), button("app", 402, false), button("maximize", 2047, true), button("minimize", 1958, false))) Shadows.shadowOf(real).addChild(b)
+        Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window(1, 210, real), window(2, 1503, mail)))
+        done.clear(); assertFalse(windows.close(3, "app.notes")); assertTrue(done.isEmpty()); assertTrue(windows.close(3, "app.mail")); assertEquals(listOf("close"), done)
     }
     @org.junit.After fun noService() { DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -196,7 +205,7 @@ class UiCheck {
         menu(); assertNull(item("Apps")); item("Lock trackpad")!!; a.onBackPressed(); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
         fun tile(n: String) = all(root).filterIsInstance<AppSelector>().single().let { s -> all(s).first { it.contentDescription == n } }
         fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
-        fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.4f, it.second) }
+        fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.8f, it.second) }
         // starts empty; an empty place opens the list, and so does the menu
         assertTrue(icons().isEmpty()); assertEquals(3, places().size); shot(root, "$name-dock-start")
         places()[1].let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertTrue(has("Close apps")); one("Close apps").performClick(); idle(50)
@@ -224,7 +233,19 @@ class UiCheck {
         drag(icon("Chrome"), after("Clock")); assertEquals(listOf("Clock", "Chrome"), icons().take(2)) // reorder
         drag(icon("Camera"), Pair(2f + root.width / 2f - 400f, mid(row).second)); assertEquals(listOf("Camera", "Clock", "Chrome"), icons().take(3)) // pin a recent
         drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.4f), "$name-dock-remove"); assertEquals(listOf("Camera", "Chrome"), icons().take(2)); assertFalse("Clock" in icons())
-        mid(icon("Camera")).let { touch(0, it); idle(700); touch(1, it) }; idle(400); assertEquals("Camera", icons()[0]); assertNull(opened.nextStartedActivity) // held still: nothing
+        mid(icon("Camera")).let { touch(0, it); idle(700); assertNotNull(item("Close app")); touch(1, it) }; idle(400) // held still: its actions, which stay
+        shot(root, "$name-dock-actions"); assertNotNull(item("Close app")); assertEquals("Camera", icons()[0]); assertNull(opened.nextStartedActivity)
+        touch(0, Pair(root.width / 2f, root.height * 0.3f)); touch(1, Pair(root.width / 2f, root.height * 0.3f)); idle(400); assertNull(item("Close app"))
+        val before = icons()
+        fun act(n: String, what: String) { mid(icon(n)).let { touch(0, it); idle(700); touch(1, it) }; idle(400); mid(item(what)!!).let { touch(0, it); touch(1, it) }; idle(400); assertNull(item(what)) }
+        act("Camera", "Remove from Dock"); assertEquals(before - "Camera", icons().filter { it in before && it != "Camera" }); assertFalse("Camera" in icons())
+        act("Calendar", "Keep in Dock"); assertEquals(listOf("Chrome", "Calendar"), icons().take(2))
+        mid(icon("Chrome")).let { touch(0, it); idle(700); touch(2, Pair(it.first + 60, it.second)); idle(50); assertNull(item("Close app")); touch(2, it); touch(1, it) }; idle(400) // moving on drags
+        assertEquals(listOf("Chrome", "Calendar"), icons().take(2))
+        // a covered app is brought to the front to close it; here no window ever comes, so it gives up
+        act("Chrome", "Close app"); assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName); idle(4000); assertNull(opened.nextStartedActivity)
+        drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.4f))
+        selector(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Close apps").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
         selector(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
         val six = icons().take(6); assertTrue(six.toString(), six.containsAll(listOf("Camera", "Chrome", "Clock", "Contacts", "Drive", "Files")))
         drag(tile("Claude"), after("Chrome")); assertEquals(six, icons().take(6)); assertFalse("Claude" in icons()) // six is the most

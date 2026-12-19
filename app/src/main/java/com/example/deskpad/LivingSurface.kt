@@ -59,6 +59,12 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     private var downY = 0f
     private var over: View? = null
 
+    /** Where the first finger was last. */
+    var fingerX = 0f
+        private set
+    var fingerY = 0f
+        private set
+
     /** Whether fingers are down. */
     var touched = false
         private set
@@ -70,6 +76,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         touched = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        fingerX = e.x; fingerY = e.y
         val taker = taken
         if (taker != null) {
             // The drag ends with the first finger to lift; the rest of the touch does nothing.

@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -13,12 +14,13 @@ import android.widget.LinearLayout
 import com.example.deskpad.core.DockApps
 import com.example.deskpad.core.DockLayout
 import com.example.deskpad.core.Place
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
  * Apps to open on the monitor, and where to put the window in front. Works like the Mac's Dock: hold an icon
- * to drag it. Dropped on the Dock it is pinned there; dragged off, it is removed. The [selector] lists
- * every app, and icons can be dragged from there too.
+ * for its [menu], or to drag it. Dropped on the Dock it is pinned there; dragged off, it is removed. The
+ * [selector] lists every app, and icons can be dragged from there too.
  */
 @SuppressLint("ViewConstructor")
 class DockPanel(
@@ -27,12 +29,14 @@ class DockPanel(
     private val catalog: AppCatalog,
     private val prefs: SharedPreferences,
     private val onOpen: (id: String) -> Boolean,
+    private val onClose: (id: String) -> Unit,
     private val onPlace: (Place) -> Unit,
     private val say: (String) -> Unit,
 ) : LinearLayout(context) {
 
-    val selector = AppSelector(context, catalog, ::open) { lift(it, fromDock = false) }
-    private val row = DockRow(context, { if (!selector.isShown) openSelector() }, ::open) { lift(it, fromDock = true) }
+    val selector = AppSelector(context, catalog, ::open, ::lift)
+    val menu = DockMenu(context)
+    private val row = DockRow(context, { if (!selector.isShown) openSelector() }, ::open, ::lift)
 
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
@@ -55,7 +59,7 @@ class DockPanel(
     fun refresh() = catalog.refresh {
         if (catalog.apps.isEmpty()) return@refresh
         dock = dock.only(catalog.apps.map { it.id }.toSet())
-        arrange()
+        if (!dragging && landing == null) arrange()
         if (selector.isShown) selector.fill()
     }
 
@@ -68,66 +72,119 @@ class DockPanel(
         arrange()
     }
 
-    /** Shows the Dock as it is, or as it would be with [dragged] lifted and a gap at [gap]. */
-    private fun arrange(dragged: String? = null, gap: Int? = null) {
+    /**
+     * Shows the Dock as it is or, while [held] is dragged, as it would be: with a gap among the pinned ones at
+     * [gap], or where a recent one was if [home].
+     */
+    private fun arrange(held: String? = null, gap: Int? = null, home: Boolean = false) {
         val byId = catalog.apps.associateBy { it.id }
-        val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(dragged)).mapNotNull { byId[it] }.toMutableList()
-        if (gap != null) pinned.add(gap, null)
+        val lifted = held.takeIf { gap != null || home || dragging }
+        val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(lifted)).mapNotNull { byId[it] }.toMutableList()
+        if (gap != null) pinned.add(gap.coerceAtMost(pinned.size), null)
         while (pinned.size < DockApps.PLACES) pinned.add(null)
         val widthDp = resources.configuration.screenWidthDp - 2f * SIDE_DP
-        val recent = (dock.recent - setOfNotNull(dragged)).mapNotNull { byId[it] }.take(DockLayout.recentRoom(widthDp, pinned.size))
-        row.show(pinned, recent, gap)
+        val recent = dock.recent.filter { it in byId && (it != lifted || home) }
+            .take(DockLayout.recentRoom(widthDp, pinned.size)).map { if (it == lifted) null else byId[it] }
+        row.show(pinned, recent, gap, held)
     }
 
-    // ---- dragging ----
+    // ---- holding an icon ----
 
-    private fun lift(app: AppCatalog.App, fromDock: Boolean) {
-        val size = dp(DockRow.ICON_DP) * 1.25f
-        val ghost = ImageView(context).apply { setImageDrawable(app.icon); layout(0, 0, size.toInt(), size.toInt()) }
-        surface.overlay.add(ghost)
-        val room = !dock.remove(app.id).full
+    private var dragging = false
+    private var landing: (() -> Unit)? = null
+
+    /**
+     * Picks an icon up. From the Dock its actions open too: let go to use them, or move on to drag it. The icon
+     * stays where the finger took hold of it, and the others make way as its middle reaches their places.
+     */
+    private fun lift(app: AppCatalog.App, from: View) {
+        landing?.invoke()
+        menu.close()
+        val fromDock = row.holds(from)
+        val size = dp(DockRow.ICON_DP).toFloat()
+        val scale = if (fromDock) row.plan.scale else 1f
+        val at = IntArray(2).also(from::getLocationInWindow); val origin = IntArray(2).also(surface::getLocationInWindow)
+        val middleX = at[0] - origin[0] + from.width / 2f
+        val middleY = at[1] - origin[1] + (if (fromDock) from.height / 2f else from.height * 0.38f)
+        val icon = ImageView(context).apply {
+            setImageDrawable(app.icon); layout(0, 0, size.toInt(), size.toInt())
+            translationX = middleX - size / 2; translationY = middleY - size / 2
+            scaleX = scale; scaleY = scale
+        }
+        surface.overlay.add(icon)
+        icon.animate().scaleX(scale * LIFTED).scaleY(scale * LIFTED).setDuration(120).start()
+        from.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+
+        val wasPinned = dock.pinned.indexOf(app.id).takeIf { it >= 0 }
+        val isRecent = fromDock && wasPinned == null
+        val others = (dock.pinned - app.id).size
+        val room = others < DockApps.MAX_PINNED
+        var gap = if (fromDock) wasPinned else null
+        var home = isRecent
+        dragging = true
+        arrange(if (fromDock) app.id else null, gap, home)
+        if (fromDock) menu.open(app.label, actions(app), middleX, middleY - size * scale / 2)
+
         val slop = ViewConfiguration.get(context).scaledTouchSlop
-        var from: Pair<Float, Float>? = null
+        val sx = surface.fingerX; val sy = surface.fingerY
         var moved = false
-        var gap: Int? = if (fromDock) dock.pinned.indexOf(app.id).takeIf { it >= 0 } else null
-        arrange(app.id, gap)
-
         surface.takeTouch { e, done ->
-            val start = from ?: Pair(e.x, e.y).also { from = it }
-            if (hypot(e.x - start.first, e.y - start.second) > slop) moved = true
-            val over = e.y >= top - dp(12)
-            // Above the finger, so it can be seen.
-            ghost.translationX = e.x - size / 2
-            ghost.translationY = e.y - size * 0.9f
-            ghost.alpha = if (over || !fromDock) 1f else 0.5f // off the Dock: about to be removed
+            if (!moved && hypot(e.x - sx, e.y - sy) > slop) { moved = true; menu.close() }
+            val x = middleX + e.x - sx; val y = middleY + e.y - sy
+            icon.translationX = x - size / 2; icon.translationY = y - size / 2
+            val over = y >= top - dp(16)
             if (moved) {
-                val at = if (over && room) spot(e.x, app.id) else null
-                if (at != gap) {
-                    gap = at
-                    arrange(app.id, gap)
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+                icon.alpha = if (over || !fromDock) 1f else 0.5f // off the Dock: about to be removed
+                val line = row.plan.divider
+                val back = over && isRecent && line != null && x - row.left > line
+                val to = if (over && room && !back) spot(x - row.left, others) else null
+                if (to != gap || back != home) {
+                    if (to != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+                    gap = to; home = back
+                    arrange(app.id, gap, home)
                 }
             }
             if (done) {
-                val at = gap
+                dragging = false
+                val to = gap
+                val canceled = !moved || e.actionMasked == MotionEvent.ACTION_CANCEL
                 when {
-                    !moved || e.actionMasked == MotionEvent.ACTION_CANCEL -> Unit
-                    over && at != null -> dock = dock.pin(app.id, at)
+                    canceled || home -> Unit
+                    to != null -> dock = dock.pin(app.id, to)
                     over -> say("The Dock holds ${DockApps.MAX_PINNED} apps. Drag one off first")
                     fromDock -> dock = dock.remove(app.id)
                 }
-                surface.overlay.remove(ghost)
-                arrange()
+                land(app.id, icon, size, toDock = fromDock || to != null && !canceled)
             }
         }
     }
 
-    /** Which place among the pinned icons, leaving out the dragged one, [x] points at. */
-    private fun spot(x: Float, dragged: String): Int {
-        val others = (dock.pinned - dragged).size
-        val places = maxOf(others, DockApps.PLACES)
-        val shown = DockLayout(row.width.toFloat(), resources.displayMetrics.density, places, (row.plan.centers.size - places).coerceAtLeast(0))
-        return shown.centers.take(others).count { it < x - row.left }
+    /** The icon glides to its place on the Dock, or fades if it has none. */
+    private fun land(id: String, icon: ImageView, size: Float, toDock: Boolean) {
+        arrange(id)
+        val place = if (toDock) row.placeOf(id) else null
+        if (toDock) row.hide(id)
+        val end = { if (landing != null) { landing = null; icon.animate().cancel(); surface.overlay.remove(icon); row.unhide(id) } }
+        landing = end
+        val a = icon.animate().setDuration(DockRow.MOVE_MS).setInterpolator(DockRow.EASE).withEndAction(end)
+        if (place == null) a.alpha(0f).scaleX(0.6f).scaleY(0.6f)
+        else a.alpha(1f).scaleX(row.plan.scale).scaleY(row.plan.scale)
+            .translationX(left + row.left + place - size / 2).translationY(top + row.top + row.height / 2f - size / 2)
+        a.start()
+    }
+
+    /** The place among the pinned icons nearest to [x], as they are shown now. */
+    private fun spot(x: Float, others: Int): Int {
+        val places = row.plan.centers.take(row.places)
+        val showsGap = row.gap != null || others < DockApps.PLACES
+        val i = if (showsGap) places.indices.minByOrNull { abs(places[it] - x) } ?: 0 else places.count { it < x }
+        return i.coerceAtMost(others)
+    }
+
+    private fun actions(app: AppCatalog.App) = buildList {
+        add(DockMenu.Item(R.drawable.ic_close, "Close app") { onClose(app.id) })
+        if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Remove from Dock") { dock = dock.remove(app.id); arrange() })
+        else if (!dock.full) add(DockMenu.Item(R.drawable.ic_add, "Keep in Dock") { dock = dock.pin(app.id, dock.pinned.size); arrange() })
     }
 
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {
@@ -141,6 +198,7 @@ class DockPanel(
 
     companion object {
         private const val PREF = "dock_apps"
+        private const val LIFTED = 1.15f
         const val SIDE_DP = 8
     }
 }

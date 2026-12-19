@@ -25,6 +25,11 @@ class WindowPickerTest {
         assertEquals(1218, WindowPicker.front(base + chat + chrome)!!.window.id)
     }
 
+    @Test fun `finds every window of an app, front to back`() {
+        val small = listOf(DeskWindow(1179, ui, 504, 335, 2347, 412), DeskWindow(1218, "chrome", 504, 335, 2347, 1705))
+        assertEquals(listOf(1218, 1208), WindowPicker.titled(base + small + chrome).map { it.window.id })
+    }
+
     @Test fun `an empty desktop has none`() = assertNull(WindowPicker.front(base))
 
     @Test fun `a window with no title bar is passed over`() =

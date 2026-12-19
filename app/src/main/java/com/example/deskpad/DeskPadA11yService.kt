@@ -194,6 +194,25 @@ class DeskPadA11yService : AccessibilityService() {
         return windows.place(display.id, display.width, place)
     }
 
+    /** Closes an app on the monitor. [done] gets whether that worked. */
+    fun closeApp(id: String, done: (Boolean) -> Unit) {
+        val app = ComponentName.unflattenFromString(id)?.packageName
+        if (app == null || !hasDisplay || lock.isLocked) return done(false)
+        leaveClickedField()
+        if (windows.close(targetDisplayId, app)) return done(true)
+        // Behind other windows: bring it to the front first.
+        if (!openApp(id)) return done(false)
+        var tries = CLOSE_TRIES
+        fun retry() {
+            main.postDelayed({
+                if (lock.isLocked || !hasDisplay) done(false)
+                else if (windows.close(targetDisplayId, app)) done(true)
+                else if (--tries > 0) retry() else done(false)
+            }, CLOSE_RETRY_MS)
+        }
+        retry()
+    }
+
     /** Opens an app on the monitor, or brings its window to the front there. */
     fun openApp(id: String): Boolean {
         val component = ComponentName.unflattenFromString(id) ?: return false
@@ -757,6 +776,8 @@ class DeskPadA11yService : AccessibilityService() {
         private const val FLUSH_TRIES = 10
         private const val CONNECT_MS = 250L
         private const val FIELD_MS = 400L
+        private const val CLOSE_RETRY_MS = 200L
+        private const val CLOSE_TRIES = 15
         private const val PROVE_MS = 600L
         private const val CAPS = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or
             InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
