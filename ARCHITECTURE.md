@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 62 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 68 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -153,6 +153,13 @@ accumulated when the swipe completes — smooth momentum, no overlap.
 When the fingers lift while still moving, `GestureRecognizer` emits a `Fling` with their speed. The sink drops
 queued scrolling and sends one swipe at that speed, so the app's own momentum takes over. `FlingBooster`
 speeds up repeated flicks in the same direction.
+
+### Usage recording
+
+`UsageRecorder` is off until the user turns it on. It formats on the main thread and writes on its own thread.
+As a gesture begins it notes the elements on the monitor (at most once a second, with limits on count and time),
+so a later click can be matched to what was aimed at. `core/UsageStore` splits and caps the files, and
+`ShareProvider` serves only the exported zip.
 
 ### The cursor
 

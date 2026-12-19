@@ -32,6 +32,7 @@ import com.example.deskpad.core.KeyMapper
 import com.example.deskpad.core.LockController
 import com.example.deskpad.core.Modifier
 import com.example.deskpad.core.PadFrame
+import com.example.deskpad.core.PadPhase
 import com.example.deskpad.core.TextEdit
 
 /**
@@ -52,9 +53,11 @@ class DeskPadA11yService : AccessibilityService() {
         set(value) { field = value; value?.invoke(currentState()) }
 
     private val lock = LockController()
-    private val cursor = CursorController(sensitivity = 1.4f)
+    private val cursor = CursorController(sensitivity = POINTER_GAIN)
     private val gestures = GestureRecognizer()
     private val resolver = DisplayTargetResolver()
+
+    private val usage by lazy { UsageRecorder.get(this) }
 
     private lateinit var overlay: CursorOverlay
     private lateinit var sink: AccessibilityInputSink
@@ -103,6 +106,7 @@ class DeskPadA11yService : AccessibilityService() {
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
         instance = this
+        applyUsageRecording()
         refreshDisplays()
     }
 
@@ -126,6 +130,9 @@ class DeskPadA11yService : AccessibilityService() {
     fun submitPadFrame(frame: PadFrame) {
         val displayId = targetDisplayId
         if (displayId == INVALID) return
+        if (frame.phase == PadPhase.DOWN && frame.pointerCount == 1) {
+            usage.snapshot { windowsOnAllDisplays.get(displayId).orEmpty() }
+        }
         for (action in gestures.onFrame(frame)) {
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
@@ -137,6 +144,7 @@ class DeskPadA11yService : AccessibilityService() {
                 syncBuffer()
             }
             pipeline.dispatch(displayId, action)
+            usage.action(frame.timeMs, action, cursor.positionFor(displayId))
             if (action == GestureAction.LeftClick && !pending.isEmpty && !lock.isLocked) {
                 flushTries = 0
                 main.removeCallbacks(flushPending)
@@ -553,6 +561,7 @@ class DeskPadA11yService : AccessibilityService() {
         if (external != null) {
             cursor.setBounds(external.id, Bounds(external.width.toFloat(), external.height.toFloat()))
             sink.setDisplayBounds(external.width.toFloat(), external.height.toFloat())
+            usage.display(external.width, external.height)
             displayManager.getDisplay(external.id)?.let { overlay.attach(it) }
             // Do NOT re-centre here — setBounds preserves the current position across refreshes.
             val p = cursor.positionFor(external.id)
@@ -578,10 +587,22 @@ class DeskPadA11yService : AccessibilityService() {
         main.post { onState?.invoke(s) }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /** Scroll events are the only ones requested, and only while recording usage. */
+    fun applyUsageRecording() {
+        val info = serviceInfo ?: return
+        val on = usage.enabled
+        info.eventTypes = if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0
+        info.notificationTimeout = if (on) 0 else 100
+        serviceInfo = info
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) usage.scrolled(event)
+    }
     override fun onInterrupt() {}
 
     companion object {
+        const val POINTER_GAIN = 1.4f
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
         private const val FLUSH_RETRY_MS = 250L

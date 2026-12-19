@@ -2,18 +2,21 @@ package com.example.deskpad
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
+import android.text.format.Formatter
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -29,8 +32,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.example.deskpad.core.AndroidKey
+import com.example.deskpad.core.KeyboardMode
 import com.example.deskpad.core.LongPressSymbols
 import com.example.deskpad.core.Modifier
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Option A — full-bleed trackpad. Touches drive [DeskPadA11yService] (cursor + gestures on the
@@ -44,8 +51,9 @@ class MainActivity : Activity() {
     private lateinit var touchpad: TouchpadView
     private lateinit var statusText: TextView
     private lateinit var statusDot: View
-    private lateinit var lockButton: ImageButton
-    private lateinit var hideGboardButton: ImageButton
+    private lateinit var keyboardButton: ImageButton
+    private lateinit var menu: FrameLayout
+    private lateinit var menuCard: LinearLayout
     private lateinit var micButton: ImageButton        // top bar
     private lateinit var toolbarMicButton: ImageButton // keyboard toolbar
     private lateinit var clipButton: ImageButton
@@ -81,6 +89,7 @@ class MainActivity : Activity() {
     private val modifierKeys = mutableMapOf<Modifier, KeyButton>()
 
     private val service get() = DeskPadA11yService.instance
+    private val usage by lazy { UsageRecorder.get(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,6 +120,8 @@ class MainActivity : Activity() {
         dictation.cancel()
         yieldFocus(false)
         applyKeyboardPolicy()
+        closeMenu()
+        usage.flushNow()
         wiredService?.onState = null
         wiredService?.onManualInput = null
         wiredService?.onPendingDictation = null
@@ -142,31 +153,35 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Gboard is off while the in-app keyboard is on screen or the user has switched it off, and normal
-     * otherwise. Leaving DeskPad always brings it back, so other phone apps can use it.
+     * Gboard is on offer only in [KeyboardMode.SYSTEM]. Leaving DeskPad always brings it back, so
+     * other phone apps can use it.
      */
     private fun applyKeyboardPolicy() {
-        service?.setSystemKeyboardHidden(resumed && (hideGboard || keyboardPanel.visibility == View.VISIBLE))
+        service?.setSystemKeyboardHidden(resumed && keyboardMode != KeyboardMode.SYSTEM)
     }
 
     private val prefs by lazy { getPreferences(MODE_PRIVATE) }
 
-    /** The user's choice to keep Gboard off without opening the in-app keyboard. Remembered. */
-    private var hideGboard: Boolean
-        get() = prefs.getBoolean(PREF_HIDE_GBOARD, false)
-        set(value) = prefs.edit().putBoolean(PREF_HIDE_GBOARD, value).apply()
+    /** Remembered between runs. */
+    private var keyboardMode: KeyboardMode
+        get() = KeyboardMode.entries.getOrElse(prefs.getInt(PREF_KEYBOARD, 0)) { KeyboardMode.SYSTEM }
+        set(value) = prefs.edit().putInt(PREF_KEYBOARD, value.ordinal).apply()
 
-    private fun toggleGboard() {
-        hideGboard = !hideGboard
+    private fun nextKeyboardMode() {
+        keyboardMode = keyboardMode.next()
+        if (clipboardOpen) showClipboard(false)
+        refreshKeyboardMode()
         applyKeyboardPolicy()
-        refreshGboardButton()
-        toast(if (hideGboard) "On-screen keyboard hidden while DeskPad is open" else "On-screen keyboard back on")
+        if (keyboardMode == KeyboardMode.DESKPAD) service?.resyncIfChanged()
+        toast(keyboardMode.label, Toast.LENGTH_SHORT)
     }
 
-    private fun refreshGboardButton() {
-        hideGboardButton.setColorFilter(if (hideGboard) WARN else MUTED)
-        hideGboardButton.contentDescription =
-            if (hideGboard) "Allow the on-screen keyboard" else "Hide the on-screen keyboard"
+    private fun refreshKeyboardMode() {
+        val mode = keyboardMode
+        keyboardPanel.visibility = if (mode == KeyboardMode.DESKPAD) View.VISIBLE else View.GONE
+        keyboardButton.setImageResource(if (mode == KeyboardMode.NONE) R.drawable.ic_keyboard_off else R.drawable.ic_keyboard)
+        keyboardButton.setColorFilter(if (mode == KeyboardMode.DESKPAD) TEXT else MUTED)
+        keyboardButton.contentDescription = mode.label
     }
 
     private fun pollForService() {
@@ -187,7 +202,7 @@ class MainActivity : Activity() {
         }
         if (svc == null) {
             statusDot.setBackgroundColor(WARN)
-            statusText.text = "Tap here to enable DeskPad in Accessibility"
+            statusText.text = "Tap to turn on"
         }
         if (yieldingFocus && (svc == null || svc.phoneSystemUiFocused())) yieldFocus(false)
         handler.postDelayed(pollRunnable, POLL_MS)
@@ -197,12 +212,7 @@ class MainActivity : Activity() {
         val ready = s.external != null
         if (!ready) yieldFocus(false)
         statusDot.setBackgroundColor(if (ready) GOOD else WARN)
-        statusText.text = when {
-            s.external == null -> "Enabled · connect a display (Desktop mode)"
-            else -> "Ready · display ${s.external.id} · ${s.external.width}×${s.external.height}"
-        }
-        lockButton.setImageResource(if (s.locked) R.drawable.ic_lock else R.drawable.ic_lock_open)
-        lockButton.setColorFilter(if (s.locked) WARN else MUTED)
+        statusText.text = if (ready) "Ready" else "Connect a display"
         lockOverlay.visibility = if (s.locked) View.VISIBLE else View.GONE
     }
 
@@ -216,14 +226,6 @@ class MainActivity : Activity() {
     // ---- keyboard ----
 
     private fun locked() = service?.isLocked == true
-
-    private fun toggleKeyboard() {
-        val show = keyboardPanel.visibility != View.VISIBLE
-        keyboardPanel.visibility = if (show) View.VISIBLE else View.GONE
-        if (clipboardOpen) showClipboard(false)
-        applyKeyboardPolicy()
-        if (show) service?.resyncIfChanged()
-    }
 
     // ---- dictation ----
 
@@ -295,9 +297,9 @@ class MainActivity : Activity() {
         else toast("Dictation needs the microphone permission")
     }
 
-    private fun toast(text: String) {
+    private fun toast(text: String, length: Int = Toast.LENGTH_LONG) {
         lastToast?.cancel() // so repeated key presses don't queue up toasts
-        lastToast = Toast.makeText(this, text, Toast.LENGTH_LONG).also { it.show() }
+        lastToast = Toast.makeText(this, text, length).also { it.show() }
     }
 
     private fun onKey(c: Char) {
@@ -638,7 +640,7 @@ class MainActivity : Activity() {
     private fun buildUi(): View {
         root = FrameLayout(this).apply { setBackgroundColor(APP_BG) }
 
-        touchpad = TouchpadView(this).apply { setBackgroundColor(PAD_BG) }
+        touchpad = TouchpadView(this).apply { setBackgroundColor(PAD_BG); onRawTouch = { usage.touch(it) } }
         root.addView(touchpad, FrameLayout.LayoutParams(MATCH, MATCH))
 
         statusBar = buildStatusBar()
@@ -656,8 +658,13 @@ class MainActivity : Activity() {
         keyPreview = makeKeyPreview()
         root.addView(keyPreview)
 
+        menu = buildMenu()
+        root.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
+
         lockOverlay = buildLockOverlay()
         root.addView(lockOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        refreshKeyboardMode()
 
         // Inset the top bar below the status bar / cutout, and the keyboard panel above the
         // navigation bar (3-button or gesture), so its bottom row is never hidden.
@@ -691,21 +698,83 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(14), dp(14), dp(10))
             setOnClickListener { openAccessibilitySettings() }
         }
-        lockButton = iconButton(R.drawable.ic_lock_open, "Lock trackpad") { service?.setLocked(true) }
-        bar.addView(lockButton)
+        bar.addView(iconButton(R.drawable.ic_menu, "Menu") { openMenu() })
         statusDot = View(this)
         bar.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
         statusText = TextView(this).apply {
             text = "Starting…"; setTextColor(TEXT); textSize = 12f; typeface = Typeface.MONOSPACE
+            isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
         }
         bar.addView(statusText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        hideGboardButton = iconButton(R.drawable.ic_keyboard_off, "") { toggleGboard() }
-        refreshGboardButton()
-        bar.addView(hideGboardButton)
-        bar.addView(iconButton(R.drawable.ic_keyboard, "Keyboard") { toggleKeyboard() })
+        keyboardButton = iconButton(R.drawable.ic_keyboard, "") { nextKeyboardMode() }
+        bar.addView(keyboardButton)
         micButton = iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }
         bar.addView(micButton)
         return bar
+    }
+
+    // ---- menu ----
+
+    private fun buildMenu() = FrameLayout(this).apply {
+        visibility = View.GONE
+        setOnClickListener { closeMenu() } // a tap anywhere else closes it
+        menuCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            setPadding(0, dp(6), 0, dp(6))
+            background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(12).toFloat() }
+        }
+        addView(menuCard, FrameLayout.LayoutParams(dp(240), WRAP).apply { leftMargin = dp(14) })
+    }
+
+    private fun closeMenu() { menu.visibility = View.GONE }
+
+    private fun openMenu() = usage.size { bytes ->
+        (menuCard.layoutParams as FrameLayout.LayoutParams).topMargin = statusBar.bottom
+        fillMenu(bytes)
+        menu.visibility = View.VISIBLE
+    }
+
+    private fun fillMenu(logBytes: Long) {
+        menuCard.removeAllViews()
+        menuItem(R.drawable.ic_lock, "Lock trackpad") { closeMenu(); service?.setLocked(true) }
+        menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
+            usage.setEnabled(!usage.enabled)
+            service?.applyUsageRecording()
+            usage.size { fillMenu(it) }
+        }
+        if (logBytes == 0L) return
+        menuItem(R.drawable.ic_share, "Share logs", Formatter.formatShortFileSize(this, logBytes)) { closeMenu(); shareLogs() }
+        var sure = false
+        menuItem(R.drawable.ic_delete, "Delete logs") { label ->
+            if (sure) usage.delete { closeMenu(); toast("Logs deleted", Toast.LENGTH_SHORT) }
+            else { sure = true; label.text = "Tap again to delete"; label.setTextColor(WARN) }
+        }
+    }
+
+    private fun menuItem(iconRes: Int, label: String, value: String = "", onClick: (TextView) -> Unit) {
+        val text = TextView(this).apply { text = label; setTextColor(TEXT); textSize = 15f }
+        menuCard.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+            addView(ImageView(context).apply { setImageResource(iconRes); setColorFilter(MUTED) },
+                LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(14) })
+            addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(TextView(context).apply { this.text = value; setTextColor(MUTED); textSize = 13f })
+            setOnClickListener { onClick(text) }
+        }, LinearLayout.LayoutParams(MATCH, dp(48)))
+    }
+
+    private fun shareLogs() {
+        val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
+        usage.export("deskpad-usage-$stamp.zip") { file ->
+            if (file == null) return@export toast("Couldn't pack the logs")
+            val uri = Uri.Builder().scheme("content").authority("$packageName.share").appendPath(file.name).build()
+            val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri(file.name, uri) // carries the read permission to the share sheet
+            startActivity(Intent.createChooser(send, null))
+        }
     }
 
     private fun buildLockOverlay(): FrameLayout {
@@ -756,7 +825,7 @@ class MainActivity : Activity() {
         const val POLL_MS = 1500L
         const val FOCUS_MOVE_MS = 1000L
         const val REQUEST_MIC = 1
-        const val PREF_HIDE_GBOARD = "hide_gboard"
+        const val PREF_KEYBOARD = "keyboard_mode"
         const val LETTERS = 0
         const val SYMBOLS = 1
         const val MORE_SYMBOLS = 2

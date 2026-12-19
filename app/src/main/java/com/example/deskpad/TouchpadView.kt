@@ -18,7 +18,11 @@ class TouchpadView @JvmOverloads constructor(
 
     var onPadFrame: ((PadFrame) -> Unit)? = null
 
+    /** Sees every touch first, including the points Android batches between frames. */
+    var onRawTouch: ((MotionEvent) -> Unit)? = null
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        onRawTouch?.invoke(event)
         val phase = when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> PadPhase.DOWN
             MotionEvent.ACTION_MOVE -> PadPhase.MOVE

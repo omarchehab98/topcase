@@ -42,6 +42,13 @@
                 android:resource="@xml/accessibility_config" />
         </service>
 
+        <!-- Hands the exported usage log to the app picked in the share sheet. -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- No-adb keyboard: user enables + selects it in Settings → Keyboards. -->
         <service
             android:name=".DeskPadIme"

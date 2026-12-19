@@ -60,7 +60,7 @@ the service is on, both the trackpad and keyboard work.
 ## Everyday use
 
 1. Connect your phone to the monitor over USB-C and choose **Desktop** when prompted.
-2. Open DeskPad. The top bar should read **"Ready · display …"**.
+2. Open DeskPad. The top bar should read **Ready**.
 3. The whole phone screen is now your trackpad. A cursor appears on the monitor.
 
 ### Trackpad gestures
@@ -78,7 +78,8 @@ The drag follows your finger live — press, then keep sliding, and lift to drop
 
 ### Keyboard
 
-1. Tap the **keyboard icon** in the top bar to show the keyboard.
+1. Tap the **keyboard icon** in the top bar until the DeskPad keyboard shows. Each tap moves to the next of
+   three modes: system keyboard (Gboard), no keyboard, DeskPad keyboard. DeskPad remembers the last one.
 2. **Click the text field you want on the desktop first** (with the trackpad) — that's where your
    typing goes.
 3. Type. The layout is the familiar Gboard-style keyboard:
@@ -90,9 +91,8 @@ The drag follows your finger live — press, then keep sliding, and lift to drop
      the next key you press. These need Android 13 or newer and a focused field on the monitor.
    - Each key gives a little pop-up preview and a haptic tap as you press it.
 
-While this keyboard is showing, Gboard stays hidden. With it collapsed, Gboard works normally on the
-monitor and using the trackpad doesn't dismiss it. To keep Gboard hidden without opening this keyboard, tap
-the **crossed-out keyboard** in the top bar; tap it again to bring Gboard back.
+In system keyboard mode, Gboard works normally on the monitor and using the trackpad doesn't dismiss it.
+In the other two it stays hidden while DeskPad is open.
 
 **Clipboard:** the clipboard button above the keys shows text you copied or cut through DeskPad. Tap an
 item to paste it, or hold it to remove it. Android doesn't let DeskPad see what other apps copy. The list
@@ -108,7 +108,7 @@ submits (Go / Search) — just like a real keyboard's Enter.
 
 ### Lock (so nothing happens by accident)
 
-Tap the **padlock** in the top bar to **lock**. It closes, and a "Touchpad locked"
+Tap the **menu** in the top bar, then **Lock trackpad**. A "Touchpad locked"
 overlay appears — no taps, drags, scrolls, or keystrokes reach the desktop. This is handy when you
 set the phone down. To unlock, press and **hold** the "Hold to unlock" button.
 
@@ -127,6 +127,16 @@ set the phone down. To unlock, press and **hold** the "Hold to unlock" button.
 
 ---
 
+### Usage recording (off by default)
+
+**Menu → Record usage** logs how you use the trackpad, so it can be tuned: finger positions, cursor
+movement, clicks and scrolls, the names of the apps on the monitor, and the position and type of their
+buttons, fields and lists. It never records typed or dictated text, the clipboard, on-screen words or window
+titles. Logs stay in the app's private storage, up to about 200 MB, oldest removed first. **Share logs** hands
+a zip to an app you pick; **Delete logs** removes them. The format is described in `UsageRecorder.kt`.
+
+---
+
 ## Is it safe? (privacy & permissions)
 
 DeskPad is deliberately minimal:
@@ -137,7 +147,7 @@ DeskPad is deliberately minimal:
 - **No "Display over other apps," no background service, no notifications, no root.**
 - Its main permission (Accessibility) is scoped to exactly what it needs: dispatching taps to
   the external display and reading/writing the text field you're typing into. It watches **no**
-  other accessibility events.
+  accessibility events, except scrolling while you record usage.
 - The cursor is drawn using an accessibility overlay, so it needs no extra "draw over apps"
   permission.
 
@@ -146,7 +156,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **62 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **68 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 
