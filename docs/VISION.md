@@ -2,26 +2,26 @@
 
 ## Charter
 
-Topcase turns an Android phone into everything needed to run a desktop on an external monitor from the
-same seat: pointing, typing and speaking, without getting up and without fighting the phone's own
-interface.
+**Your phone was always a computer.** Topcase lets it act like one: plug it into a monitor and the phone is the trackpad,
+keyboard, Dock and microphone. Nothing else to carry, and no fight with the phone's own interface.
 
-It began as a fork of DeskPad and is built for one person's daily use. When a choice would suit a general audience but not
-that person, the person wins.
+It began as a fork of DeskPad and is built with Claude for one person's daily use. When a choice would suit a general
+audience but not that person, the person wins.
 
 ## Principles
 
-1. **The trackpad comes first.** It should feel native. Everything else stays out of its way.
-2. **Nothing appears unless asked for.** That covers keyboards, messages and controls. Each element on screen
-   has to earn its place, and a color always means the same thing: red is recording, and nothing else is red.
-3. **The user always wins.** Any movement against what Topcase is doing cancels it at once. The pointer never
-   moves without a finger on the pad.
-4. **Felt before seen.** Prefer help that needs no interface. Add something visible only when the user has to
-   know what is about to happen.
-5. **Private by default.** Topcase has no internet permission. What it records is opt-in, visible while on,
-   free of text, and leaves the phone only when the user shares it.
-6. **Proven, then shipped.** Changes to how the pointer or scrolling feels are judged on recorded use, not
-   on taste alone. See [USAGE_DATA.md](USAGE_DATA.md).
+The first two are limits. The rest are weighed against each other.
+
+1. **The person is in charge.** Topcase acts only on what they start, and they can stop it at any moment by moving against it.
+2. **Private.** What happens on the phone stays on the phone unless the person sends it.
+3. **Intent first.** Start from what the person is trying to do, not from what a feature or its parts need. The intent outlives
+   the state: when the usual way is missing, do the nearest thing that still serves it, instead of refusing or disappearing. Carry it all the way through;
+   a step Topcase can take is never left to them. If it can't be served well, leave it out.
+4. **Natural.** Behave as the hand already expects from the best of what it uses daily.
+5. **Minimal.** Everything on screen, every word and every setting has to earn its place. Start empty, and let the empty place
+   show what goes there.
+6. **Within reach, felt before seen.** The person is looking at the monitor. Bring help to the finger, and prefer touch and light to words.
+7. **Proven by use.** Taste proposes; recorded use and the person's hands decide.
 
 ## Design system: one living surface
 
@@ -29,8 +29,8 @@ The phone is still until touched. Light is how it answers: light on dark at nigh
 phone's theme and has no setting of its own; only the lock screen is always dark. `LivingSurface` gives every control this
 behavior, so nothing needs its own.
 
-**Light.** Every finger glows, wherever it is. On the pad the light is wide and lies under the controls. On a control
-it gathers, shines over it and bursts on release.
+**Light.** Every finger glows, wherever it is. It shines over everything, the Dock included. On the pad
+it is wide; on a control it gathers, and bursts on release.
 
 | Color | Means |
 |---|---|
@@ -43,19 +43,18 @@ it gathers, shines over it and bursts on release.
 
 **Touch.** Most of the time the user isn't looking at the phone. What the first finger lands on owns the touch:
 
-- Started on the pad: it is a trackpad until the last finger lifts. Controls it crosses don't react or light up.
+- Started on the pad: it is a trackpad until the last finger lifts. Controls it crosses don't react, though the light passes over them.
 - Started on a control: the control gives a little and presses on release. Sliding off lets it go for good.
 
-**Haptics.** A click on the monitor is one tap, a right click two quick ones. The rest of the trackpad is silent, and so is scrolling a list; an icon buzzes as it lifts to be dragged. Reaching a control from the pad is one soft tick, a warning not to expect the
-pad there. A press is a key tap.
+**Haptics.** A buzz marks a moment that matters, and different actions feel different: one tap for a click, two for a
+right click. Anything continuous is silent.
 
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
 icon or a word, muted until it is on.
 
-**Reach.** The controls at the top are far from a thumb, so they come to it. Rest a finger on the trackpad for 0.45 s and the
-Dock, the keyboard and the microphone fan out around it, always in that order. Lift and tap one, or move on and they
-are gone. They wait for a rest, not for every lift, because a lift is usually followed by a click in the same spot or by
-the next stroke (see [USAGE_DATA.md](USAGE_DATA.md)).
+**Reach.** The controls at the top are far from a thumb, so they come to it. Rest a finger on the trackpad and they fan out
+around it. Lift and tap one, or move on and they are gone. A rest was free to mean something; a lift wasn't (see
+[USAGE_DATA.md](USAGE_DATA.md)).
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
 shorten a word: "Applications", "Control".
@@ -63,8 +62,8 @@ shorten a word: "Applications", "Control".
 ## The Dock
 
 One of the three things the bottom of the phone can offer, next to Gboard and Topcase's keyboard. It does what
-Rectangle and the Dock do on a Mac, with no more than is needed: six pinned apps, the ones opened last, and three
-places for the front window. It starts empty, with outlines that invite the first three apps. Icons are centered and grow by up to a fifth when there are few. The user arranges them by
+Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
+for the front window. It starts empty, with outlines that invite the first apps. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
 onto. Holding an icon opens its actions, and moving on
 drags it instead, so one gesture serves both. Tiling and window lists stay out until daily use asks for them.
@@ -98,9 +97,17 @@ Rules for all of them:
 - Dragging and text selection get no pull. Precision there is the user's.
 - Prediction runs on the phone.
 
+## Brand
+
+- **Line:** Topcase. Your phone was always a computer. Sell what the reader already has, not features or wordplay.
+- **Voice:** name things by where the reader has met them, never by their specification. The cable is the usually thick one
+  that connects a MacBook to a monitor. Be honest about what won't work.
+- **Icon:** one bold flat shape, readable at any size.
+- **Credit:** Claude first, then DeskPad.
+
 ## Ideas not yet agreed
 
 **Spoken requests.** Hold the mic and ask for something ("open my last email from Sam"), and a small model
 such as Claude Haiku 5.5 does it using the elements on screen, showing each step and asking before it sends,
 buys or deletes anything. It would need internet access and would send what is on the monitor to Anthropic
-while a request runs, which changes principle 5. It needs the user's explicit yes before any of it is built.
+while a request runs, which changes what Private promises. It needs the user's explicit yes before any of it is built.

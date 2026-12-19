@@ -186,9 +186,9 @@ class TopcaseService : AccessibilityService() {
 
     val hasMonitor: Boolean get() = targetDisplayId != INVALID
 
-    /** Pulls down the monitor's notifications. The system's own action for this opens the phone's. */
+    /** Pulls down the monitor's notifications, or without a monitor the phone's, with its quick settings. */
     fun openNotifications() {
-        if (hasMonitor) sink.pullDown(targetDisplayId)
+        if (hasMonitor) sink.pullDown(targetDisplayId) else performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
     }
 
     private val windows by lazy { DesktopWindows(this) { id, x1, y1, x2, y2 -> sink.drag(id, x1, y1, x2, y2) } }

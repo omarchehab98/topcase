@@ -97,7 +97,8 @@ class UiCheck {
         fun openMenu() { byDesc("Menu").single().performClick(); settle() }
         fun row(t: String) = all(root).first { it is TextView && it.isShown && it.text.toString() == t }
         fun press(t: String) { (row(t).parent as View).performClick(); settle() }
-        openMenu(); assertFalse((row("Notifications").parent as View).isEnabled); assertTrue(says("Lock")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
+        openMenu(); assertTrue((row("Notifications").parent as View).isEnabled)
+        assertTrue(says("Lock")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
         press("Record usage"); assertTrue(u.enabled); assertFalse(says("Lock")) // a choice closes the menu
         openMenu(); for (t in listOf("Share logs", "Delete logs")) { val r = row(t).parent as View; assertFalse(r.isEnabled); assertTrue(r.alpha < 0.5f) } // recording, nothing yet
         assertTrue(says("On")); assertTrue(says("Topcase ${BuildConfig.VERSION_NAME}"))
@@ -184,6 +185,27 @@ class UiCheck {
         idle(300); touch(0, x, y); idle(700); touch(1, x, y); idle(3500); assertFalse(fan.isOpen) // unused, they leave
         touch(0, root.width - 6f, y); idle(700); shot(root, "$name-fan-edge"); touch(1, root.width - 6f, y)
     }
+    /** While Topcase is off, what needs it leads to where it is turned on. */
+    @Test fun offLeadsToOn() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0); idle(50)
+        fun opened() = Shadows.shadowOf(a).nextStartedActivity?.action
+        for (t in listOf("Notifications", "Lock")) {
+            all(root).first { it.contentDescription == "Menu" }.performClick(); repeat(4) { Thread.sleep(60); idle(60) }
+            (all(root).first { it is TextView && it.isShown && it.text.toString() == t }.parent as View).performClick(); idle(50)
+            assertEquals(t, android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, opened())
+        }
+        all(root).first { it.contentDescription == "Dictate" }.performClick(); idle(50)
+        assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, opened())
+    }
+
+    /** Without a monitor, Notifications opens the phone's own. */
+    @Test fun notificationsWithoutMonitor() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).create().get()
+        assertFalse(svc.hasMonitor); svc.openNotifications()
+        assertEquals(listOf(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS), Shadows.shadowOf(svc).globalActionsPerformed)
+    }
+
     /** A finger on the Dock, between its buttons, is lit like anywhere else. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun glowOnDock() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

@@ -343,7 +343,7 @@ class MainActivity : Activity() {
         val svc = service
         when {
             locked() -> Unit
-            svc == null -> toast("Turn on Topcase")
+            svc == null -> openAccessibilitySettings()
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             else -> {
@@ -357,7 +357,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_MIC) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) toast("Tap the microphone again")
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) micButton.post { startDictation() }
         else toast("Dictation needs the microphone")
     }
 
@@ -908,9 +908,9 @@ class MainActivity : Activity() {
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
+        menuItem(R.drawable.ic_notifications, "Notifications") { service?.openNotifications() ?: openAccessibilitySettings() }
         if (dockPanel.isShown) menuItem(R.drawable.ic_apps, "Applications") { dockPanel.openAppList() }
-        menuItem(R.drawable.ic_notifications, "Notifications", enabled = service?.hasMonitor == true) { service?.openNotifications() }
-        menuItem(R.drawable.ic_lock, "Lock") { service?.setLocked(true) }
+        menuItem(R.drawable.ic_lock, "Lock") { service?.setLocked(true) ?: openAccessibilitySettings() }
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
             service?.applyUsageRecording()
