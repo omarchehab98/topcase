@@ -22,8 +22,8 @@ android {
         applicationId = "com.example.deskpad"
         minSdk = 30
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.7.3-a11y"
+        versionCode = 10
+        versionName = "0.8-a11y"
     }
 
     buildFeatures {

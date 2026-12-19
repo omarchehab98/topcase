@@ -759,10 +759,12 @@ class MainActivity : Activity() {
             service?.applyUsageRecording()
             refreshStatus()
         }
-        if (logBytes > 0L) {
-            val size = Formatter.formatShortFileSize(this, logBytes)
-            menuItem(R.drawable.ic_share, "Share logs", size) { shareLogs() }
-            menuItem(R.drawable.ic_delete, "Delete logs") { confirmDelete(size) }
+        // Nothing to share or delete yet: grayed while recording, since logs are on their way, else left out.
+        if (logBytes > 0L || usage.enabled) {
+            val some = logBytes > 0L
+            val size = if (some) Formatter.formatShortFileSize(this, logBytes) else ""
+            menuItem(R.drawable.ic_share, "Share logs", size, some) { shareLogs() }
+            menuItem(R.drawable.ic_delete, "Delete logs", enabled = some) { confirmDelete(size) }
         }
         menuCard.addView(View(this).apply { setBackgroundColor(SHIFT_ON) },
             LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(6), 0, 0) })
@@ -781,7 +783,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun menuItem(iconRes: Int, label: String, value: String = "", onClick: () -> Unit) {
+    private fun menuItem(iconRes: Int, label: String, value: String = "", enabled: Boolean = true, onClick: () -> Unit) {
         menuCard.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(16), 0)
@@ -795,6 +797,8 @@ class MainActivity : Activity() {
             addView(TextView(context).apply { text = label; setTextColor(TEXT); textSize = 15f },
                 LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(TextView(context).apply { text = value; setTextColor(MUTED); textSize = 13f })
+            isEnabled = enabled
+            alpha = if (enabled) 1f else 0.35f
             setOnClickListener { closeMenu(); onClick() }
         }, LinearLayout.LayoutParams(MATCH, dp(48)))
     }

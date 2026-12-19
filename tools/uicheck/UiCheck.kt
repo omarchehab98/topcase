@@ -54,7 +54,8 @@ class UiCheck {
         fun press(t: String) { (row(t).parent as View).performClick(); settle() }
         openMenu(); assertTrue(says("Lock trackpad")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
         press("Record usage"); assertTrue(u.enabled); assertFalse(says("Lock trackpad")) // a choice closes the menu
-        openMenu(); assertTrue(says("On")); assertTrue(says("DeskPad ${BuildConfig.VERSION_NAME.substringBefore('-')}"))
+        openMenu(); for (t in listOf("Share logs", "Delete logs")) { val r = row(t).parent as View; assertFalse(r.isEnabled); assertTrue(r.alpha < 0.5f) } // recording, nothing yet
+        assertTrue(says("On")); assertTrue(says("DeskPad ${BuildConfig.VERSION_NAME.substringBefore('-')}"))
         val dots = all(root).filterIsInstance<StatusDot>().filter { it.isShown }; assertEquals(2, dots.size); assertTrue(dots.all { it.blinking })
         val seen = (0..20).map { idle(70); dots.map { it.alpha } }; for (i in 0..1) { assertTrue("$seen", seen.minOf { it[i] } < 0.4f); assertTrue(seen.maxOf { it[i] } > 0.8f) }
         fun status(ext: Boolean) { val d = if (ext) com.example.deskpad.core.DisplayInfo(3, 2560, 1440, false) else null; MainActivity::class.java.declaredMethods.first { it.name == "renderState" }.apply { isAccessible = true }.invoke(a, DeskPadA11yService.State(d, false)); idle(20) }
@@ -62,7 +63,7 @@ class UiCheck {
         assertFalse(says("Lock trackpad"))
         val pad = all(root).filterIsInstance<TouchpadView>().single()
         ev(pad, 0); ev(pad, 2, 40f); ev(pad, 1, 40f); settle()
-        openMenu(); shot(root, "$name-menu"); assertTrue(says("Share logs"))
+        openMenu(); shot(root, "$name-menu"); assertTrue((row("Share logs").parent as View).isEnabled); assertTrue((row("Delete logs").parent as View).isEnabled)
         var zip: File? = null; u.export("t.zip") { zip = it }; settle()
         val text = java.util.zip.ZipFile(zip!!).use { z -> z.entries().toList().joinToString("") { z.getInputStream(it).reader().readText() } }
         println(text.trim()); assertTrue(text.startsWith("m,")); assertEquals(3, text.lines().count { it.startsWith("f,") })
@@ -79,7 +80,9 @@ class UiCheck {
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         dialog().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick(); settle(); openMenu(); assertTrue(says("Share logs"))
         press("Delete logs"); dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); settle()
-        openMenu(); assertFalse(says("Share logs")); press("Record usage"); assertFalse(u.enabled); assertFalse(says("Lock trackpad")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Ready")); assertFalse(says("Recording")); status(false)
+        openMenu(); assertFalse((row("Share logs").parent as View).isEnabled); press("Record usage"); assertFalse(u.enabled)
+        openMenu(); assertFalse(says("Share logs")); assertFalse(says("Delete logs")); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
+        assertFalse(says("Lock trackpad")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Ready")); assertFalse(says("Recording")); status(false)
         svc.dictate("remind me to", false); svc.dictate("Remind me to call", true); svc.dictate("Sam tonight", false); idle(50)
         assertEquals("Remind me to call Sam tonight", svc.pendingDictation)
         assertTrue(says("Remind me to call Sam tonight")); assertTrue(says("Click a text field")); assertEquals(2, byDesc("Clear dictation").size)
@@ -101,6 +104,39 @@ class UiCheck {
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun portrait() = run("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun landscape() = run("landscape")
+    /** One picture per interaction, side by side, each also checked for its color. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun glow() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val w = 420; val sheet = Bitmap.createBitmap(w * 5, 500, Bitmap.Config.ARGB_8888); val out = Canvas(sheet)
+        var one = 210f // where a lone finger is
+        fun touch(v: View, action: Int, vararg ys: Float) {
+            val props = Array(ys.size) { i -> MotionEvent.PointerProperties().apply { id = i } }
+            val at = Array(ys.size) { i -> MotionEvent.PointerCoords().apply { x = if (ys.size == 1) one else 130f + 160 * i; y = ys[i]; pressure = 1f; size = 1f } }
+            val t = android.os.SystemClock.uptimeMillis()
+            MotionEvent.obtain(t, t, action, ys.size, props, at, 0, 0, 1f, 1f, 0, 0, 0, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+        }
+        val second = MotionEvent.ACTION_POINTER_DOWN or (1 shl 8); val lift = MotionEvent.ACTION_POINTER_UP or (1 shl 8)
+        val acts = listOf<(View) -> Unit>(
+            { v -> touch(v, 0, 250f); idle(20); touch(v, 2, 290f) },
+            { v -> touch(v, 0, 250f); idle(40); touch(v, 1, 250f); idle(90) },
+            { v -> touch(v, 0, 250f); touch(v, second, 250f, 250f); idle(40); touch(v, lift, 250f, 250f); idle(90) },
+            { v -> touch(v, 0, 200f); touch(v, second, 200f, 200f); idle(20); touch(v, 2, 260f, 260f) },
+            { v -> touch(v, 0, 250f); idle(40); touch(v, 1, 250f); idle(90); touch(v, 0, 250f); idle(20); touch(v, 2, 290f); idle(400) })
+        val lit = listOf(210 to 290, 210 to 250, 130 to 250, 290 to 260, 210 to 290)
+        for ((i, act) in acts.withIndex()) {
+            one = if (i == 2 || i == 3) 130f else 210f
+            val pad = TouchpadView(a); val f = FrameLayout(a); a.setContentView(f); f.addView(pad, w, 500); idle(50); act(pad)
+            val b = Bitmap.createBitmap(w, 500, Bitmap.Config.ARGB_8888); Canvas(b).apply { drawColor(0xFF0B0F15.toInt()); pad.draw(this) }
+            out.drawBitmap(b, (i * w).toFloat(), 0f, null)
+            val got = b.getPixel(lit[i].first, lit[i].second); val want = TouchGlow.color(com.example.deskpad.core.Interaction.entries[i])
+            fun hue(c: Int) = FloatArray(3).also { Color.colorToHSV(c, it) }[0]
+            assertTrue("$i bright ${Integer.toHexString(got)}", Color.luminance(got) > 0.03f); assertEquals("$i", hue(want), hue(got), 12f)
+            // gone once lifted
+            if (i == 0 || i == 4) touch(pad, 1, 290f); if (i == 3) touch(pad, lift, 260f, 260f)
+            idle(500); b.eraseColor(Color.BLACK); pad.draw(Canvas(b)); assertEquals("$i fades", Color.BLACK, b.getPixel(lit[i].first, lit[i].second))
+        }
+        File(System.getenv("UICHECK_OUT"), "glow.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
     @Test fun lockHold() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); var n = 0
         val h = HoldToUnlock(a, 1, 1, 1) { n++ }; val f = FrameLayout(a); a.setContentView(f); f.addView(h, 100, 100); idle(50)

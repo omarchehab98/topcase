@@ -7,6 +7,8 @@ real desktop — but no built-in way to point and click without carrying a mouse
 turns the phone's own screen into a **trackpad** (with a cursor drawn on the monitor) and an
 **on-screen keyboard** that types into whatever field you click on the desktop.
 
+Where it is heading: [docs/VISION.md](docs/VISION.md).
+
 No mouse, no dongle, no PC, no developer setup. You enable it once and it just works.
 
 > **Status:** tested and working on a Pixel 9 Pro Fold — trackpad, cursor, drag, two-finger scroll,
@@ -73,6 +75,9 @@ the service is on, both the trackpad and keyboard work.
 | Two-finger slide | Scroll |
 | Two-finger flick | Fling; flick again to go faster |
 | Tap, then press again and slide | **Grab and drag** (move a window, select text, drag a file) |
+
+A soft light under your fingers shows what DeskPad made of the touch: gray for moving, blue for a click, purple
+for a right click, teal for scrolling, amber for dragging.
 
 The drag follows your finger live — press, then keep sliding, and lift to drop.
 
@@ -155,7 +160,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **68 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **71 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 

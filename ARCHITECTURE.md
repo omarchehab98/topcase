@@ -1,7 +1,7 @@
 # DeskPad — Architecture
 
 This document explains how DeskPad is built, for contributors and the curious. For install/usage,
-see [README.md](README.md).
+see [README.md](README.md). For where it is heading and why, see [docs/VISION.md](docs/VISION.md).
 
 ## The core idea
 
@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 68 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 71 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -43,13 +43,14 @@ com.example.deskpad
     ├── CursorOverlay.kt       the overlay window on the external display
     ├── CursorView.kt          draws the cursor
     ├── TouchpadView.kt        captures phone touches → PadFrames
+    ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, lock button
     └── DeskPadIme.kt          a bundled IME (not on the main path; see "Keyboard")
 ```
 
 Everything in `core/` is framework-free, so `./gradlew testDebugUnitTest` exercises the gesture
 recognition, cursor math, lock gating, and pipeline routing with plain JUnit — no emulator, no
-Robolectric.
+Robolectric. `tools/uicheck/run.sh` draws and taps through the screens separately.
 
 ## Data flow
 
@@ -173,7 +174,7 @@ keeps the position and must **preserve it across display changes** (don't re-cen
 
 `LockController` is a single boolean gate that `InputPipeline` checks before dispatching anything;
 the keyboard methods check it too. When locked, no gesture or keystroke reaches the desktop, and
-`MainActivity` shows a "locked" overlay. Unlock is a deliberate **press-and-hold** so an accidental
+`MainActivity` covers the screen with a black lock screen. Unlock is a deliberate **press-and-hold** so an accidental
 tap can't re-enable input.
 
 ## About `DeskPadIme`
@@ -187,7 +188,7 @@ key events); it is inert unless explicitly selected as the system keyboard.
 
 - **AccessibilityService** — the only meaningful permission; scoped to `canPerformGestures`,
   `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, observing **no** accessibility
-  events.
+  events except scrolling while the user records usage.
 - **RECORD_AUDIO** — requested the first time the mic button is used.
 - **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW`, root, or Shizuku.
 - The service and IME exports are gated by their system-only `BIND_*` signature permissions.
