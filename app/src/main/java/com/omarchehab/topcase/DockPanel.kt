@@ -30,7 +30,8 @@ class DockPanel(
     private val catalog: AppCatalog,
     private val prefs: SharedPreferences,
     private val onOpen: (id: String) -> Boolean,
-    private val onClose: (id: String) -> Unit,
+    private val isOpen: (id: String) -> Boolean,
+    private val onQuit: (id: String) -> Unit,
     private val onPlace: (Place) -> Unit,
     private val say: (String) -> Unit,
 ) : LinearLayout(context) {
@@ -124,7 +125,8 @@ class DockPanel(
         var home = isRecent
         dragging = true
         arrange(if (fromDock) app.id else null, gap, home)
-        if (fromDock) menu.open(app.label, actions(app), middleX, middleY - size * scale / 2)
+        val actions = if (fromDock) actions(app) else emptyList()
+        if (actions.isNotEmpty()) menu.open(app.label, actions, middleX, middleY - size * scale / 2)
 
         val slop = ViewConfiguration.get(context).scaledTouchSlop
         val sx = surface.fingerX; val sy = surface.fingerY
@@ -162,7 +164,7 @@ class DockPanel(
                 when {
                     canceled || home -> Unit
                     to != null -> dock = dock.pin(app.id, to)
-                    over -> say("The Dock holds ${DockApps.MAX_PINNED} apps. Drag one off first")
+                    over -> say("The Dock is full")
                     fromDock -> dock = dock.remove(app.id)
                 }
                 land(app.id, icon, size, toDock = fromDock || to != null && !canceled)
@@ -193,9 +195,9 @@ class DockPanel(
     }
 
     private fun actions(app: AppCatalog.App) = buildList {
-        add(DockMenu.Item(R.drawable.ic_close, "Close app") { onClose(app.id) })
-        if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Remove from Dock") { dock = dock.remove(app.id); arrange() })
-        else if (!dock.full) add(DockMenu.Item(R.drawable.ic_add, "Keep in Dock") { dock = dock.pin(app.id, dock.pinned.size); arrange() })
+        if (isOpen(app.id)) add(DockMenu.Item(R.drawable.ic_close, "Quit") { onQuit(app.id) })
+        if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Remove") { dock = dock.remove(app.id); arrange() })
+        else if (!dock.full) add(DockMenu.Item(R.drawable.ic_add, "Keep") { dock = dock.pin(app.id, dock.pinned.size); arrange() })
     }
 
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {

@@ -68,6 +68,9 @@ class DesktopWindows(
         return closed
     }
 
+    /** Everything reported on a display, front to back. */
+    fun on(displayId: Int) = describe(service.windowsOnAllDisplays.get(displayId).orEmpty())
+
     private fun describe(windows: List<AccessibilityWindowInfo>) = windows.map { w ->
         val r = Rect().also(w::getBoundsInScreen)
         DeskWindow(w.id, w.root?.packageName?.toString().orEmpty(), r.left, r.top, r.right, r.bottom)

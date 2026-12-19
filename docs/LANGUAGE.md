@@ -19,9 +19,12 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Dock | Pinned apps, recent apps and the window buttons | |
 | Slot | Room for one pinned app; an empty one is outlined | |
 | Pinned, recent | Put on the Dock by the user; there because it was opened last | |
-| App list | Every app, over the whole screen. "Apps" on screen | selector |
+| App list | Every app, over the whole screen. "Applications" on screen | selector |
 | Place | Where a window goes: left half, full screen, right half | |
 | Menu | The card under the top left button. A Dock icon has its own | popover |
+| Quit | Close an app's windows on the monitor | close app |
+| Rest | A finger kept still on the trackpad | long press |
+| Fan | The buttons that open around a resting finger | radial menu |
 | Lock | The trackpad does nothing until held to unlock | |
 | Dictation | Speaking instead of typing | voice |
 | Usage, log | What is recorded, when the user turns it on; the file it is in | |

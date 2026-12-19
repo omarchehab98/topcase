@@ -121,7 +121,7 @@ class DockRow(
             }
         }
         val view = FrameLayout(context).apply {
-            clipChildren = false; contentDescription = "Add an app"; alpha = 0f
+            clipChildren = false; contentDescription = "Add an application"; alpha = 0f
             addView(image, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))
             setOnClickListener { onAdd() }
         }

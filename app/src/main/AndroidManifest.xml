@@ -12,6 +12,15 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- The home screen, to tell it from app windows. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.SECONDARY_HOME" />
+        </intent>
     </queries>
 
     <application
@@ -20,7 +29,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Topcase"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Topcase">
 
         <activity
             android:name=".MainActivity"

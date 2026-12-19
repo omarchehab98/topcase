@@ -5,8 +5,7 @@
    - canRetrieveWindowContent  → the keyboard relay: find + set the text of the focused desktop field
    - flagRetrieveInteractiveWindows → reach the monitor's windows to find that field
    - flagInputMethodEditor          → send real keys (ESC, arrows, CTRL combos) to the focused field
-  No accessibility event types are requested here. While the user records usage, the service asks for
-  scroll events at run time.
+  Event types are asked for at run time: windows coming and going, and scrolling while the user records usage.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityFeedbackType="feedbackGeneric"

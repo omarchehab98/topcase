@@ -25,7 +25,8 @@ that person, the person wins.
 
 ## Design system: one living surface
 
-The phone is dark and still until touched. Light is how it answers. `LivingSurface` gives every control this
+The phone is still until touched. Light is how it answers: light on dark at night, ink on paper by day. It follows the
+phone's theme and has no setting of its own; only the lock screen is always dark. `LivingSurface` gives every control this
 behavior, so nothing needs its own.
 
 **Light.** Every finger glows, wherever it is. On the pad the light is wide and lies under the controls. On a control
@@ -50,6 +51,14 @@ pad there. A press is a key tap.
 
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
 icon or a word, muted until it is on.
+
+**Reach.** The controls at the top are far from a thumb, so they come to it. Rest a finger on the trackpad for 0.45 s and the
+Dock, the keyboard and the microphone fan out around it, always in that order. Lift and tap one, or move on and they
+are gone. They wait for a rest, not for every lift, because a lift is usually followed by a click in the same spot or by
+the next stroke (see [USAGE_DATA.md](USAGE_DATA.md)).
+
+**Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
+shorten a word: "Applications", "Control".
 
 ## The Dock
 

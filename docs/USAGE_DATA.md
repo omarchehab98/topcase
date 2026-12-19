@@ -61,6 +61,13 @@ under them. 0.9.1 stops it as they land, not on a tap, which that second was too
 - A double tap with one empty move in it became a drag. A drag now starts after 6 px.
 - No right click was recorded, so its wider limits (30 px, 350 ms) are a judgment. Scrolls went 260 px or more.
 
+### After a move (all logs above, 74 moves followed by another touch)
+
+- 16 were followed by a tap, half of them within 155 ms and 22 dp of the lift. 5 of the 16 landed 48 to 112 dp away, where
+  buttons around the finger would be. 49 were followed by another move, half within 0.4 s. So buttons that appear on every lift
+  would flicker and catch clicks.
+- 9 of 100 one-finger touches paused 400 ms or more, all of them moves. So resting is free to mean something.
+
 ## Known limits
 
 - Targets are read at most once a second, up to 800 elements or 200 ms, so a busy page can be incomplete and

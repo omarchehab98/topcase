@@ -25,7 +25,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.omarchehab.topcase
-├── core/                     ← pure Kotlin. NO android.* imports. 115 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 122 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -39,6 +39,8 @@ com.omarchehab.topcase
 │   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
 │   ├── ShiftState.kt         shift, caps lock and automatic capitals
 │   ├── WindowPicker.kt       which window on the monitor the Dock moves
+│   ├── OpenApps.kt           which apps have a window there, covered ones included
+│   ├── FanLayout.kt          where the buttons around a resting finger go
 │   ├── DockApps.kt           which apps are on the Dock, and where the icons go
 │   └── Geometry.kt           Point, Bounds
 │
@@ -50,13 +52,14 @@ com.omarchehab.topcase
     ├── TrackpadView.kt        captures phone touches → PadFrames
     ├── LivingSurface.kt       the whole screen: who owns a touch, press feel, light
     ├── TouchGlow.kt           light under the fingers, colored by interaction
+    ├── Fan.kt                the Dock, keyboard and microphone, brought to a resting finger
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
-    ├── Look.kt                colors
+    ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── DockRow.kt             its icons, gliding into place
-    ├── DockMenu.kt            what can be done with an icon, e.g. close the app
-    ├── AppList.kt         all apps, full screen
+    ├── DockMenu.kt            what can be done with an icon, e.g. quit the app
+    ├── AppList.kt             all apps, full screen
     ├── AppCatalog.kt          the phone's apps and icons
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it
     └── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, lock button
@@ -201,18 +204,11 @@ the keyboard methods check it too. When locked, no gesture or keystroke reaches 
 `MainActivity` covers the screen with a black lock screen. Unlock is a deliberate **press-and-hold** so an accidental
 tap can't re-enable input.
 
-## About `TopcaseIme`
-
-The repo includes a small `InputMethodService`. It is **not** on the main typing path — typing goes
-through the accessibility service as described above, so users don't enable a keyboard. The IME is
-kept as a fallback/experiment for a future path (an IME bound to the desktop field could send real
-key events); it is inert unless explicitly selected as the system keyboard.
-
 ## Permissions summary
 
 - **AccessibilityService** — the only meaningful permission; scoped to `canPerformGestures`,
-  `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, observing **no** accessibility
-  events except scrolling while the user records usage.
-- **RECORD_AUDIO** — requested the first time the mic button is used.
+  `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, asked only for word of windows coming
+  and going (so the Dock knows what can quit) and, while the user records usage, of scrolling.
+- **RECORD_AUDIO** — requested the first time the microphone button is used.
 - **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW` or root.
-- The service and IME exports are gated by their system-only `BIND_*` signature permissions.
+- The service export is gated by the system-only `BIND_ACCESSIBILITY_SERVICE` permission.

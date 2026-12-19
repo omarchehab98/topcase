@@ -122,6 +122,11 @@ class UsageRecorder private constructor(context: Context) {
         write(listOf("a,$timeMs,$name,${r(v1)},${r(v2)},${r(at.x)},${r(at.y)}"))
     }
 
+    /** Something Topcase itself showed or did, by name. */
+    fun note(name: String) {
+        if (enabled) write(listOf("a,${SystemClock.uptimeMillis()},$name,0,0,-1,-1"))
+    }
+
     /**
      * Note what could be aimed at, as a gesture begins. Reading it takes the app's UI thread a moment,
      * so it is limited in how often, how many elements and how long.

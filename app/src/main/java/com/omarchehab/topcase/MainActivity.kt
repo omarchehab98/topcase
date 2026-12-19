@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     private lateinit var rowsContainer: LinearLayout
     private lateinit var root: LivingSurface
     private lateinit var keyPreview: TextView
+    private lateinit var fan: Fan
 
     private val handler = Handler(Looper.getMainLooper())
     private val pollRunnable = Runnable { pollForService() }
@@ -99,6 +100,7 @@ class MainActivity : Activity() {
     private var resumed = false
     private var yieldingFocus = false
     private var topInset = 0
+    private var navInset = 0
     private var edgeTouch = false
     private val shift = ShiftState()
     private var lastLetter: Char? = null // typed last; a space for a new word, null if unknown
@@ -115,6 +117,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.follow(resources.configuration)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
         dictation = Dictation(
@@ -144,6 +147,7 @@ class MainActivity : Activity() {
         yieldFocus(false)
         applyKeyboardPolicy()
         closeMenu()
+        fan.stop()
         guardTop()
         usage.flushNow()
         wiredService?.onState = null
@@ -203,8 +207,10 @@ class MainActivity : Activity() {
         get() = Panel.entries.getOrElse(prefs.getInt(PREF_PANEL, 0)) { Panel.SYSTEM_KEYBOARD }
         set(value) = prefs.edit().putInt(PREF_PANEL, value.ordinal).apply()
 
-    private fun nextPanel() {
-        panel = panel.next()
+    private fun nextPanel() = show(panel.next())
+
+    private fun show(next: Panel) {
+        panel = next
         if (clipboardOpen) showClipboard(false)
         refreshPanel()
         applyKeyboardPolicy()
@@ -240,7 +246,6 @@ class MainActivity : Activity() {
                 applyKeyboardPolicy()
                 guardTop()
                 svc.onClick = { root.clicked(it) }
-                trackpad.onPadFrame = { service?.submitPadFrame(it) }
                 svc.onState = { renderState(it) }
             }
         }
@@ -279,7 +284,7 @@ class MainActivity : Activity() {
     private fun openAccessibilitySettings() {
         if (service == null) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            Toast.makeText(this, "Enable “Topcase”, then return here", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Turn on Topcase, then come back", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -304,8 +309,7 @@ class MainActivity : Activity() {
         }
         pendingCard.visibility = if (pending.isNotBlank() || buffering) View.VISIBLE else View.GONE
         pendingText.text = pending.ifBlank { "Listening…" }
-        pendingHint.text = "Click a text field on the monitor to insert · stop clears" +
-            if (listening) "" else " · tap here to keep talking"
+        pendingHint.text = if (listening) "Click a text field to insert" else "Click a text field to insert · tap to continue"
     }
 
     /** Words dictated before choosing a field, shown under the top bar. */
@@ -339,7 +343,7 @@ class MainActivity : Activity() {
         val svc = service
         when {
             locked() -> Unit
-            svc == null -> toast("Enable Topcase in Accessibility first")
+            svc == null -> toast("Turn on Topcase")
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             else -> {
@@ -353,8 +357,8 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_MIC) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) toast("Tap the mic again to dictate")
-        else toast("Dictation needs the microphone permission")
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) toast("Tap the microphone again")
+        else toast("Dictation needs the microphone")
     }
 
     private fun toast(text: String, length: Int = Toast.LENGTH_LONG) {
@@ -426,8 +430,8 @@ class MainActivity : Activity() {
     private fun keyResult(sent: Boolean, quiet: Boolean) {
         if (sent || quiet) return
         toast(
-            if (service == null) "Enable Topcase in Accessibility first"
-            else "Click a text field on the monitor first"
+            if (service == null) "Turn on Topcase"
+            else "Click a text field"
         )
     }
 
@@ -519,8 +523,7 @@ class MainActivity : Activity() {
         }
         list.addView(TextView(this).apply {
             text = if (clips.isEmpty()) {
-                "Nothing copied yet.\n\nText you copy or cut with the buttons above appears here. " +
-                    "Android doesn't let Topcase see what other apps copy."
+                "Text you copy or cut here is kept here"
             } else "Tap to paste · hold to remove"
             setTextColor(MUTED); textSize = 12f; gravity = Gravity.CENTER
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -537,7 +540,7 @@ class MainActivity : Activity() {
         minHeight = dp(56)
         setOnClickListener {
             if (locked()) return@setOnClickListener
-            if (service?.typeText(clip) != true) toast("Click a text field on the monitor first")
+            if (service?.typeText(clip) != true) toast("Click a text field")
             else showClipboard(false)
         }
         setOnLongClickListener { service?.clips?.remove(clip); populateClips(); true }
@@ -591,7 +594,7 @@ class MainActivity : Activity() {
             addView(specialKey("ABC", 1.5f) { page = LETTERS; populateRows(); autoShift() })
         }
         addView(charKey(if (page == MORE_SYMBOLS) '<' else ','))
-        addView(specialKey("space", 5f) { onSpace() }.apply { movesCaret = true })
+        addView(specialKey("Space", 5f) { onSpace() }.apply { movesCaret = true })
         addView(charKey(if (page == MORE_SYMBOLS) '>' else '.'))
         addView(iconKey(R.drawable.ic_enter, "Enter") { onSpecial(AndroidKey.ENTER, repeat = false) })
     }
@@ -607,7 +610,7 @@ class MainActivity : Activity() {
     private fun actionsRow() = row {
         fun action(label: String, run: () -> Boolean) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
             if (locked()) return@specialKey
-            if (!run()) toast("Click a text field on the monitor first")
+            if (!run()) toast("Click a text field")
             else if (label == "Paste") { lastLetter = null; showClipboard(false); autoShift() }
             else populateClips()
         })
@@ -627,14 +630,14 @@ class MainActivity : Activity() {
             addView(specialKey(label, 1f, SMALL_KEY_DP) { toggleModifier(m) }.also { modifierKeys[m] = it })
         return listOf(
             row {
-                tap("ESC", AndroidKey.ESCAPE); char('/'); char('-')
-                tap("HOME", AndroidKey.MOVE_HOME); held("↑", AndroidKey.DPAD_UP); tap("END", AndroidKey.MOVE_END)
-                held("PGUP", AndroidKey.PAGE_UP)
+                tap("Escape", AndroidKey.ESCAPE); char('/'); char('-')
+                tap("Home", AndroidKey.MOVE_HOME); held("↑", AndroidKey.DPAD_UP); tap("End", AndroidKey.MOVE_END)
+                held("Page up", AndroidKey.PAGE_UP)
             },
             row {
-                tap("TAB", AndroidKey.TAB); modifier("CTRL", Modifier.CTRL); modifier("ALT", Modifier.ALT)
+                tap("Tab", AndroidKey.TAB); modifier("Control", Modifier.CTRL); modifier("Alt", Modifier.ALT)
                 held("←", AndroidKey.DPAD_LEFT); held("↓", AndroidKey.DPAD_DOWN); held("→", AndroidKey.DPAD_RIGHT)
-                held("PGDN", AndroidKey.PAGE_DOWN)
+                held("Page down", AndroidKey.PAGE_DOWN)
             },
         )
     }
@@ -706,8 +709,8 @@ class MainActivity : Activity() {
         visibility = View.GONE
         elevation = dp(8).toFloat()
         background = GradientDrawable().apply {
-            setColor(0xFF2A3646.toInt()); cornerRadius = dp(10).toFloat()
-            setStroke(dp(1), 0xFF3D4C5E.toInt())
+            setColor(Look.PREVIEW_BG); cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), Look.PREVIEW_EDGE)
         }
         layoutParams = FrameLayout.LayoutParams(WRAP, WRAP)
     }
@@ -750,6 +753,9 @@ class MainActivity : Activity() {
         trackpad = TrackpadView(this).apply { setBackgroundColor(PAD_BG); onRawTouch = { usage.touch(it) } }
         root.addView(trackpad, FrameLayout.LayoutParams(MATCH, MATCH))
         root.pad = trackpad
+        fan = Fan(this, ::fanButtons, ::freePad) { usage.note(it) }
+        root.addView(fan, FrameLayout.LayoutParams(MATCH, MATCH))
+        trackpad.onPadFrame = { f -> fan.onFrame(f) { service?.submitPadFrame(it) } }
 
         statusBar = buildStatusBar()
         pendingCard = buildPendingCard()
@@ -785,6 +791,7 @@ class MainActivity : Activity() {
             topInset = top
             guardTop()
             val nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            navInset = nav
             statusBar.setPadding(dp(14), top + dp(8), dp(14), dp(10))
             dockPanel.appList.setPadding(0, top, 0, 0)
             for (p in panels()) p.setPadding(dp(8), dp(8), dp(8), dp(12) + nav)
@@ -820,15 +827,34 @@ class MainActivity : Activity() {
 
     private fun panels() = listOf(keyboardPanel, dockPanel)
 
+    /** Always in the same order, so the hand can learn it. The panel that is open closes. */
+    private fun fanButtons(): List<Fan.Button> {
+        fun toggle(p: Panel, icon: Int) = Fan.Button(icon, p.label, panel == p) { show(if (panel == p) Panel.SYSTEM_KEYBOARD else p) }
+        val stop = listening || !service?.pendingDictation.isNullOrBlank()
+        return listOf(
+            toggle(Panel.DOCK, R.drawable.ic_dock),
+            toggle(Panel.KEYBOARD, R.drawable.ic_keyboard),
+            Fan.Button(if (stop) R.drawable.ic_stop else R.drawable.ic_mic, micButton.contentDescription.toString(), stop) { toggleDictation() },
+        )
+    }
+
+    private fun freePad(): Pair<Float, Float>? {
+        if (locked() || menu.isShown || dockPanel.appList.isShown) return null
+        val top = statusBar.bottom + if (pendingCard.isShown) pendingCard.height else 0
+        val bottom = panels().firstOrNull { it.isShown }?.top ?: (root.height - navInset)
+        return top.toFloat() to bottom.toFloat()
+    }
+
     private fun buildDockPanel() = DockPanel(
         this, root, catalog, prefs,
         onOpen = { id ->
             val opened = service?.openApp(id) == true
-            if (!opened && !locked()) toast(if (service?.hasMonitor == true) "Couldn't open it" else "Connect a monitor first")
+            if (!opened && !locked()) toast(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
             opened
         },
-        onClose = { id -> service?.closeApp(id) { if (!it && !locked()) toast("Couldn't close it") } ?: toast("Connect a monitor first") },
-        onPlace = { if (service?.placeWindow(it) != true && !locked()) toast("No window to move") },
+        isOpen = { service?.isOpen(it) == true },
+        onQuit = { id -> service?.quitApp(id) { if (!it && !locked()) toast("Couldn't quit") } },
+        onPlace = { if (service?.placeWindow(it) != true && !locked()) toast("No window") },
         say = { toast(it) },
     )
 
@@ -882,9 +908,10 @@ class MainActivity : Activity() {
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
-        if (dockPanel.isShown) menuItem(R.drawable.ic_apps, "Apps") { dockPanel.openAppList() }
+        if (dockPanel.isShown) menuItem(R.drawable.ic_apps, "Applications") { dockPanel.openAppList() }
         menuItem(R.drawable.ic_notifications, "Notifications", enabled = service?.hasMonitor == true) { service?.openNotifications() }
-        menuItem(R.drawable.ic_lock, "Lock trackpad") { service?.setLocked(true) }
+        menuItem(R.drawable.ic_settings, "Quick settings", enabled = service != null) { service?.openQuickSettings() }
+        menuItem(R.drawable.ic_lock, "Lock") { service?.setLocked(true) }
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
             service?.applyUsageRecording()
@@ -900,7 +927,7 @@ class MainActivity : Activity() {
         menuCard.addView(View(this).apply { setBackgroundColor(ENGAGED) },
             LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(6), 0, 0) })
         menuCard.addView(TextView(this).apply {
-            text = "Topcase ${BuildConfig.VERSION_NAME.substringBefore('-')}"
+            text = "Topcase ${BuildConfig.VERSION_NAME}"
             setTextColor(MUTED); textSize = 12f
             setPadding(dp(16), dp(10), dp(16), dp(6))
         })
@@ -910,7 +937,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setMessage("Delete $size of logs?")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ -> usage.delete { toast("Logs deleted", Toast.LENGTH_SHORT) } }
+            .setPositiveButton("Delete") { _, _ -> usage.delete { toast("Deleted", Toast.LENGTH_SHORT) } }
             .show()
     }
 
@@ -936,7 +963,7 @@ class MainActivity : Activity() {
 
     private fun shareLogs() {
         val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
-        usage.export("topcase-usage-$stamp.zip") { file ->
+        usage.export("topcase-${BuildConfig.VERSION_NAME}-usage-$stamp.zip") { file ->
             if (file == null) return@export toast("Couldn't pack the logs")
             val uri = Uri.Builder().scheme("content").authority("$packageName.share").appendPath(file.name).build()
             val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
@@ -951,9 +978,9 @@ class MainActivity : Activity() {
         setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(HoldToUnlock(context, MUTED, KEY_BG, WARN) { service?.setLocked(false) },
+            addView(HoldToUnlock(context, Look.LOCK_ICON, Look.LOCK_TRACK, Look.LOCK_FILL) { service?.setLocked(false) },
                 LinearLayout.LayoutParams(dp(112), dp(112)))
-            addView(TextView(context).apply { text = "Hold to unlock"; setTextColor(MUTED); textSize = 14f },
+            addView(TextView(context).apply { text = "Hold to unlock"; setTextColor(Look.LOCK_ICON); textSize = 14f },
                 LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(20) })
         }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
     }

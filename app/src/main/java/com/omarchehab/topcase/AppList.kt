@@ -32,11 +32,11 @@ class AppList(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(10)) // the back arrow is where the menu icon was
             addView(ImageButton(context).apply {
-                setImageResource(R.drawable.ic_back); setColorFilter(Look.MUTED); contentDescription = "Close apps"
+                setImageResource(R.drawable.ic_back); setColorFilter(Look.MUTED); contentDescription = "Close applications"
                 background = null; isFocusable = false
                 setOnClickListener { close() }
             }, LayoutParams(dp(48), dp(48)))
-            addView(TextView(context).apply { text = "Apps"; setTextColor(Look.TEXT); textSize = 16f; setPadding(dp(6), 0, 0, 0) })
+            addView(TextView(context).apply { text = "Applications"; setTextColor(Look.TEXT); textSize = 16f; setPadding(dp(6), 0, 0, 0) })
         })
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
     }

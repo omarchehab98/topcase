@@ -10,6 +10,7 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
@@ -30,6 +31,7 @@ import com.omarchehab.topcase.core.DictationBuffer
 import com.omarchehab.topcase.core.DictationSpan
 import com.omarchehab.topcase.core.DisplayInfo
 import com.omarchehab.topcase.core.MonitorPicker
+import com.omarchehab.topcase.core.OpenApps
 import com.omarchehab.topcase.core.GestureAction
 import com.omarchehab.topcase.core.GestureRecognizer
 import com.omarchehab.topcase.core.InputPipeline
@@ -133,6 +135,7 @@ class TopcaseService : AccessibilityService() {
     private fun teardown() {
         if (instance === this) instance = null
         topEdge.set(0) {}
+        if (lookerThread.isAlive) lookerThread.quitSafely()
         if (::displayManager.isInitialized) runCatching { displayManager.unregisterDisplayListener(displayListener) }
         if (::overlay.isInitialized) runCatching { overlay.detach() }
     }
@@ -198,8 +201,38 @@ class TopcaseService : AccessibilityService() {
         return windows.place(display.id, display.width, place)
     }
 
-    /** Closes an app on the monitor. [done] gets whether that worked. */
-    fun closeApp(id: String, done: (Boolean) -> Unit) {
+    private val openApps = OpenApps()
+    private val lookerThread = HandlerThread("topcase-windows")
+    private val looker by lazy { Handler(lookerThread.apply { start() }.looper) }
+    private val look = Runnable { lookAtWindows() }
+
+    /** The home screen lies behind every window, so it never covers one. */
+    private val homes by lazy {
+        listOf(Intent.CATEGORY_HOME, Intent.CATEGORY_SECONDARY_HOME).flatMap {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0)
+        }.mapTo(HashSet()) { it.activityInfo.packageName }
+    }
+
+    fun isOpen(id: String) = ComponentName.unflattenFromString(id)?.packageName.orEmpty() in openApps
+
+    /** Not on the main thread: an app that hangs would hold up the trackpad. */
+    private fun lookAtWindows() {
+        val display = targetDisplayId
+        if (display == INVALID) return
+        val found = runCatching { windows.on(display).filter { it.app !in homes } }.getOrNull() ?: return
+        main.post { if (display == targetDisplayId) openApps.see(found) }
+    }
+
+    private fun lookSoon() {
+        looker.removeCallbacks(look)
+        looker.postDelayed(look, LOOK_MS)
+    }
+
+    /** The phone's own, where Android's screen recorder is. A swipe can't open them while Topcase is open. */
+    fun openQuickSettings() = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+
+    /** Quits an app on the monitor. [done] gets whether that worked. */
+    fun quitApp(id: String, done: (Boolean) -> Unit) {
         val app = ComponentName.unflattenFromString(id)?.packageName
         if (app == null || !hasMonitor || lock.isLocked) return done(false)
         leaveClickedField()
@@ -740,7 +773,9 @@ class TopcaseService : AccessibilityService() {
             overlay.moveTo(p.x, p.y)
         } else {
             overlay.detach()
+            openApps.clear()
         }
+        lookSoon()
         notifyState()
     }
 
@@ -759,17 +794,20 @@ class TopcaseService : AccessibilityService() {
         main.post { onState?.invoke(s) }
     }
 
-    /** Scroll events are the only ones requested, and only while recording usage. */
+    /** Asks for word of windows coming and going and, only while recording usage, of scrolling. */
     fun applyUsageRecording() {
         val info = serviceInfo ?: return
         val on = usage.enabled
-        info.eventTypes = if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOWS_CHANGED or (if (on) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0)
         info.notificationTimeout = if (on) 0 else 100
         serviceInfo = info
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) usage.scrolled(event)
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> usage.scrolled(event)
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> lookSoon()
+        }
     }
     override fun onInterrupt() {}
 
@@ -780,6 +818,7 @@ class TopcaseService : AccessibilityService() {
         private const val FLUSH_TRIES = 10
         private const val CONNECT_MS = 250L
         private const val FIELD_MS = 400L
+        private const val LOOK_MS = 200L
         private const val CLOSE_RETRY_MS = 200L
         private const val CLOSE_TRIES = 15
         private const val PROVE_MS = 600L

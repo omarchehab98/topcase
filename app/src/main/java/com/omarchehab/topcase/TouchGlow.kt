@@ -35,7 +35,7 @@ class TouchGlow(density: Float) {
         Paint().apply {
             // A circle of radius 1, scaled when drawn.
             shader = RadialGradient(0f, 0f, 1f, intArrayOf(c, fade(c, 0.45f), fade(c, 0f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-            blendMode = BlendMode.PLUS
+            blendMode = if (Look.dark) BlendMode.PLUS else BlendMode.MULTIPLY // light on dark, ink on light
         }
     }
 
