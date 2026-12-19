@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 83 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 88 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -157,6 +157,10 @@ from a screen edge it couldn't move past, because a touch that doesn't move is a
 When the fingers lift while still moving, `GestureRecognizer` emits a `Fling` with their speed. Queued scrolling is
 dropped and the held touch leaves at that speed, so the app's own momentum takes over. `FlingBooster` makes short
 flicks gentler, long ones stronger, and speeds up repeated flicks in the same direction.
+
+Two fingers landing while content coasts (`coastMs`) catch it: a touch goes down under the pointer, which stops it.
+If they lift without scrolling on, the touch first moves a little there and back, because an app that had already
+stopped would take a still touch for a tap.
 
 ### Usage recording
 

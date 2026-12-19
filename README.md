@@ -74,6 +74,7 @@ the service is on, both the trackpad and keyboard work.
 | Two-finger tap | Right click |
 | Two-finger slide | Scroll |
 | Two-finger flick | Fling; flick again to go faster |
+| Two fingers down while it coasts | Stop it there, with the pointer over it |
 | Tap, then press again and slide | **Grab and drag** (move a window, select text, drag a file) |
 
 A soft light under your fingers shows what DeskPad made of the touch: gray for moving, blue for a click, purple
@@ -162,7 +163,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **83 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **88 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 

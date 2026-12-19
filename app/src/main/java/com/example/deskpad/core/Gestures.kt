@@ -23,6 +23,8 @@ sealed interface GestureAction {
     data class Move(val dx: Float, val dy: Float) : GestureAction
     data object LeftClick : GestureAction
     data object RightClick : GestureAction
+    /** A second finger landed; what it is for isn't known yet. */
+    data object TwoFingers : GestureAction
     data class Scroll(val dx: Float, val dy: Float) : GestureAction
     /** Fingers lifted at rest after scrolling. */
     data object ScrollEnd : GestureAction
@@ -72,14 +74,15 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     fun onFrame(frame: PadFrame): List<GestureAction> {
         val out = mutableListOf<GestureAction>()
         when (frame.phase) {
-            PadPhase.DOWN -> onDown(frame)
+            PadPhase.DOWN -> onDown(frame, out)
             PadPhase.MOVE -> onMove(frame, out)
             PadPhase.UP -> onUp(frame, out)
         }
         return out
     }
 
-    private fun onDown(frame: PadFrame) {
+    private fun onDown(frame: PadFrame, out: MutableList<GestureAction>) {
+        val hadTwo = active && twoFinger
         if (!active) {
             active = true
             scrollSpeed.reset()
@@ -99,6 +102,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             lastX = frame.x; lastY = frame.y
             dragArmed = false // multi-finger cancels a pending drag
         }
+        if (twoFinger && !hadTwo && !dragging) out += GestureAction.TwoFingers
     }
 
     private fun onMove(frame: PadFrame, out: MutableList<GestureAction>) {

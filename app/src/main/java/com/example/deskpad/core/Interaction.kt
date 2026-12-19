@@ -25,7 +25,7 @@ class InteractionTracker(private val slopPx: Float = GestureConfig().tapSlopPx) 
                 scrolled += abs(a.dx) + abs(a.dy)
                 if (scrolled > slopPx) current = Interaction.SCROLL
             }
-            GestureAction.ScrollEnd -> {}
+            GestureAction.ScrollEnd, GestureAction.TwoFingers -> {}
             is GestureAction.Fling -> current = Interaction.SCROLL
             GestureAction.DragStart, is GestureAction.DragMove, GestureAction.DragEnd -> current = Interaction.DRAG
         }

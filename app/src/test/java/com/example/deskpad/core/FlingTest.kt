@@ -50,6 +50,11 @@ class FlingTest {
         assertEquals(3600f, FlingBooster().boost(3000f, 900f, 0), 1f)
     }
 
+    @Test fun `coasting lasts about as long as recorded`() {
+        assertTrue(coastMs(5200f, 1.5875f) in 1500L..2000L) // content stopped 1.5 s after the lift
+        assertTrue(coastMs(1f, 1.5875f) < 500L)
+    }
+
     @Test fun `swipe starts at the cursor and moves at the asked speed`() {
         val s = FlingSwipe.at(1000f, -5000f, 1900f)
         assertEquals(FlingSwipe(1000f, 600f, 80), s)

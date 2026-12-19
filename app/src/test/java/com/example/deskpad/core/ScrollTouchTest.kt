@@ -73,6 +73,35 @@ class ScrollTouchTest {
         }
     }
 
+    private fun drain(t: ScrollTouch, out: MutableList<ScrollTouch.Piece>) { while (true) out += t.next() ?: break }
+
+    @Test fun `catching stops at once, never taps and ends where it began`() {
+        for (y in listOf(1f, 500f, 999f)) for (waits in 0..6) {
+            val t = touch(); t.catch(y); val out = mutableListOf(t.next()!!)
+            assertEquals(0f, out[0].toY - out[0].fromY, 0f)
+            repeat(waits) { out += t.next()!! }
+            t.end(); drain(t, out)
+            assertTrue(out.any { abs(it.toY - it.fromY) >= t.tapSlop })
+            assertEquals(out.first().fromY, out.last().toY, 0f)
+            assertEquals(1, out.count { it.lift })
+        }
+    }
+
+    @Test fun `a tap over before the touch went out still catches`() {
+        val t = touch(); t.fling(500f, 3000f); t.next(); t.catch(500f); t.end()
+        val out = mutableListOf<ScrollTouch.Piece>(); drain(t, out)
+        assertTrue(out.last().lift && out.size >= 4)
+        assertNull(t.next())
+    }
+
+    @Test fun `caught content can be scrolled or flung on without the wiggle`() {
+        val t = touch(); t.catch(500f); val out = mutableListOf(t.next()!!)
+        t.move(500f, -60f); out += t.next()!!
+        assertEquals(-60f, out[1].toY - out[1].fromY, 0f)
+        t.fling(500f, -3000f); drain(t, out)
+        assertEquals(3, out.size); assertTrue(out.last().lift)
+    }
+
     @Test fun `after a cancel the next scroll starts afresh`() {
         val t = touch(); t.move(500f, 60f); t.next(); t.cancelled()
         assertNull(t.next())

@@ -16,6 +16,7 @@ class InputPipelineTest {
         override fun button(displayId: Int, x: Float, y: Float, primary: Boolean, down: Boolean) {
             calls += Call("button", listOf(displayId, x, y, primary, down))
         }
+        override fun catchScroll(displayId: Int, x: Float, y: Float) { calls += Call("catch", emptyList()) }
         override fun scrollEnd() { calls += Call("scrollEnd", emptyList()) }
         override fun fling(displayId: Int, x: Float, y: Float, speed: Float) {
             calls += Call("fling", listOf(displayId, x, y, speed))
@@ -51,6 +52,22 @@ class InputPipelineTest {
         val (pipeline, sink) = build(LockController())
         pipeline.dispatch(2, GestureAction.Fling(-3000f, 1000f, 0), 0)
         assertEquals(-3600f, sink.calls.single { it.name == "fling" }.args.last() as Float, 1f)
+    }
+
+    @Test fun `two fingers stop a coasting scroll instead of right clicking`() {
+        val (pipeline, sink) = build(LockController())
+        pipeline.density = 1.5875f
+        pipeline.dispatch(2, GestureAction.Fling(-4900f, 488f, 1000), 1000)
+        pipeline.dispatch(2, GestureAction.Move(5f, 5f), 1400) // aiming meanwhile doesn't stop it
+        pipeline.dispatch(2, GestureAction.TwoFingers, 1800)
+        pipeline.dispatch(2, GestureAction.RightClick, 1900)
+        assertEquals(1, sink.calls.count { it.name == "catch" })
+        assertEquals(0, sink.calls.count { it.name == "button" })
+        // At rest, the same tap is a right click.
+        pipeline.dispatch(2, GestureAction.TwoFingers, 2500)
+        pipeline.dispatch(2, GestureAction.RightClick, 2600)
+        assertEquals(1, sink.calls.count { it.name == "catch" })
+        assertEquals(2, sink.calls.count { it.name == "button" })
     }
 
     @Test fun scrollForwards() {

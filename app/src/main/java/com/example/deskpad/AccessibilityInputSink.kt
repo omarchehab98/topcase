@@ -54,10 +54,11 @@ class AccessibilityInputSink(
     private var scrollStroke: StrokeDescription? = null // the touch held down on the monitor
     private var scrollStrokeX = 0f
 
-    fun setDisplayBounds(width: Float, height: Float) {
+    fun setDisplayBounds(width: Float, height: Float, density: Float) {
         boundsW = width
         boundsH = height
         scroll.height = height
+        scroll.tapSlop = 10 * density // Android's is 8dp
     }
 
     override fun moveCursor(displayId: Int, x: Float, y: Float) {
@@ -150,6 +151,12 @@ class AccessibilityInputSink(
     override fun scroll(displayId: Int, x: Float, y: Float, hScroll: Float, vScroll: Float) {
         scrollDisplayId = displayId; scrollX = x
         scroll.move(y, vScroll)
+        pumpScroll()
+    }
+
+    override fun catchScroll(displayId: Int, x: Float, y: Float) {
+        scrollDisplayId = displayId; scrollX = x
+        scroll.catch(y)
         pumpScroll()
     }
 

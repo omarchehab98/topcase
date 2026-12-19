@@ -37,7 +37,7 @@ class GestureRecognizerTest {
             PadFrame(PadPhase.DOWN, 2, 100f, 100f, 10),
             PadFrame(PadPhase.UP, 0, 101f, 101f, 60),
         )
-        assertEquals(listOf(GestureAction.RightClick), out)
+        assertEquals(listOf(GestureAction.TwoFingers, GestureAction.RightClick), out)
     }
 
     @Test fun twoFingerDragIsScroll() {

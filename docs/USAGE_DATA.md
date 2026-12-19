@@ -50,6 +50,11 @@ feels better, so a change to pointer or scroll feel is still a trial: say so and
 - Small aims overshot: to land 29 px of finger travel away in a chat app took 499 px and four reversals. 0.9 replaces
   the constant 1.4 gain with a curve from 0.6 to 1.8.
 
+### 0.9
+
+Too short to compare aiming. After a flick, two fingers rested on the pad for a second while the page coasted on
+under them. 0.9.1 stops it as they land, not on a tap, which that second was too long to be.
+
 ## Known limits
 
 - Targets are read at most once a second, up to 800 elements or 200 ms, so a busy page can be incomplete and

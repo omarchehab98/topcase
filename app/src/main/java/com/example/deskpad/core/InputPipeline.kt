@@ -11,6 +11,11 @@ class InputPipeline(
 ) {
     private val booster = FlingBooster()
     private val curve = PointerCurve()
+    private var coastsUntil = 0L
+    private var caught = false // the two fingers now on the pad stopped a coasting scroll
+
+    /** Of the monitor, to tell how long a fling coasts there. */
+    var density = 1f
 
     fun dispatch(displayId: Int, action: GestureAction, timeMs: Long) {
         if (lock.isLocked) return
@@ -22,7 +27,13 @@ class InputPipeline(
             GestureAction.LeftClick -> click(displayId, primary = true)
             GestureAction.RightClick -> {
                 sink.scrollEnd() // two fingers may have jittered
-                click(displayId, primary = false)
+                if (!caught) click(displayId, primary = false)
+            }
+            GestureAction.TwoFingers -> {
+                caught = timeMs < coastsUntil
+                coastsUntil = 0L
+                val p = cursor.positionFor(displayId)
+                if (caught) sink.catchScroll(displayId, p.x, p.y)
             }
             is GestureAction.Scroll -> {
                 val p = cursor.positionFor(displayId)
@@ -31,7 +42,9 @@ class InputPipeline(
             GestureAction.ScrollEnd -> sink.scrollEnd()
             is GestureAction.Fling -> {
                 val p = cursor.positionFor(displayId)
-                sink.fling(displayId, p.x, p.y, booster.boost(action.vy, action.travel, action.timeMs))
+                val speed = booster.boost(action.vy, action.travel, action.timeMs)
+                coastsUntil = timeMs + coastMs(speed, density)
+                sink.fling(displayId, p.x, p.y, speed)
             }
             GestureAction.DragStart -> {
                 val p = cursor.positionFor(displayId)

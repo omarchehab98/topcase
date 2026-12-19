@@ -1,6 +1,8 @@
 package com.example.deskpad.core
 
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.sign
 
 /** Vertical finger speed over the last moments of a scroll, so lifting the fingers can fling. */
@@ -84,4 +86,13 @@ data class FlingSwipe(val fromY: Float, val toY: Float, val durationMs: Long) {
         private const val SHORT_MS = 50L
         private const val MAX_BACK = 150f
     }
+}
+
+/**
+ * How long content coasts after a fling at [speed] px/s: Android's own formula (OverScroller), plus time
+ * for the fling to get going.
+ */
+fun coastMs(speed: Float, density: Float): Long {
+    val friction = 0.015f * 9.80665f * 39.37f * 160f * density * 0.84f
+    return (1000 * exp(ln(0.35f * abs(speed) / friction) / 1.358f)).toLong() + 400L
 }

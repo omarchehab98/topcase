@@ -567,10 +567,11 @@ class DeskPadA11yService : AccessibilityService() {
         targetDisplayId = external?.id ?: INVALID
         if (external != null) {
             cursor.setBounds(external.id, Bounds(external.width.toFloat(), external.height.toFloat()))
-            sink.setDisplayBounds(external.width.toFloat(), external.height.toFloat())
             displayManager.getDisplay(external.id)?.let {
                 overlay.attach(it)
                 val m = DisplayMetrics().also { m -> @Suppress("DEPRECATION") it.getRealMetrics(m) }
+                sink.setDisplayBounds(external.width.toFloat(), external.height.toFloat(), m.density)
+                pipeline.density = m.density
                 usage.display(external.width, external.height, m.density)
             }
             // Do NOT re-centre here — setBounds preserves the current position across refreshes.

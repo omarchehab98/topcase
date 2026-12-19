@@ -21,6 +21,12 @@ class ScrollTouch {
     private var ending = false
     private var fling: Float? = null // speed to let go at
     private var heldY: Float? = null
+    private var catching = false
+    private var still = false     // the held touch hasn't moved yet, so letting go would be a tap
+    private var wiggleBack = 0f
+
+    /** Further than an app allows a tap to move, in px of the monitor. */
+    var tapSlop = 16f
 
     fun move(cursorY: Float, dy: Float) {
         this.cursorY = cursorY
@@ -28,8 +34,15 @@ class ScrollTouch {
         queued += dy
     }
 
+    /** Stops coasting content by touching it, and keeps hold of it until [end] or [fling]. */
+    fun catch(cursorY: Float) {
+        cancelQueued()
+        this.cursorY = cursorY
+        if (heldY == null) catching = true
+    }
+
     fun end() {
-        if (heldY == null) queued = 0f else ending = true
+        if (heldY == null && !catching) queued = 0f else ending = true
     }
 
     fun fling(cursorY: Float, speed: Float) {
@@ -40,13 +53,24 @@ class ScrollTouch {
 
     /** The system took the touch away, for a click or another gesture. */
     fun cancelled() {
-        queued = 0f; fling = null; ending = false; heldY = null
+        cancelQueued()
+        heldY = null; catching = false; still = false; wiggleBack = 0f
+    }
+
+    private fun cancelQueued() {
+        queued = 0f; fling = null; ending = false
     }
 
     fun next(): Piece? {
         val from = heldY
         val speed = fling
         if (from == null) {
+            if (catching) {
+                catching = false
+                still = true
+                heldY = clamp(cursorY)
+                return Piece(clamp(cursorY), clamp(cursorY), SEGMENT_MS, false)
+            }
             ending = false
             if (speed != null) {
                 fling = null
@@ -58,14 +82,18 @@ class ScrollTouch {
             val room = if (dir > 0) height - 1f - cursorY else cursorY - 1f
             return follow(clamp(cursorY - dir * (MIN_ROOM - room).coerceAtLeast(0f)))
         }
+        if (wiggleBack != 0f) return step(from, from + wiggleBack).also { wiggleBack = 0f }
         if (speed != null) {
             val to = from + speed * FLING_MS / 1000f
-            if (to != clamp(to)) return letGo(from) // no room to speed up, so flick from the cursor next
+            if (to != clamp(to)) return if (still) wiggle(from) else letGo(from) // no room to speed up, so flick from the cursor next
             fling = null
             heldY = null
+            still = false
             return Piece(from, to, FLING_MS, true)
         }
-        if (abs(clamp(from + queued) - from) >= 1f) return follow(from)
+        if (abs(clamp(from + queued) - from) >= (if (still) tapSlop else 1f)) return follow(from)
+        // Caught, and not scrolled on: a small move there and back, so it can't be taken for a tap or long press.
+        if (still) return wiggle(from)
         if (ending) {
             ending = false; queued = 0f
             return letGo(from)
@@ -78,6 +106,18 @@ class ScrollTouch {
     private fun follow(from: Float): Piece {
         val to = clamp(from + queued.coerceIn(-MAX_STEP, MAX_STEP))
         queued -= to - from
+        still = false
+        return step(from, to)
+    }
+
+    private fun wiggle(from: Float): Piece {
+        val by = if (from + tapSlop <= height - 1f) tapSlop else -tapSlop
+        still = false
+        wiggleBack = -by
+        return step(from, from + by)
+    }
+
+    private fun step(from: Float, to: Float): Piece {
         heldY = to
         return Piece(from, to, SEGMENT_MS, false)
     }
