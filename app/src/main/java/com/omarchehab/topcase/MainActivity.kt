@@ -910,7 +910,6 @@ class MainActivity : Activity() {
         menuCard.removeAllViews()
         if (dockPanel.isShown) menuItem(R.drawable.ic_apps, "Applications") { dockPanel.openAppList() }
         menuItem(R.drawable.ic_notifications, "Notifications", enabled = service?.hasMonitor == true) { service?.openNotifications() }
-        menuItem(R.drawable.ic_settings, "Quick settings", enabled = service != null) { service?.openQuickSettings() }
         menuItem(R.drawable.ic_lock, "Lock") { service?.setLocked(true) }
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)

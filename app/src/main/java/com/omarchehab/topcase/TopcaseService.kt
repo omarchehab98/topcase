@@ -228,9 +228,6 @@ class TopcaseService : AccessibilityService() {
         looker.postDelayed(look, LOOK_MS)
     }
 
-    /** The phone's own, where Android's screen recorder is. A swipe can't open them while Topcase is open. */
-    fun openQuickSettings() = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-
     /** Quits an app on the monitor. [done] gets whether that worked. */
     fun quitApp(id: String, done: (Boolean) -> Unit) {
         val app = ComponentName.unflattenFromString(id)?.packageName
