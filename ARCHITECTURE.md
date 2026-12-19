@@ -28,12 +28,11 @@ com.omarchehab.topcase
 ├── core/                     ← pure Kotlin. NO android.* imports. JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
-│   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by pause
+│   ├── InputPipeline.kt      GestureAction → InputSink calls
 │   ├── InputSink.kt          the interface the pipeline drives (implemented by the Android layer)
 │   ├── PointerController.kt   pointer position per display, clamped to bounds
 │   ├── PointerCurve.kt       pointer gain by finger speed: precise when slow, far when fast
 │   ├── ScrollTouch.kt        plans a two-finger scroll as one held touch
-│   ├── PauseController.kt    whether input reaches the monitor
 │   ├── MonitorPicker.kt      which display is the monitor
 │   ├── KeyMapper.kt          character/modifier mapping helpers
 │   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
@@ -63,11 +62,11 @@ com.omarchehab.topcase
     ├── AppList.kt             all apps, full screen
     ├── AppCatalog.kt          the phone's apps and icons
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it or its corners
-    └── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, menu, pause
+    └── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, menu
 ```
 
 Everything in `core/` is framework-free, so `./gradlew testDebugUnitTest` exercises the gesture
-recognition, pointer math, pause gating, and pipeline routing with plain JUnit — no emulator, no
+recognition, pointer math and pipeline routing with plain JUnit — no emulator, no
 Robolectric. `tools/uicheck/run.sh` draws and taps through the screens separately.
 
 ## Data flow
@@ -77,8 +76,8 @@ One finger stroke on the phone becomes an action on the desktop through a short 
 ```
 TrackpadView          GestureRecognizer        InputPipeline           AccessibilityInputSink
 (MotionEvent)   ─▶    (PadFrame stream)   ─▶   (GestureAction)   ─▶    (dispatchGesture to displayId)
-                       recognizes tap/                gated by                pointer overlay +
-                       drag/scroll/click              PauseController         touch gestures
+                       recognizes tap/                                        pointer overlay +
+                       drag/scroll/click                                      touch gestures
 ```
 
 1. **`TrackpadView`** turns each `MotionEvent` into a framework-free `PadFrame`
@@ -86,7 +85,7 @@ TrackpadView          GestureRecognizer        InputPipeline           Accessibi
 2. **`GestureRecognizer`** consumes the frame stream and emits semantic `GestureAction`s:
    `Move`, `LeftClick`, `RightClick`, `Scroll`, `DragStart/DragMove/DragEnd`.
 3. **`InputPipeline`** translates each action into `InputSink` calls, advancing the
-   `PointerController` and **gating everything through `PauseController`** (paused ⇒ no-op).
+   `PointerController`.
 4. **`AccessibilityInputSink`** (the sink) performs the real work: it repositions the
    `PointerOverlay` and dispatches touch gestures to the monitor `displayId`.
 
@@ -195,13 +194,6 @@ There is no OS mouse pointer on the desktop, so Topcase draws its own. `PointerO
 `PointerView` paints the pointer. This needs no "draw over other apps" permission. `PointerController`
 keeps the position and must **preserve it across display changes** (don't re-center on every
 `onDisplayChanged`).
-
-## Pause
-
-`PauseController` is a single boolean gate that `InputPipeline` checks before dispatching anything;
-the keyboard methods check it too. While paused, no gesture or keystroke reaches the desktop, and
-`MainActivity` covers the screen with a black screen. Resuming is a deliberate **press-and-hold** so an accidental
-tap can't re-enable input.
 
 ## Permissions summary
 

@@ -26,7 +26,6 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Quit | Close an app's windows on the monitor | close app |
 | Rest | A finger kept still on the trackpad | long press |
 | Fan | The buttons that open around a resting finger | radial menu |
-| Pause, resume | The trackpad and keys do nothing until a hold resumes them. It protects nothing | lock, unlock |
 | Feedback | What the person tells the project, as a GitHub issue | |
 | Dictation | Speaking instead of typing | voice |
 | Usage, log | What is recorded, when the user turns it on; the file it is in | |

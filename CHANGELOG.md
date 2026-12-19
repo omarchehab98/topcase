@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5
+Pause and I are parting ways. It was renamed, rebranded and given its own screen, and it still didn't stick. Thank you for your service, Pause.
+In other news, Feedback moved desks and now sits with Record usage. Synergy. 🪑
+
 ## 1.4
 I did a 360 review of myself and let go of everything that didn't fit my values. Recordings no longer note your apps or your buttons.
 Dictation never leaves the phone. And my five-year plan to read your whole screen? Deleted. Saying no is a feature. 🧘

@@ -63,11 +63,6 @@ object Look {
     val SCROLLING get() = now.scrolling.toInt()
     val DRAGGING get() = now.dragging.toInt()
 
-    // The paused screen is dark by day too: nothing is going on.
-    val PAUSED_ICON = night.muted.toInt()
-    val PAUSED_TRACK = night.keyBg.toInt()
-    val PAUSED_FILL = night.clicking.toInt()
-
     private fun mix(a: Int, b: Int, t: Float): Int {
         fun part(shift: Int) = ((a ushr shift and 255) * (1 - t) + (b ushr shift and 255) * t).toInt() shl shift
         return (255 shl 24) or part(16) or part(8) or part(0)

@@ -27,7 +27,7 @@ The first two are limits. The rest are weighed against each other.
 ## Design system: one living surface
 
 The phone is still until touched. Light is how it answers: light on dark at night, ink on paper by day. It follows the
-phone's theme and has no setting of its own; only the paused screen is always dark. `LivingSurface` gives every control this
+phone's theme and has no setting of its own. `LivingSurface` gives every control this
 behavior, so nothing needs its own.
 
 **Light.** Every finger glows, wherever it is. It shines over everything, the Dock included. On the pad

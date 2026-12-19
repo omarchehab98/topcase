@@ -26,33 +26,33 @@ class InputPipelineTest {
         }
     }
 
-    private fun build(pause: PauseController): Pair<InputPipeline, FakeInputSink> {
+    private fun build(): Pair<InputPipeline, FakeInputSink> {
         val sink = FakeInputSink()
         val pointer = PointerController().apply { setBounds(2, Bounds(1000f, 1000f)) }
-        return InputPipeline(sink, pointer, pause) to sink
+        return InputPipeline(sink, pointer) to sink
     }
 
     @Test fun moveForwardsToCursor() {
-        val (pipeline, sink) = build(PauseController())
+        val (pipeline, sink) = build()
         pipeline.dispatch(2, GestureAction.Move(10f, 0f), 0)
         assertEquals(1, sink.calls.count { it.name == "movePointer" })
     }
 
     @Test fun leftClickIsButtonDownThenUp() {
-        val (pipeline, sink) = build(PauseController())
+        val (pipeline, sink) = build()
         pipeline.dispatch(2, GestureAction.LeftClick, 0)
         val downs = sink.calls.filter { it.name == "button" }.map { it.args[4] }
         assertEquals(listOf(true, false), downs)
     }
 
     @Test fun flingForwards() {
-        val (pipeline, sink) = build(PauseController())
+        val (pipeline, sink) = build()
         pipeline.dispatch(2, GestureAction.Flick(-3000f, 1000f, 0), 0)
         assertEquals(-3600f, sink.calls.single { it.name == "flick" }.args.last() as Float, 1f)
     }
 
     @Test fun `two fingers stop a coasting scroll instead of right clicking`() {
-        val (pipeline, sink) = build(PauseController())
+        val (pipeline, sink) = build()
         pipeline.density = 1.5875f
         pipeline.dispatch(2, GestureAction.Flick(-4900f, 488f, 1000), 1000)
         pipeline.dispatch(2, GestureAction.Move(5f, 5f), 1400) // aiming meanwhile doesn't stop it
@@ -68,17 +68,9 @@ class InputPipelineTest {
     }
 
     @Test fun scrollForwards() {
-        val (pipeline, sink) = build(PauseController())
+        val (pipeline, sink) = build()
         pipeline.dispatch(2, GestureAction.Scroll(0f, 20f), 0)
         assertEquals(1, sink.calls.count { it.name == "scroll" })
     }
 
-    @Test fun pausedDropsEveryAction() {
-        val pause = PauseController().apply { pause() }
-        val (pipeline, sink) = build(pause)
-        pipeline.dispatch(2, GestureAction.Move(10f, 0f), 0)
-        pipeline.dispatch(2, GestureAction.LeftClick, 0)
-        pipeline.dispatch(2, GestureAction.Scroll(0f, 20f), 0)
-        assertTrue("paused pipeline must not call the sink", sink.calls.isEmpty())
-    }
 }

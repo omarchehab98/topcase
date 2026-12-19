@@ -38,13 +38,12 @@ import com.omarchehab.topcase.core.InputPipeline
 import com.omarchehab.topcase.core.KeyMapper
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.PadFrame
-import com.omarchehab.topcase.core.PauseController
 import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.TextEdit
 
 /**
  * The hub. As an enabled AccessibilityService it runs whenever the user has
- * turned it on in Settings, and it: owns the pure pipeline (gesture → pointer → pause → sink), draws
+ * turned it on in Settings, and it: owns the pure pipeline (gesture → pointer → sink), draws
  * the pointer on the monitor, tracks which display is the monitor, and dispatches gestures.
  * The UI ([MainActivity]) feeds it pad frames via [instance].
  *
@@ -54,12 +53,11 @@ import com.omarchehab.topcase.core.TextEdit
  */
 class TopcaseService : AccessibilityService() {
 
-    data class State(val monitor: DisplayInfo?, val paused: Boolean)
+    data class State(val monitor: DisplayInfo?)
 
     var onState: ((State) -> Unit)? = null
         set(value) { field = value; value?.invoke(currentState()) }
 
-    private val pause = PauseController()
     private val pointer = PointerController()
     private val gestures = GestureRecognizer()
     private val monitors = MonitorPicker()
@@ -72,7 +70,7 @@ class TopcaseService : AccessibilityService() {
     private lateinit var displayManager: DisplayManager
     private val main = Handler(Looper.getMainLooper())
 
-    /** Called when the user clicks, types or pauses, any of which ends a dictation in progress. */
+    /** Called when the user clicks or types, either of which ends a dictation in progress. */
     var onManualInput: (() -> Unit)? = null
 
     /** Called once a click on the monitor has had time to focus a field. */
@@ -112,7 +110,7 @@ class TopcaseService : AccessibilityService() {
         super.onServiceConnected()
         overlay = PointerOverlay(this)
         sink = AccessibilityInputSink(this, overlay)
-        pipeline = InputPipeline(sink, pointer, pause)
+        pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { onClick?.invoke(it) }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
@@ -160,18 +158,12 @@ class TopcaseService : AccessibilityService() {
             }
             pipeline.dispatch(displayId, action, frame.timeMs)
             usage.action(frame.timeMs, action, pointer.positionFor(displayId))
-            if (action == GestureAction.LeftClick && !pending.isEmpty && !pause.isPaused) {
+            if (action == GestureAction.LeftClick && !pending.isEmpty) {
                 flushTries = 0
                 main.removeCallbacks(flushPending)
                 main.postDelayed(flushPending, FLUSH_RETRY_MS)
             }
         }
-    }
-
-    fun setPaused(paused: Boolean) {
-        if (paused) { manualInput(); sink.scrollEnd(); windows.stop(); pause.pause() } else pause.resume()
-        overlay.setDimmed(paused)
-        notifyState()
     }
 
     private val topEdge by lazy { TopEdgeGuard(this) }
@@ -191,7 +183,6 @@ class TopcaseService : AccessibilityService() {
     /** Moves the monitor's front window, or takes it to its next width there. Returns whether there was one. */
     fun placeWindow(place: Place): Boolean {
         val display = findMonitor() ?: return false
-        if (pause.isPaused) return false
         leaveClickedField()
         return windows.place(display, place)
     }
@@ -226,7 +217,7 @@ class TopcaseService : AccessibilityService() {
     /** Quits an app on the monitor. [done] gets whether that worked. */
     fun quitApp(id: String, done: (Boolean) -> Unit) {
         val app = ComponentName.unflattenFromString(id)?.packageName
-        if (app == null || !hasMonitor || pause.isPaused) return done(false)
+        if (app == null || !hasMonitor) return done(false)
         leaveClickedField()
         if (windows.close(targetDisplayId, app)) return done(true)
         // Behind other windows: bring it to the front first.
@@ -234,7 +225,7 @@ class TopcaseService : AccessibilityService() {
         var tries = CLOSE_TRIES
         fun retry() {
             main.postDelayed({
-                if (pause.isPaused || !hasMonitor) done(false)
+                if (!hasMonitor) done(false)
                 else if (windows.close(targetDisplayId, app)) done(true)
                 else if (--tries > 0) retry() else done(false)
             }, CLOSE_RETRY_MS)
@@ -245,7 +236,7 @@ class TopcaseService : AccessibilityService() {
     /** Opens an app on the monitor, or brings its window to the front there. */
     fun openApp(id: String): Boolean {
         val component = ComponentName.unflattenFromString(id) ?: return false
-        if (!hasMonitor || pause.isPaused) return false
+        if (!hasMonitor) return false
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         return try {
@@ -260,7 +251,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Opens a web page on the monitor, where there is room to read and type. Returns whether it could. */
     fun openLink(page: Intent): Boolean {
-        if (!hasMonitor || pause.isPaused) return false
+        if (!hasMonitor) return false
         return try {
             startActivity(Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle())
@@ -281,8 +272,6 @@ class TopcaseService : AccessibilityService() {
         followFocus = true
         stale = true
     }
-
-    val isPaused: Boolean get() = pause.isPaused
 
     // ---- input focus and the system keyboard ----
 
@@ -350,7 +339,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Write the recognizer's current guess for this utterance, replacing its previous guess. */
     fun dictate(words: String, final: Boolean) {
-        if (!pause.isPaused && words.isNotBlank()) {
+        if (words.isNotBlank()) {
             dropProof()
             val n = targetField()
             if (!pending.isEmpty || (n == null && inputConnection() == null)) {
@@ -387,7 +376,7 @@ class TopcaseService : AccessibilityService() {
      * up, the words stay pending.
      */
     private fun tryFlush() {
-        if (pending.isEmpty || pause.isPaused) return
+        if (pending.isEmpty) return
         val last = ++flushTries >= FLUSH_TRIES
         val n = targetField() ?: focusedNode()?.takeIf { it.isEditable }?.also { followFocus = true }
         val ready = if (n != null) n.isFocused || last else inputConnection() != null
@@ -443,7 +432,7 @@ class TopcaseService : AccessibilityService() {
                 if (mine != proof) return@postDelayed
                 val typed = unproven.toString()
                 unproven.clear()
-                if (pause.isPaused || typed.isEmpty() || !n.refresh()) return@postDelayed
+                if (typed.isEmpty() || !n.refresh()) return@postDelayed
                 val arrived = currentText(n) != before.text
                 direct[app] = arrived
                 if (!arrived) write(n, before.insert(typed))
@@ -464,7 +453,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Whether the field wants the next letter to be a capital. */
     fun wantsCapital(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || pause.isPaused) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val type = inputType()
         if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT || type and CAPS == 0) return false
         return (inputConnection()?.getCursorCapsMode(type) ?: 0) != 0
@@ -472,7 +461,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Turns a word and a space into the end of a sentence. Returns false if that doesn't fit here. */
     fun endSentence(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || pause.isPaused || !inProse) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !inProse) return false
         val ic = inputConnection() ?: return false
         val around = ic.getSurroundingText(2, 0, 0) ?: return false
         val before = around.text.take(around.selectionStart)
@@ -486,7 +475,6 @@ class TopcaseService : AccessibilityService() {
 
     /** Insert [insert] at the caret and push the buffer to the clicked desktop field. */
     fun typeText(insert: CharSequence): Boolean {
-        if (pause.isPaused) return false
         manualInput()
         val n = targetField()
         if (canTypeDirectly(n)) { typeDirectly(n, insert); return true }
@@ -497,7 +485,6 @@ class TopcaseService : AccessibilityService() {
 
     /** Delete the selection, or the char before the caret. */
     fun backspace(): Boolean {
-        if (pause.isPaused) return false
         manualInput()
         val n = targetField()
         if (canTypeDirectly(n)) {
@@ -557,7 +544,6 @@ class TopcaseService : AccessibilityService() {
      * field isn't focused yet, focuses it and retries once the input connection is up.
      */
     fun pressKey(keyCode: Int, modifiers: Set<Modifier>, onResult: (Boolean) -> Unit) {
-        if (pause.isPaused) return
         manualInput()
         dropProof()
         if (sendKey(keyCode, modifiers)) return onResult(true)
@@ -566,12 +552,11 @@ class TopcaseService : AccessibilityService() {
             return onResult(dpad(keyCode, modifiers))
         }
         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        main.postDelayed({ onResult(!pause.isPaused && sendKey(keyCode, modifiers)) }, IME_ENTER_RETRY_MS)
+        main.postDelayed({ onResult(sendKey(keyCode, modifiers)) }, IME_ENTER_RETRY_MS)
     }
 
     /** Press the key that types [c], e.g. for CTRL+C. */
     fun pressChar(c: Char, modifiers: Set<Modifier>, onResult: (Boolean) -> Unit) {
-        if (pause.isPaused) return
         if (modifiers == setOf(Modifier.CTRL) && c.lowercaseChar() in "cx") rememberSelection()
         val key = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(charArrayOf(c))
             ?.firstOrNull { it.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(it.keyCode) }
@@ -606,7 +591,6 @@ class TopcaseService : AccessibilityService() {
      *   3. click the app's own send/submit button — the fallback for fields with no editor action.
      */
     fun enter(): Boolean {
-        if (pause.isPaused) return false
         manualInput()
         dropProof()
         val n = targetField() ?: return sendKey(AndroidKey.ENTER, emptySet())
@@ -661,7 +645,6 @@ class TopcaseService : AccessibilityService() {
 
     /** Clipboard / selection actions: ACTION_COPY / ACTION_PASTE / ACTION_CUT. */
     fun editAction(actionId: Int): Boolean {
-        if (pause.isPaused) return false
         manualInput()
         dropProof()
         if (actionId != AccessibilityNodeInfo.ACTION_PASTE) rememberSelection()
@@ -682,7 +665,6 @@ class TopcaseService : AccessibilityService() {
     }
 
     fun selectAll(): Boolean {
-        if (pause.isPaused) return false
         manualInput()
         dropProof()
         val n = targetField() ?: return false
@@ -793,7 +775,7 @@ class TopcaseService : AccessibilityService() {
             }
         )
 
-    private fun currentState() = State(if (targetDisplayId == INVALID) null else findMonitor(), pause.isPaused)
+    private fun currentState() = State(if (targetDisplayId == INVALID) null else findMonitor())
 
     private fun notifyState() {
         val s = currentState()

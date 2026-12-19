@@ -41,10 +41,6 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     /** The keys press themselves, so a touch there only gets its light: a burst under each finger as it lands. */
     var keys: View? = null
 
-    /** Stays dark, while paused. */
-    var quiet = false
-        set(value) { field = value; if (value) { glow.clear(); invalidate() } }
-
     /** The warning on wandering from the pad onto a control. */
     var tick: () -> Unit = {
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
@@ -100,7 +96,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
             invalidate()
             return true
         }
-        if (!quiet) follow(e)
+        follow(e)
         return super.dispatchTouchEvent(e)
     }
 
@@ -177,7 +173,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     /** The light shines over everything, so a finger is never without it. */
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        if (!quiet && glow.draw(canvas, SystemClock.uptimeMillis())) postInvalidateOnAnimation()
+        if (glow.draw(canvas, SystemClock.uptimeMillis())) postInvalidateOnAnimation()
     }
 
     /** The topmost control at a point, or the pad, or null for something that takes no touches. */

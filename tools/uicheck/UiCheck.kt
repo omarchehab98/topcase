@@ -34,7 +34,7 @@ class UiCheck {
         val windows = DesktopWindows(svc, { _, _, _, _, _, _, _ -> drags++ }) { it.run() }
         val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
         for ((place, name) in listOf("CENTER" to "Maximize or restore window size", "LEFT" to "Resize app window left", "RIGHT" to "Resize app window right")) {
-            done.clear(); val found = windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found); windows.stop()
+            done.clear(); val found = windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found); DesktopWindows::class.java.getDeclaredField("move").apply { isAccessible = true }.set(windows, null)
         }
         assertEquals(0, drags)
         // the close button is the one after maximize, as Android reports them
@@ -88,9 +88,8 @@ class UiCheck {
         // joined to another window, it is parted first: full screen, then one drag
         go("LEFT"); chat = Rect(1280, 38, 2560, 1813); show(); snaps = 0; drags = 0
         assertEquals(0 to 853, go("LEFT")); assertEquals(1 to 1, snaps to drags); chat = null; show()
-        // a drag cut short ends it there, and pausing does too
+        // a drag cut short ends it there
         go("CENTER"); whole = false; drags = 0; assertEquals(427 to 2560, go("CENTER")); assertEquals(1, drags); whole = true
-        assertEquals(0 to 2560, go("CENTER")); drags = 0; press("CENTER"); windows.stop(); repeat(40) { idle(60) }; assertEquals(1, drags)
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
@@ -134,25 +133,20 @@ class UiCheck {
         assertFalse(says("field ready")); assertFalse(says("enable Topcase accessibility"))
         idle(1600) // activity picks up the service
         val u = UsageRecorder.get(a)
-        val paused = MainActivity::class.java.getDeclaredField("pausedOverlay").apply { isAccessible = true }.get(a) as View
-        paused.visibility = View.VISIBLE; idle(50)
-        val hold = byDesc("Hold to resume").single(); val label = all(root).first { it is TextView && it.text.toString() == "Hold to resume" } as TextView
-        assertEquals(1, label.lineCount); assertTrue(label.width >= label.paint.measureText("Hold to resume").toInt())
-        shot(root, "$name-paused"); ev(hold, 0, 50f); idle(400); shot(root, "$name-pausedheld"); ev(hold, 1, 50f); paused.visibility = View.GONE; idle(50)
         fun settle() { repeat(4) { Thread.sleep(60); idle(60) } }
         fun openMenu() { byDesc("Menu").single().performClick(); settle() }
         fun row(t: String) = all(root).first { it is TextView && it.isShown && it.text.toString() == t }
         fun press(t: String) { (row(t).parent as View).performClick(); settle() }
         openMenu(); assertTrue((row("Notifications").parent as View).isEnabled)
-        assertTrue(says("Pause")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
-        press("Record usage"); assertTrue(u.enabled); assertFalse(says("Pause")) // a choice closes the menu
+        assertTrue(says("Notifications")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
+        press("Record usage"); assertTrue(u.enabled); assertFalse(says("Notifications")) // a choice closes the menu
         openMenu(); for (t in listOf("Share logs", "Delete logs")) { val r = row(t).parent as View; assertFalse(r.isEnabled); assertTrue(r.alpha < 0.5f) } // recording, nothing yet
         assertTrue(says("On")); assertTrue(says("Topcase ${BuildConfig.VERSION_NAME}"))
         val dots = all(root).filterIsInstance<StatusDot>().filter { it.isShown }; assertEquals(2, dots.size); assertTrue(dots.all { it.blinking })
         val seen = (0..20).map { idle(70); dots.map { it.alpha } }; for (i in 0..1) { assertTrue("$seen", seen.minOf { it[i] } < 0.4f); assertTrue(seen.maxOf { it[i] } > 0.8f) }
-        fun status(ext: Boolean) { val d = if (ext) com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false) else null; MainActivity::class.java.declaredMethods.first { it.name == "renderState" }.apply { isAccessible = true }.invoke(a, TopcaseService.State(d, false)); idle(20) }
+        fun status(ext: Boolean) { val d = if (ext) com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false) else null; MainActivity::class.java.declaredMethods.first { it.name == "renderState" }.apply { isAccessible = true }.invoke(a, TopcaseService.State(d)); idle(20) }
         status(true); assertTrue(says("Recording")); shot(root, "$name-rec"); status(false); assertTrue(says("Connect a monitor")); assertTrue(u.enabled); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
-        assertFalse(says("Pause"))
+        assertFalse(says("Notifications"))
         val pad = all(root).filterIsInstance<TrackpadView>().single()
         ev(pad, 0); ev(pad, 2, 40f); ev(pad, 1, 40f); settle()
         openMenu(); shot(root, "$name-menu"); assertTrue((row("Share logs").parent as View).isEnabled); assertTrue((row("Delete logs").parent as View).isEnabled)
@@ -168,13 +162,13 @@ class UiCheck {
         sp.query(uri, null, null, null, null).use { it.moveToFirst(); assertEquals(got.size.toLong(), it.getLong(1)) }
         for (bad in listOf("..", "..%2F..%2Ffiles%2Fusage%2Fusage-000001.csv", "")) assertThrows(java.io.FileNotFoundException::class.java) { sp.openFile(android.net.Uri.parse("content://${uri.authority}/$bad"), "r") }
 
-        openMenu(); press("Delete logs"); assertFalse(says("Pause"))
+        openMenu(); press("Delete logs"); assertFalse(says("Notifications"))
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         dialog().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick(); settle(); openMenu(); assertTrue(says("Share logs"))
         press("Delete logs"); dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); settle()
         openMenu(); assertFalse((row("Share logs").parent as View).isEnabled); press("Record usage"); assertFalse(u.enabled)
         openMenu(); assertFalse(says("Share logs")); assertFalse(says("Delete logs")); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
-        assertFalse(says("Pause")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Ready")); assertFalse(says("Recording")); status(false)
+        assertFalse(says("Notifications")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Ready")); assertFalse(says("Recording")); status(false)
         svc.dictate("remind me to", false); svc.dictate("Remind me to call", true); svc.dictate("Sam tonight", false); idle(50)
         assertEquals("Remind me to call Sam tonight", svc.pendingDictation)
         assertTrue(says("Remind me to call Sam tonight")); assertTrue(says("Click a text field")); assertEquals(2, byDesc("Clear dictation").size)
@@ -236,7 +230,7 @@ class UiCheck {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0); idle(50)
         fun opened() = Shadows.shadowOf(a).nextStartedActivity?.action
-        for (t in listOf("Notifications", "Pause")) {
+        for (t in listOf("Notifications")) {
             all(root).first { it.contentDescription == "Menu" }.performClick(); repeat(4) { Thread.sleep(60); idle(60) }
             (all(root).first { it is TextView && it.isShown && it.text.toString() == t }.parent as View).performClick(); idle(50)
             assertEquals(t, android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, opened())
@@ -329,7 +323,7 @@ class UiCheck {
         fun places() = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription == "Add an application" && it.alpha > 0.3f }
         fun item(n: String) = all(root).filterIsInstance<android.widget.TextView>().firstOrNull { it.isShown && it.text.toString() == n }?.parent as View?
         fun menu() { one("Menu").performClick(); repeat(6) { Thread.sleep(40); idle(40) } }
-        menu(); item("Applications")!!; item("Pause")!!; a.onBackPressed(); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
+        menu(); item("Applications")!!; item("Feedback")!!; a.onBackPressed(); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
         fun tile(n: String) = all(root).filterIsInstance<AppList>().single().let { s -> all(s).first { it.contentDescription == n } }
         fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
         fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.8f, it.second) }
@@ -454,13 +448,6 @@ class UiCheck {
         carets = ""; touch(2, Triple(0, 120f, 160f)); assertTrue(carets, carets.isNotEmpty() && carets.all { it == '<' }); touch(1, Triple(0, 120f, 160f)); typed("")
         touch(0, one); touch(3, one); typed("") // taken away by the system
     }
-    @Test fun holdToResume() {
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get(); var n = 0
-        val h = HoldToResume(a, 1, 1, 1) { n++ }; val f = FrameLayout(a); a.setContentView(f); f.addView(h, 100, 100); idle(50)
-        ev(h, 0); idle(400); ev(h, 1); idle(900); assertEquals(0, n)
-        ev(h, 0); ev(h, 2, 900f); idle(900); ev(h, 1); assertEquals(0, n)
-        ev(h, 0); idle(700); assertEquals(1, n); idle(900); ev(h, 1); assertEquals(1, n)
-    }
     /** The whole menu: its order, Applications from any panel, and the two links, with a monitor, without, and with no browser. */
     private fun menu(name: String) {
         UsageRecorder::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
@@ -473,7 +460,7 @@ class UiCheck {
         fun texts() = all(scroll()).filterIsInstance<TextView>().map { it.text.toString() }.filter { it.isNotEmpty() && it != "Off" }
         fun press(t: String) { (all(root).first { it is TextView && it.isShown && it.text.toString() == t }.parent as View).performClick(); settle() }
         val version = "Topcase ${BuildConfig.VERSION_NAME}"; val repo = "https://github.com/omarchehab98/topcase"
-        open(); assertEquals(listOf("Notifications", "Applications", "Pause", "Feedback", "Record usage", version), texts()); shot(root, "$name-menu-short")
+        open(); assertEquals(listOf("Notifications", "Applications", "Feedback", "Record usage", version), texts()); shot(root, "$name-menu-short")
         val foot = all(root).first { it is TextView && it.text.toString() == version }.parent as View
         assertEquals((48 * a.resources.displayMetrics.density).toInt(), foot.height)
         a.onBackPressed()

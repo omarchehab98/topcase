@@ -63,7 +63,6 @@ class PointerOverlay(private val serviceContext: Context) {
         runCatching { wm.updateViewLayout(v, p) }
     }
 
-    fun setDimmed(dimmed: Boolean) = main.post { view?.setDimmed(dimmed) }
 
     fun detach() = main.post { detachNow() }
 

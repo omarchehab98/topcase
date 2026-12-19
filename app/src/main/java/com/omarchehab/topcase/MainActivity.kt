@@ -81,7 +81,6 @@ class MainActivity : Activity() {
     private var buffering = false // dictating with no text field to type into yet
     private var clipboardOpen = false
     private lateinit var dictation: Dictation
-    private lateinit var pausedOverlay: FrameLayout
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var dockPanel: DockPanel
     private val catalog by lazy { AppCatalog(applicationContext) }
@@ -264,8 +263,6 @@ class MainActivity : Activity() {
         if (!ready) yieldFocus(false)
         state = s
         refreshStatus()
-        root.quiet = s.paused
-        pausedOverlay.visibility = if (s.paused) View.VISIBLE else View.GONE
     }
 
     /** The dot is a red light while recording. The words still say if something needs doing first. */
@@ -291,8 +288,6 @@ class MainActivity : Activity() {
     }
 
     // ---- keyboard ----
-
-    private fun paused() = service?.isPaused == true
 
     // ---- dictation ----
 
@@ -344,7 +339,6 @@ class MainActivity : Activity() {
     private fun startDictation() {
         val svc = service
         when {
-            paused() -> Unit
             svc == null -> openAccessibilitySettings()
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
@@ -369,7 +363,6 @@ class MainActivity : Activity() {
     }
 
     private fun onKey(c: Char) {
-        if (paused()) return
         val ch = if (shift.on && c in 'a'..'z') c.uppercaseChar() else c
         val mods = takeModifiers()
         if (mods.isEmpty()) keyResult(service?.typeText(ch.toString()) == true)
@@ -404,7 +397,6 @@ class MainActivity : Activity() {
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
-        if (paused()) return
         if (!repeat) {
             heldModifiers = takeModifiers()
             if (shift.on && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
@@ -477,7 +469,7 @@ class MainActivity : Activity() {
 
         keysArea = KeySurface(this, previous = ::oddsAfter, moveCaret = { right ->
             lastLetter = null
-            if (!paused()) service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
+            service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
         })
         root.keys = keysArea
         for (r in extraKeyRows()) keysArea.addView(r)
@@ -541,7 +533,6 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = dp(4) }
         minHeight = dp(56)
         setOnClickListener {
-            if (paused()) return@setOnClickListener
             if (service?.typeText(clip) != true) toast("Click a text field")
             else showClipboard(false)
         }
@@ -611,7 +602,6 @@ class MainActivity : Activity() {
     /** On top of the clipboard. Copy and cut stay, so the new clip shows; paste goes back to typing. */
     private fun actionsRow() = row {
         fun action(label: String, run: () -> Boolean) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
-            if (paused()) return@specialKey
             if (!run()) toast("Click a text field")
             else if (label == "Paste") { lastLetter = null; showClipboard(false); autoShift() }
             else populateClips()
@@ -774,15 +764,12 @@ class MainActivity : Activity() {
         root.addView(dockPanel.menu, FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
 
-        // Above the keyboard panel so the bubble is never clipped by it; below the paused overlay.
+        // Above the keyboard panel so the bubble is never clipped by it.
         keyPreview = makeKeyPreview()
         root.addView(keyPreview)
 
         menu = buildMenu()
         root.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
-
-        pausedOverlay = buildPausedOverlay()
-        root.addView(pausedOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
         refreshPanel()
 
@@ -841,7 +828,7 @@ class MainActivity : Activity() {
     }
 
     private fun freePad(): Pair<Float, Float>? {
-        if (paused() || menu.isShown || dockPanel.appList.isShown) return null
+        if (menu.isShown || dockPanel.appList.isShown) return null
         val top = statusBar.bottom + if (pendingCard.isShown) pendingCard.height else 0
         val bottom = panels().firstOrNull { it.isShown }?.top ?: (root.height - navInset)
         return top.toFloat() to bottom.toFloat()
@@ -851,12 +838,12 @@ class MainActivity : Activity() {
         this, root, catalog, prefs,
         onOpen = { id ->
             val opened = service?.openApp(id) == true
-            if (!opened && !paused()) toast(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
+            if (!opened) toast(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
             opened
         },
         isOpen = { service?.isOpen(it) == true },
-        onQuit = { id -> service?.quitApp(id) { if (!it && !paused()) toast("Couldn't quit") } },
-        onPlace = { if (service?.placeWindow(it) != true && !paused()) toast("No window") },
+        onQuit = { id -> service?.quitApp(id) { if (!it) toast("Couldn't quit") } },
+        onPlace = { if (service?.placeWindow(it) != true) toast("No window") },
         say = { toast(it) },
     )
 
@@ -920,9 +907,8 @@ class MainActivity : Activity() {
             if (panel != Panel.DOCK) show(Panel.DOCK, say = false)
             dockPanel.openAppList()
         }
-        menuItem(R.drawable.ic_pause, "Pause") { service?.setPaused(true) ?: openAccessibilitySettings() }
-        menuItem(R.drawable.ic_feedback, "Feedback") { openLink("$REPO/issues") }
         menuDivider()
+        menuItem(R.drawable.ic_feedback, "Feedback") { openLink("$REPO/issues") }
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
             refreshStatus()
@@ -993,18 +979,6 @@ class MainActivity : Activity() {
             send.clipData = ClipData.newRawUri(file.name, uri) // carries the read permission to the share sheet
             startActivity(Intent.createChooser(send, null))
         }
-    }
-
-    /** Covers everything, so a paused phone is dark and has one thing to do. */
-    private fun buildPausedOverlay() = FrameLayout(this).apply {
-        setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(HoldToResume(context, Look.PAUSED_ICON, Look.PAUSED_TRACK, Look.PAUSED_FILL) { service?.setPaused(false) },
-                LinearLayout.LayoutParams(dp(112), dp(112)))
-            addView(TextView(context).apply { text = "Hold to resume"; setTextColor(Look.PAUSED_ICON); textSize = 14f },
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(20) })
-        }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
     }
 
     private fun iconButton(iconRes: Int, label: String, onClick: () -> Unit) = ImageButton(this).apply {

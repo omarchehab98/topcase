@@ -1,13 +1,11 @@
 package com.omarchehab.topcase.core
 
 /**
- * Translates [GestureAction]s into [InputSink] calls, tracking the pointer via [PointerController]
- * and gating everything through [PauseController]. While paused, [dispatch] is a no-op.
+ * Translates [GestureAction]s into [InputSink] calls, tracking the pointer via [PointerController].
  */
 class InputPipeline(
     private val sink: InputSink,
     private val pointer: PointerController,
-    private val pause: PauseController,
 ) {
     private val booster = FlickBooster()
     private val curve = PointerCurve()
@@ -21,7 +19,6 @@ class InputPipeline(
     var density = 1f
 
     fun dispatch(displayId: Int, action: GestureAction, timeMs: Long) {
-        if (pause.isPaused) return
         when (action) {
             is GestureAction.Move -> {
                 val p = move(displayId, action.dx, action.dy, timeMs)

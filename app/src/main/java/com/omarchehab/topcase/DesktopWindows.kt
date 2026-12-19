@@ -39,9 +39,6 @@ class DesktopWindows(
         return Move(monitor, place, front.window).also { move = it }.go(windows, Tiling(monitor.width, monitor.height).next(front.window, place))
     }
 
-    /** Leaves the window where it is. */
-    fun stop() { move = null }
-
     /** One press of a window button, carried through. It ends early if its window is no longer in front. */
     private inner class Move(private val monitor: DisplayInfo, private val place: Place, private val from: DeskWindow) {
         val startedMs = SystemClock.uptimeMillis()
