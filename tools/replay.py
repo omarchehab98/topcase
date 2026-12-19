@@ -8,11 +8,11 @@
 import csv, math, pathlib, re, sys
 from datetime import datetime
 
-core = pathlib.Path(__file__).parent.parent / "app/src/main/java/com/example/deskpad/core"
+core = pathlib.Path(__file__).parent.parent / "app/src/main/java/com/omarchehab/topcase/core"
 def const(file, name):
     return float(re.search(rf"val {name} = ([\d.]+)", (core / file).read_text())[1])
 C = {n: const("PointerCurve.kt", n) for n in ("SLOW", "FAST", "SLOW_SPEED", "FAST_SPEED", "SMOOTH_MS")}
-F = {n: const("Fling.kt", n) for n in ("SHORT_PX", "LONG_PX", "SHORT_GAIN", "LONG_GAIN")}
+F = {n: const("Flick.kt", n) for n in ("SHORT_PX", "LONG_PX", "SHORT_GAIN", "LONG_GAIN")}
 
 def gain(v):
     t = min(1, max(0, (v - C["SLOW_SPEED"]) / (C["FAST_SPEED"] - C["SLOW_SPEED"])))

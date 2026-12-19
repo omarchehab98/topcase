@@ -1,7 +1,8 @@
-# DeskPad
+# Topcase
 
-Personal fork.
+Personal app, grown from DeskPad.
 
+- Name things as in `docs/LANGUAGE.md`.
 - Read `docs/VISION.md` before changing behavior or UI, and `docs/USAGE_DATA.md` before touching recording or pointer/scroll feel.
 - UI/UX decisions are yours: the user delegated them. Decide, build, then say what you chose and why. Default to removing.
 - Ask first for: the INTERNET permission, recording any text (crash logs included), or sending anything off the phone.

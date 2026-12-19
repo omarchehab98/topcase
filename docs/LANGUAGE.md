@@ -1,0 +1,29 @@
+# Language
+
+One word per thing, in code, on screen and in docs. Add a word here before using a new one.
+
+| Word | Means | Not |
+|---|---|---|
+| Phone, monitor | The two screens. `display` only for Android's own ids and APIs | external display |
+| Trackpad | The part of the phone that moves the pointer. `pad` for short in code | touchpad |
+| Pointer | The arrow on the monitor | cursor |
+| Caret | Where typed text goes | cursor |
+| Tap, two-finger tap | What fingers do on the trackpad | |
+| Click, right click | What that does on the monitor | |
+| Press | A finger on a control of the phone | |
+| Scroll, flick | Two fingers moving; lifting while they still move | fling |
+| Coast | Content moving on after a flick | |
+| Drag | Moving something held, on the monitor or the Dock | |
+| Panel | What the bottom of the phone shows: the system keyboard, the Dock or the keyboard | keyboard mode |
+| Keyboard | Topcase's own. Otherwise say system keyboard, or Gboard | |
+| Dock | Pinned apps, recent apps and the window buttons | |
+| Slot | Room for one pinned app; an empty one is outlined | |
+| Pinned, recent | Put on the Dock by the user; there because it was opened last | |
+| App list | Every app, over the whole screen. "Apps" on screen | selector |
+| Place | Where a window goes: left half, full screen, right half | |
+| Menu | The card under the top left button. A Dock icon has its own | popover |
+| Lock | The trackpad does nothing until held to unlock | |
+| Dictation | Speaking instead of typing | voice |
+| Usage, log | What is recorded, when the user turns it on; the file it is in | |
+
+Usage logs keep the word `fling`, so old and new ones read alike.

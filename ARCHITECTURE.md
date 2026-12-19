@@ -1,41 +1,40 @@
-# DeskPad — Architecture
+# Topcase — Architecture
 
-This document explains how DeskPad is built, for contributors and the curious. For install/usage,
+This document explains how Topcase is built, for contributors and the curious. For install/usage,
 see [README.md](README.md). For where it is heading and why, see [docs/VISION.md](docs/VISION.md).
 
 ## The core idea
 
-DeskPad runs as a normal foreground app on the phone while driving a **different display** — the
-external monitor's Desktop-mode session. It needs a way to move a cursor, tap, drag, scroll, and
-edit text on that other display without adb, root, or Shizuku.
+Topcase runs as a normal foreground app on the phone while driving a **different display** — the
+monitor's Desktop-mode session. It needs a way to move a pointer, tap, drag, scroll, and
+edit text on that other display without root or a computer.
 
 The answer is an **`AccessibilityService`**. Once the user enables it in Settings, it can:
 
 - **dispatch touch gestures to a specific display** — `GestureDescription.Builder.setDisplayId()`
   (API 30+), the mechanism behind tap / drag / scroll;
-- **draw an overlay** on that display — a `TYPE_ACCESSIBILITY_OVERLAY` window renders the cursor;
+- **draw an overlay** on that display — a `TYPE_ACCESSIBILITY_OVERLAY` window renders the pointer;
 - **read and edit on-screen nodes** — `getWindowsOnAllDisplays()` plus `AccessibilityNodeInfo`
   actions handle the keyboard, finding the field you clicked and setting its text.
 
-This permission persists across reboots and needs no per-boot setup — the property that ruled out
-the earlier Shizuku prototype.
+This permission persists across reboots and needs no per-boot setup.
 
 ## Layout: a pure core with a thin Android shell
 
 The code splits along a hard boundary so the interesting logic is testable without a device.
 
 ```
-com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 109 JUnit tests.
+com.omarchehab.topcase
+├── core/                     ← pure Kotlin. NO android.* imports. 115 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
 │   ├── InputSink.kt          the interface the pipeline drives (implemented by the Android layer)
-│   ├── CursorController.kt   cursor position per display, clamped to bounds
+│   ├── PointerController.kt   pointer position per display, clamped to bounds
 │   ├── PointerCurve.kt       pointer gain by finger speed: precise when slow, far when fast
 │   ├── ScrollTouch.kt        plans a two-finger scroll as one held touch
 │   ├── LockController.kt     the freeze-all-input safety gate
-│   ├── DisplayTargetResolver resolves which display is the external one
+│   ├── MonitorPicker.kt      which display is the monitor
 │   ├── KeyMapper.kt          character/modifier mapping helpers
 │   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
 │   ├── ShiftState.kt         shift, caps lock and automatic capitals
@@ -44,11 +43,11 @@ com.example.deskpad
 │   └── Geometry.kt           Point, Bounds
 │
 └── (Android layer)           ← the only place android.* lives
-    ├── DeskPadA11yService.kt  the hub: owns the pipeline, tracks the display, does the keyboard
+    ├── TopcaseService.kt      the hub: owns the pipeline, tracks the display, does the keyboard
     ├── AccessibilityInputSink actually dispatches gestures (tap/drag/scroll) to the display
-    ├── CursorOverlay.kt       the overlay window on the external display
-    ├── CursorView.kt          draws the cursor
-    ├── TouchpadView.kt        captures phone touches → PadFrames
+    ├── PointerOverlay.kt       the overlay window on the monitor
+    ├── PointerView.kt          draws the pointer
+    ├── TrackpadView.kt        captures phone touches → PadFrames
     ├── LivingSurface.kt       the whole screen: who owns a touch, press feel, light
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
@@ -57,15 +56,14 @@ com.example.deskpad
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. close the app
-    ├── AppSelector.kt         all apps, full screen
+    ├── AppList.kt         all apps, full screen
     ├── AppCatalog.kt          the phone's apps and icons
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it
-    ├── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, lock button
-    └── DeskPadIme.kt          a bundled IME (not on the main path; see "Keyboard")
+    └── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, lock button
 ```
 
 Everything in `core/` is framework-free, so `./gradlew testDebugUnitTest` exercises the gesture
-recognition, cursor math, lock gating, and pipeline routing with plain JUnit — no emulator, no
+recognition, pointer math, lock gating, and pipeline routing with plain JUnit — no emulator, no
 Robolectric. `tools/uicheck/run.sh` draws and taps through the screens separately.
 
 ## Data flow
@@ -73,35 +71,35 @@ Robolectric. `tools/uicheck/run.sh` draws and taps through the screens separatel
 One finger stroke on the phone becomes an action on the desktop through a short pipeline:
 
 ```
-TouchpadView          GestureRecognizer        InputPipeline           AccessibilityInputSink
+TrackpadView          GestureRecognizer        InputPipeline           AccessibilityInputSink
 (MotionEvent)   ─▶    (PadFrame stream)   ─▶   (GestureAction)   ─▶    (dispatchGesture to displayId)
-                       recognizes tap/                gated by                cursor overlay +
+                       recognizes tap/                gated by                pointer overlay +
                        drag/scroll/click              LockController          touch gestures
 ```
 
-1. **`TouchpadView`** turns each `MotionEvent` into a framework-free `PadFrame`
+1. **`TrackpadView`** turns each `MotionEvent` into a framework-free `PadFrame`
    (phase, pointer count, x, y, time).
 2. **`GestureRecognizer`** consumes the frame stream and emits semantic `GestureAction`s:
    `Move`, `LeftClick`, `RightClick`, `Scroll`, `DragStart/DragMove/DragEnd`.
 3. **`InputPipeline`** translates each action into `InputSink` calls, advancing the
-   `CursorController` and **gating everything through `LockController`** (locked ⇒ no-op).
+   `PointerController` and **gating everything through `LockController`** (locked ⇒ no-op).
 4. **`AccessibilityInputSink`** (the sink) performs the real work: it repositions the
-   `CursorOverlay` and dispatches touch gestures to the external `displayId`.
+   `PointerOverlay` and dispatches touch gestures to the monitor `displayId`.
 
 The keyboard is a parallel path: `MainActivity`'s on-screen keys call methods on
-`DeskPadA11yService`, which edits the clicked desktop field directly (see below).
+`TopcaseService`, which edits the clicked desktop field directly (see below).
 
 ## Threading
 
 Everything runs on the **main thread**. Touch events and `DisplayManager` callbacks are delivered
-there, and `AccessibilityService.dispatchGesture` expects to be called there, so `CursorController`
+there, and `AccessibilityService.dispatchGesture` expects to be called there, so `PointerController`
 and the sink's gesture state are only ever touched from one thread — no locks. Gesture completion
 callbacks (`GestureResultCallback`) also fire on the main thread, which is what lets the scroll and
 drag state machines below stay lock-free.
 
 ## The load-bearing techniques
 
-These are the non-obvious parts that make DeskPad work on a second display. Each was validated
+These are the non-obvious parts that make Topcase work on a second display. Each was validated
 against a logging test surface on a real secondary display.
 
 ### Keyboard: typing into the field
@@ -173,8 +171,8 @@ plans it one piece at a time. A string of separate swipes doesn't work: the app 
 scroll went up to three times too far. The touch rests 110 ms before lifting for the same reason, and starts away
 from a screen edge it couldn't move past, because a touch that doesn't move is a tap.
 
-When the fingers lift while still moving, `GestureRecognizer` emits a `Fling` with their speed. Queued scrolling is
-dropped and the held touch leaves at that speed, so the app's own momentum takes over. `FlingBooster` makes short
+When the fingers lift while still moving, `GestureRecognizer` emits a `Flick` with their speed. Queued scrolling is
+dropped and the held touch leaves at that speed, so the app's own momentum takes over. `FlickBooster` makes short
 flicks gentler, long ones stronger, and speeds up repeated flicks in the same direction.
 
 Two fingers landing while content coasts (`coastMs`) catch it: a touch goes down under the pointer, which stops it.
@@ -188,11 +186,11 @@ As a gesture begins it notes the elements on the monitor (at most once a second,
 so a later click can be matched to what was aimed at. `core/UsageStore` splits and caps the files, and
 `ShareProvider` serves only the exported zip.
 
-### The cursor
+### The pointer
 
-There is no OS mouse pointer on the desktop, so DeskPad draws its own. `CursorOverlay` attaches a
-`TYPE_ACCESSIBILITY_OVERLAY` window to the external display (via `createDisplayContext`) and
-`CursorView` paints the pointer. This needs no "draw over other apps" permission. `CursorController`
+There is no OS mouse pointer on the desktop, so Topcase draws its own. `PointerOverlay` attaches a
+`TYPE_ACCESSIBILITY_OVERLAY` window to the monitor (via `createDisplayContext`) and
+`PointerView` paints the pointer. This needs no "draw over other apps" permission. `PointerController`
 keeps the position and must **preserve it across display changes** (don't re-center on every
 `onDisplayChanged`).
 
@@ -203,7 +201,7 @@ the keyboard methods check it too. When locked, no gesture or keystroke reaches 
 `MainActivity` covers the screen with a black lock screen. Unlock is a deliberate **press-and-hold** so an accidental
 tap can't re-enable input.
 
-## About `DeskPadIme`
+## About `TopcaseIme`
 
 The repo includes a small `InputMethodService`. It is **not** on the main typing path — typing goes
 through the accessibility service as described above, so users don't enable a keyboard. The IME is
@@ -216,5 +214,5 @@ key events); it is inert unless explicitly selected as the system keyboard.
   `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, observing **no** accessibility
   events except scrolling while the user records usage.
 - **RECORD_AUDIO** — requested the first time the mic button is used.
-- **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW`, root, or Shizuku.
+- **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW` or root.
 - The service and IME exports are gated by their system-only `BIND_*` signature permissions.

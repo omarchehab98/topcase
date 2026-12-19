@@ -1,4 +1,4 @@
-package com.example.deskpad
+package com.omarchehab.topcase
 import android.graphics.*
 import android.os.Looper
 import android.view.*
@@ -17,7 +17,7 @@ import java.io.File
 class UiCheck {
     /** Android 16's title bar: two parts offer the same three actions, do them, and answer false. */
     @Test fun windowButtonsActOnce() {
-        val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
         val done = mutableListOf<String>(); var drags = 0
         fun node(clickable: Boolean) = android.view.accessibility.AccessibilityNodeInfo.obtain().apply {
             packageName = "com.android.systemui"; isClickable = clickable; isLongClickable = clickable; isVisibleToUser = true
@@ -33,7 +33,7 @@ class UiCheck {
         Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window(1, 208, bar), window(2, 1503, mail)))
         val windows = DesktopWindows(svc) { _, _, _, _, _ -> drags++ }
         for ((place, name) in listOf("FULL" to "Maximize or restore window size", "LEFT" to "Resize app window left", "RIGHT" to "Resize app window right")) {
-            done.clear(); val found = windows.place(3, 2560, com.example.deskpad.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found)
+            done.clear(); val found = windows.place(3, 2560, com.omarchehab.topcase.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found)
         }
         assertEquals(0, drags)
         // the close button is the one after maximize, as Android reports them
@@ -46,7 +46,16 @@ class UiCheck {
         Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window(1, 210, real), window(2, 1503, mail)))
         done.clear(); assertFalse(windows.close(3, "app.notes")); assertTrue(done.isEmpty()); assertTrue(windows.close(3, "app.mail")); assertEquals(listOf("close"), done)
     }
-    @org.junit.After fun noService() { DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
+    @Test fun icon() {
+        val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+        c.drawColor(0xFFE8EAED.toInt())
+        for ((i, layers) in listOf(listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground), listOf(R.drawable.ic_launcher_monochrome)).withIndex()) {
+            c.save(); c.translate(i * 512f, 0f); c.clipPath(android.graphics.Path().apply { addCircle(256f, 256f, 220f, android.graphics.Path.Direction.CW) }); if (i == 1) c.drawColor(0xFF2F4A6B.toInt())
+            for (l in layers) app.getDrawable(l)!!.apply { setBounds(256 - 330, 256 - 330, 256 + 330, 256 + 330); draw(c) }; c.restore()
+        }
+        java.io.File(System.getenv("UICHECK_OUT"), "icon.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    @org.junit.After fun noService() { TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }
     private fun idle(ms: Long) = Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -70,13 +79,13 @@ class UiCheck {
         repeat(2) { shift.performClick() }; idle(50); assertEquals("Caps lock", shift.contentDescription); assertTrue(shown("G"))
         keyTouch("G", 0); idle(60); shot(root, "$name-key"); keyTouch("G", 3); shift.performClick(); idle(400); assertTrue(shown("g")); assertEquals("Shift", shift.contentDescription)
         println("$name root=${root.width}x${root.height} qwerty=${btn("q").height} panelTop=${(btn("ESC").parent.parent as View).top}")
-        val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
-        DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc)
         val h0 = (btn("ESC").parent.parent as View).height
         listOf("a longer clip that was copied", "https://example.com/a/page", "See you at 7").forEach(svc.clips::add)
         fun byDesc(d: String) = all(root).filter { it.contentDescription == d }
         fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString().contains(t) }
-        assertFalse(says("field ready")); assertFalse(says("enable DeskPad accessibility"))
+        assertFalse(says("field ready")); assertFalse(says("enable Topcase accessibility"))
         idle(1600) // activity picks up the service
         val u = UsageRecorder.get(a)
         val lock = MainActivity::class.java.getDeclaredField("lockOverlay").apply { isAccessible = true }.get(a) as View
@@ -91,13 +100,13 @@ class UiCheck {
         openMenu(); assertFalse((row("Notifications").parent as View).isEnabled); assertTrue(says("Lock trackpad")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
         press("Record usage"); assertTrue(u.enabled); assertFalse(says("Lock trackpad")) // a choice closes the menu
         openMenu(); for (t in listOf("Share logs", "Delete logs")) { val r = row(t).parent as View; assertFalse(r.isEnabled); assertTrue(r.alpha < 0.5f) } // recording, nothing yet
-        assertTrue(says("On")); assertTrue(says("DeskPad ${BuildConfig.VERSION_NAME.substringBefore('-')}"))
+        assertTrue(says("On")); assertTrue(says("Topcase ${BuildConfig.VERSION_NAME.substringBefore('-')}"))
         val dots = all(root).filterIsInstance<StatusDot>().filter { it.isShown }; assertEquals(2, dots.size); assertTrue(dots.all { it.blinking })
         val seen = (0..20).map { idle(70); dots.map { it.alpha } }; for (i in 0..1) { assertTrue("$seen", seen.minOf { it[i] } < 0.4f); assertTrue(seen.maxOf { it[i] } > 0.8f) }
-        fun status(ext: Boolean) { val d = if (ext) com.example.deskpad.core.DisplayInfo(3, 2560, 1440, false) else null; MainActivity::class.java.declaredMethods.first { it.name == "renderState" }.apply { isAccessible = true }.invoke(a, DeskPadA11yService.State(d, false)); idle(20) }
-        status(true); assertTrue(says("Recording")); shot(root, "$name-rec"); status(false); assertTrue(says("Connect a display")); assertTrue(u.enabled); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
+        fun status(ext: Boolean) { val d = if (ext) com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false) else null; MainActivity::class.java.declaredMethods.first { it.name == "renderState" }.apply { isAccessible = true }.invoke(a, TopcaseService.State(d, false)); idle(20) }
+        status(true); assertTrue(says("Recording")); shot(root, "$name-rec"); status(false); assertTrue(says("Connect a monitor")); assertTrue(u.enabled); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
         assertFalse(says("Lock trackpad"))
-        val pad = all(root).filterIsInstance<TouchpadView>().single()
+        val pad = all(root).filterIsInstance<TrackpadView>().single()
         ev(pad, 0); ev(pad, 2, 40f); ev(pad, 1, 40f); settle()
         openMenu(); shot(root, "$name-menu"); assertTrue((row("Share logs").parent as View).isEnabled); assertTrue((row("Delete logs").parent as View).isEnabled)
         var zip: File? = null; u.export("t.zip") { zip = it }; settle()
@@ -133,11 +142,11 @@ class UiCheck {
         assertEquals(h0, (btn("ESC").parent.parent as View).height)
         all(root).first{it is TextView && it.text.toString()=="See you at 7"}.performLongClick(); idle(50); assertEquals(2, svc.clips.items.size)
         all(root).first{it.contentDescription=="Back to keyboard"}.performClick(); idle(50); assertTrue(shown("q"))
-        DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val h = (btn("ESC").parent.parent as View).height
         btn("?123").performClick(); idle(50); shot(root, "$name-sym"); assertEquals(h, (btn("ESC").parent.parent as View).height)
         btn("=\\<").performClick(); idle(50); assertEquals(h, (btn("ESC").parent.parent as View).height)
-        all(root).first{it.contentDescription=="DeskPad keyboard"}.performClick(); idle(50); assertFalse(shown("ESC")); assertFalse(shown("Copy"))
+        all(root).first{it.contentDescription=="Keyboard"}.performClick(); idle(50); assertFalse(shown("ESC")); assertFalse(shown("Copy"))
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun portrait() = run("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun landscape() = run("landscape")
@@ -162,10 +171,10 @@ class UiCheck {
         val lit = listOf(210 to 290, 210 to 250, 130 to 250, 290 to 260, 210 to 290)
         for ((i, act) in acts.withIndex()) {
             one = if (i == 2 || i == 3) 130f else 210f
-            val inner = TouchpadView(a); val pad = LivingSurface(a).apply { addView(inner); this.pad = inner }; val f = FrameLayout(a); a.setContentView(f); f.addView(pad, w, 500); idle(50); act(pad)
+            val inner = TrackpadView(a); val pad = LivingSurface(a).apply { addView(inner); this.pad = inner }; val f = FrameLayout(a); a.setContentView(f); f.addView(pad, w, 500); idle(50); act(pad)
             val b = Bitmap.createBitmap(w, 500, Bitmap.Config.ARGB_8888); Canvas(b).apply { drawColor(0xFF0B0F15.toInt()); pad.draw(this) }
             out.drawBitmap(b, (i * w).toFloat(), 0f, null)
-            val got = b.getPixel(lit[i].first, lit[i].second); val want = TouchGlow.color(com.example.deskpad.core.Interaction.entries[i])
+            val got = b.getPixel(lit[i].first, lit[i].second); val want = TouchGlow.color(com.omarchehab.topcase.core.Interaction.entries[i])
             fun hue(c: Int) = FloatArray(3).also { Color.colorToHSV(c, it) }[0]
             assertTrue("$i bright ${Integer.toHexString(got)}", Color.luminance(got) > 0.03f); assertEquals("$i", hue(want), hue(got), 12f)
             // gone once lifted
@@ -186,8 +195,8 @@ class UiCheck {
         }
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-        val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
-        fun field(n: String) = DeskPadA11yService::class.java.getDeclaredField(n).apply { isAccessible = true }
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
         field("instance").set(null, svc); idle(1600)
         fun one(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
@@ -203,7 +212,7 @@ class UiCheck {
         fun item(n: String) = all(root).filterIsInstance<android.widget.TextView>().firstOrNull { it.isShown && it.text.toString() == n }?.parent as View?
         fun menu() { one("Menu").performClick(); repeat(6) { Thread.sleep(40); idle(40) } }
         menu(); assertNull(item("Apps")); item("Lock trackpad")!!; a.onBackPressed(); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
-        fun tile(n: String) = all(root).filterIsInstance<AppSelector>().single().let { s -> all(s).first { it.contentDescription == n } }
+        fun tile(n: String) = all(root).filterIsInstance<AppList>().single().let { s -> all(s).first { it.contentDescription == n } }
         fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
         fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.8f, it.second) }
         // starts empty; an empty place opens the list, and so does the menu
@@ -211,23 +220,23 @@ class UiCheck {
         places()[1].let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertTrue(has("Close apps")); one("Close apps").performClick(); idle(50)
         menu(); shot(root, "$name-dock-menu"); item("Apps")!!.performClick(); idle(50); assertTrue(has("Close apps"))
         val opened = Shadows.shadowOf(app)
-        fun selector() { if (!has("Close apps")) { menu(); item("Apps")!!.performClick(); idle(50) } }
-        selector(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
+        fun appList() { if (!has("Close apps")) { menu(); item("Apps")!!.performClick(); idle(50) } }
+        appList(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
         one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertTrue(has("Close apps")) // no monitor
         field("targetDisplayId").setInt(svc, 3)
         // opening makes recents, newest first
-        for (n in listOf("Calculator", "Calendar", "Camera")) { selector(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Close apps")) }
+        for (n in listOf("Calculator", "Calendar", "Camera")) { appList(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Close apps")) }
         assertEquals(listOf("Camera", "Calendar", "Calculator"), icons()); assertEquals(3, places().size)
-        selector(); drag(tile("Chrome"), mid(places()[0]), "$name-dock-first"); one("Close apps").performClick(); idle(400); assertEquals(2, places().size)
+        appList(); drag(tile("Chrome"), mid(places()[0]), "$name-dock-first"); one("Close apps").performClick(); idle(400); assertEquals(2, places().size)
         assertEquals(listOf("Chrome", "Camera", "Calendar", "Calculator"), icons()); shot(root, "$name-dock")
         // scrolling the list is silent; lifting an icon buzzes
-        selector(); tile("Clock").let { t ->
+        appList(); tile("Clock").let { t ->
             val buzz = { Shadows.shadowOf(t).lastHapticFeedbackPerformed() }; val none = buzz(); val p = mid(t)
             touch(0, p); touch(2, Pair(p.first, p.second - 150)); touch(2, Pair(p.first, p.second - 200)); touch(1, Pair(p.first, p.second - 200)); idle(900); assertEquals(none, buzz())
             val q = mid(t); touch(0, q); assertEquals(none, buzz()); idle(700); assertEquals(android.view.HapticFeedbackConstants.LONG_PRESS, buzz()); touch(1, q); idle(400)
         }
         // hold and drag from the list: pins, doesn't scroll, doesn't open
-        selector(); drag(tile("Clock"), after("Chrome"), "$name-dock-drag"); assertEquals(listOf("Chrome", "Clock"), icons().take(2)); assertTrue(has("Close apps")); assertNull(opened.nextStartedActivity)
+        appList(); drag(tile("Clock"), after("Chrome"), "$name-dock-drag"); assertEquals(listOf("Chrome", "Clock"), icons().take(2)); assertTrue(has("Close apps")); assertNull(opened.nextStartedActivity)
         drag(tile("Contacts"), Pair(mid(tile("Contacts")).first + 20, mid(tile("Camera")).second)); assertFalse("Contacts" in icons()) // dropped in the list
         one("Close apps").performClick(); idle(50)
         drag(icon("Chrome"), after("Clock")); assertEquals(listOf("Clock", "Chrome"), icons().take(2)) // reorder
@@ -247,8 +256,8 @@ class UiCheck {
         // a covered app is brought to the front to close it; here no window ever comes, so it gives up
         act("Chrome", "Close app"); assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName); idle(4000); assertNull(opened.nextStartedActivity)
         drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.15f))
-        selector(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Close apps").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
-        selector(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
+        appList(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Close apps").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
+        appList(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
         val six = icons().take(6); assertTrue(six.toString(), six.containsAll(listOf("Camera", "Chrome", "Clock", "Contacts", "Drive", "Files")))
         drag(tile("Claude"), after("Chrome")); assertEquals(six, icons().take(6)); assertFalse("Claude" in icons()) // six is the most
         one("Close apps").performClick(); idle(50); shot(root, "$name-dock-full")
@@ -262,8 +271,8 @@ class UiCheck {
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun touchRules() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
-        val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
-        DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
         fun byDesc(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun mid(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
         fun touch(action: Int, vararg p: Pair<Float, Float>) {
@@ -273,7 +282,7 @@ class UiCheck {
             MotionEvent.obtain(t, t, action, p.size, props, at, 0, 0, 1f, 1f, 0, 0, 0, 0).let { root.dispatchTouchEvent(it); it.recycle() }
         }
         var ticks = 0; root.tick = { ticks++ }
-        var frames = 0; (root.pad as TouchpadView).onPadFrame = { frames++ }
+        var frames = 0; (root.pad as TrackpadView).onPadFrame = { frames++ }
         val mode = byDesc("System keyboard"); val pad = Pair(500f, 1200f)
         fun same() = assertEquals("System keyboard", mode.contentDescription)
         // pad to button: one tick, no press, no click
@@ -286,14 +295,14 @@ class UiCheck {
         // a second finger landing on a button belongs to the pad
         touch(0, pad); touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), pad, mid(mode)); touch(MotionEvent.ACTION_POINTER_UP or (1 shl 8), pad, mid(mode)); touch(1, pad); idle(50); same()
         // the status words are trackpad
-        frames = 0; val words = all(root).first { it is TextView && it.isShown && it.text.toString() == "Connect a display" }
+        frames = 0; val words = all(root).first { it is TextView && it.isShown && it.text.toString() == "Connect a monitor" }
         touch(0, mid(words)); idle(40); shot(root, "touch-words"); touch(1, mid(words)); idle(50); assertEquals(2, frames)
         // sliding off a button lets it go for good
         touch(0, mid(mode)); idle(130); assertTrue(mode.scaleX < 0.95f); shot(root, "touch-press")
         touch(2, pad); touch(2, mid(mode)); touch(1, mid(mode)); idle(400); same(); assertEquals(1f, mode.scaleX, 0.001f); assertEquals(2, frames)
         // a quick press works and springs back
         touch(0, mid(mode)); touch(1, mid(mode)); idle(400); assertFalse(mode.contentDescription == "System keyboard"); assertEquals(1f, mode.scaleX, 0.001f)
-        DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
     /** Two fingers on the keys: nothing swaps or gets lost, and near misses count. */
     @Test fun typing() {

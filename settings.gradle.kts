@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "DeskPad"
+rootProject.name = "Topcase"
 include(":app")

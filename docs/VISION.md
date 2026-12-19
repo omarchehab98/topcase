@@ -1,12 +1,12 @@
-# DeskPad: charter and vision
+# Topcase: charter and vision
 
 ## Charter
 
-DeskPad turns an Android phone into everything needed to run a desktop on an external monitor from the
+Topcase turns an Android phone into everything needed to run a desktop on an external monitor from the
 same seat: pointing, typing and speaking, without getting up and without fighting the phone's own
 interface.
 
-It is a personal fork, built for one person's daily use. When a choice would suit a general audience but not
+It began as a fork of DeskPad and is built for one person's daily use. When a choice would suit a general audience but not
 that person, the person wins.
 
 ## Principles
@@ -14,11 +14,11 @@ that person, the person wins.
 1. **The trackpad comes first.** It should feel native. Everything else stays out of its way.
 2. **Nothing appears unless asked for.** That covers keyboards, messages and controls. Each element on screen
    has to earn its place, and a color always means the same thing: red is recording, and nothing else is red.
-3. **The user always wins.** Any movement against what DeskPad is doing cancels it at once. The pointer never
+3. **The user always wins.** Any movement against what Topcase is doing cancels it at once. The pointer never
    moves without a finger on the pad.
 4. **Felt before seen.** Prefer help that needs no interface. Add something visible only when the user has to
    know what is about to happen.
-5. **Private by default.** DeskPad has no internet permission. What it records is opt-in, visible while on,
+5. **Private by default.** Topcase has no internet permission. What it records is opt-in, visible while on,
    free of text, and leaves the phone only when the user shares it.
 6. **Proven, then shipped.** Changes to how the pointer or scrolling feels are judged on recorded use, not
    on taste alone. See [USAGE_DATA.md](USAGE_DATA.md).
@@ -45,7 +45,7 @@ it gathers, shines over it and bursts on release.
 - Started on the pad: it is a trackpad until the last finger lifts. Controls it crosses don't react or light up.
 - Started on a control: the control gives a little and presses on release. Sliding off lets it go for good.
 
-**Haptics.** The trackpad is silent, and so is scrolling a list; an icon buzzes as it lifts to be dragged. Reaching a control from the pad is one soft tick, a warning not to expect the
+**Haptics.** A click on the monitor is one tap, a right click two quick ones. The rest of the trackpad is silent, and so is scrolling a list; an icon buzzes as it lifts to be dragged. Reaching a control from the pad is one soft tick, a warning not to expect the
 pad there. A press is a key tap.
 
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
@@ -53,7 +53,7 @@ icon or a word, muted until it is on.
 
 ## The Dock
 
-One of the three things the bottom of the phone can offer, next to Gboard and DeskPad's keyboard. It does what
+One of the three things the bottom of the phone can offer, next to Gboard and Topcase's keyboard. It does what
 Rectangle and the Dock do on a Mac, with no more than is needed: six pinned apps, the ones opened last, and three
 places for the front window. It starts empty, with outlines that invite the first three apps. Icons are centered and grow by up to a fifth when there are few. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
@@ -68,7 +68,7 @@ middle of a key always types that key. Only typing lives on the keys; editing si
 
 ## Predictive assist
 
-A plain trackpad leaves a large monitor slow to cross and small buttons fiddly to hit. Assist uses what DeskPad can already read, the
+A plain trackpad leaves a large monitor slow to cross and small buttons fiddly to hit. Assist uses what Topcase can already read, the
 position of every button and field, to close that gap. In this order:
 
 1. **Pointer and scroll tuned to the user** (first version in 0.9). Fast for long moves, precise for short ones. Flick strength

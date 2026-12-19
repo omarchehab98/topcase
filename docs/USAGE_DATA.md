@@ -10,10 +10,10 @@ Recording is off until the user turns it on in the menu. `UsageRecorder.kt` docu
 | | |
 |---|---|
 | Finger | Position, time and number of fingers, including the points Android batches between frames |
-| Action | What DeskPad made of it: move, click, scroll, flick, drag, and where the pointer was |
+| Action | What Topcase made of it: move, click, scroll, flick, drag, and where the pointer was |
 | Targets | Position, size and type of the buttons, fields and lists on the monitor, as a gesture begins |
 | Result | How far the app scrolled, where it reports that |
-| Context | App package names, monitor size, DeskPad version |
+| Context | App package names, monitor size, Topcase version |
 
 Never recorded: typed or dictated text, the clipboard, on-screen words, window titles, view ids or
 screenshots. Adding any of these needs the user's explicit yes.
@@ -54,6 +54,12 @@ feels better, so a change to pointer or scroll feel is still a trial: say so and
 
 Too short to compare aiming. After a flick, two fingers rested on the pad for a second while the page coasted on
 under them. 0.9.1 stops it as they land, not on a tap, which that second was too long to be.
+
+### 0.12.1
+
+- Clicks lasted 50 to 138 ms without moving, but one still touch of 312 ms was dropped as too slow. Taps now have 350 ms.
+- A double tap with one empty move in it became a drag. A drag now starts after 6 px.
+- No right click was recorded, so its wider limits (30 px, 350 ms) are a judgment. Scrolls went 260 px or more.
 
 ## Known limits
 

@@ -18,7 +18,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="DeskPad"
+        android:label="Topcase"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
@@ -33,11 +33,11 @@
             </intent-filter>
         </activity>
 
-        <!-- The privilege source: user enables this in Settings → Accessibility (no adb, no root). -->
+        <!-- The user enables this in Settings → Accessibility. -->
         <service
-            android:name=".DeskPadA11yService"
+            android:name=".TopcaseService"
             android:exported="true"
-            android:label="DeskPad"
+            android:label="Topcase"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -53,19 +53,5 @@
             android:authorities="${applicationId}.share"
             android:exported="false"
             android:grantUriPermissions="true" />
-
-        <!-- No-adb keyboard: user enables + selects it in Settings → Keyboards. -->
-        <service
-            android:name=".DeskPadIme"
-            android:exported="true"
-            android:label="DeskPad Keyboard"
-            android:permission="android.permission.BIND_INPUT_METHOD">
-            <intent-filter>
-                <action android:name="android.view.InputMethod" />
-            </intent-filter>
-            <meta-data
-                android:name="android.view.im"
-                android:resource="@xml/method" />
-        </service>
     </application>
 </manifest>
