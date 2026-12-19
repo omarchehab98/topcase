@@ -86,10 +86,19 @@ for a right click, teal for scrolling, amber for dragging.
 
 The drag follows your finger live — press, then keep sliding, and lift to drop.
 
+### Dock
+
+Tap the keyboard icon until the Dock shows.
+
+- **Apps:** tap one to open it on the monitor, or to bring its window to the front. The grid button lists every
+  app. Apps you open from there join the Dock, and stay in the same place.
+- **Windows:** the bottom row puts the monitor's front window on the left half, full screen or the right half.
+  Full screen again restores its size.
+
 ### Keyboard
 
 1. Tap the **keyboard icon** in the top bar until the DeskPad keyboard shows. Each tap moves to the next of
-   three modes: system keyboard (Gboard), no keyboard, DeskPad keyboard. DeskPad remembers the last one.
+   three modes: system keyboard (Gboard), Dock, DeskPad keyboard. DeskPad remembers the last one.
 2. **Click the text field you want on the desktop first** (with the trackpad) — that's where your
    typing goes.
 3. Type. The layout is the familiar Gboard-style keyboard:
@@ -165,7 +174,7 @@ DeskPad is deliberately minimal:
 ## For developers
 
 Project layout: a framework-free `core/` package (pure Kotlin gesture/pipeline/cursor logic, covered
-by **88 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
+by **97 JUnit unit tests**) with a thin Android layer on top — an `AccessibilityService` that
 dispatches gestures and draws the cursor, and an Activity hosting the trackpad + on-screen keyboard.
 No third-party runtime dependencies.
 

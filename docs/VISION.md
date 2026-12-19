@@ -51,6 +51,13 @@ pad there. A press is a key tap.
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
 icon or a word, muted until it is on.
 
+## The Dock
+
+One of the three things the bottom of the phone can offer, next to Gboard and DeskPad's keyboard. It does what
+Rectangle and the Dock do on a Mac, with no more than is needed: five apps, all apps, and three places for the front
+window. Places never shift, so it can be used without looking. Tiling, closing and window lists stay out until daily
+use asks for them.
+
 ## Predictive assist
 
 A plain trackpad leaves a large monitor slow to cross and small buttons fiddly to hit. Assist uses what DeskPad can already read, the

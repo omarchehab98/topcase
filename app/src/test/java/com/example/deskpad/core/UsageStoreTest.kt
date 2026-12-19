@@ -57,6 +57,6 @@ class UsageStoreTest {
 
     @Test fun `keyboard button steps through all three modes`() {
         val seen = generateSequence(KeyboardMode.SYSTEM) { it.next() }.take(4).toList()
-        assertEquals(listOf(KeyboardMode.SYSTEM, KeyboardMode.NONE, KeyboardMode.DESKPAD, KeyboardMode.SYSTEM), seen)
+        assertEquals(listOf(KeyboardMode.SYSTEM, KeyboardMode.DOCK, KeyboardMode.DESKPAD, KeyboardMode.SYSTEM), seen)
     }
 }

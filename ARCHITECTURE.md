@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 88 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 97 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -37,6 +37,8 @@ com.example.deskpad
 │   ├── LockController.kt     the freeze-all-input safety gate
 │   ├── DisplayTargetResolver resolves which display is the external one
 │   ├── KeyMapper.kt          character/modifier mapping helpers
+│   ├── WindowPicker.kt       which window on the monitor the Dock moves
+│   ├── DockApps.kt           which apps are on the Dock, and where
 │   └── Geometry.kt           Point, Bounds
 │
 └── (Android layer)           ← the only place android.* lives
@@ -49,6 +51,9 @@ com.example.deskpad
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
     ├── Look.kt                colors
+    ├── DockPanel.kt           apps and window places
+    ├── AppCatalog.kt          the phone's apps and icons
+    ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it
     ├── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, lock button
     └── DeskPadIme.kt          a bundled IME (not on the main path; see "Keyboard")
 ```

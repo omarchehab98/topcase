@@ -11,8 +11,10 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import com.example.deskpad.core.PadFrame
 import com.example.deskpad.core.PadPhase
+import kotlin.math.hypot
 
 /**
  * The whole screen. It sees every touch first, so the light and the press behave the same everywhere and
@@ -47,6 +49,9 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     private var control: View? = null
     private var letGo = true
     private var onPad = false
+    private var inList = false // the control is in something that scrolls
+    private var downX = 0f
+    private var downY = 0f
     private var over: View? = null
 
     /** Whether fingers are down. */
@@ -72,6 +77,8 @@ class LivingSurface(context: Context) : FrameLayout(context) {
                 onPad = hit === pad
                 control = hit?.takeIf { it !== pad && it.width < width } // not a backdrop
                 over = null
+                downX = x; downY = y
+                inList = control?.let(::scrolls) == true
                 control?.let(::press)
             }
             MotionEvent.ACTION_MOVE -> if (onPad) {
@@ -86,7 +93,8 @@ class LivingSurface(context: Context) : FrameLayout(context) {
             else -> PadPhase.MOVE
         }
         val held = control
-        val on = held != null && !letGo && e.actionMasked != MotionEvent.ACTION_CANCEL && within(held, x, y)
+        val scrolled = inList && hypot(x - downX, y - downY) > slop
+        val on = held != null && !letGo && !scrolled && e.actionMasked != MotionEvent.ACTION_CANCEL && within(held, x, y)
         glow.touch(e, PadFrame(phase, e.pointerCount, x, y, e.eventTime), if (held == null) null else on)
         if (held != null && !letGo && (!on || e.actionMasked == MotionEvent.ACTION_UP)) release(held)
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) control = null
@@ -137,6 +145,12 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     private fun holds(panel: View, v: View): Boolean {
         var p: Any? = v
         while (p is View) { if (p === panel) return true; p = p.parent }
+        return false
+    }
+
+    private fun scrolls(v: View): Boolean {
+        var p = v.parent
+        while (p is View) { if (p is ScrollView) return true; p = p.parent }
         return false
     }
 

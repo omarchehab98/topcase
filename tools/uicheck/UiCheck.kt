@@ -29,8 +29,8 @@ class UiCheck {
         fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString() == t }
         fun shown(t: String) = all(root).any { it is Button && it.text.toString() == t && it.isShown }
         idle(50); assertFalse(shown("q")); assertFalse(shown("ESC")); assertFalse(shown("Copy"))
-        all(root).first{it.contentDescription=="System keyboard"}.performClick(); idle(50); assertFalse(shown("q")); shot(root, "$name-none")
-        all(root).first{it.contentDescription=="No keyboard"}.performClick(); idle(50)
+        all(root).first{it.contentDescription=="System keyboard"}.performClick(); idle(50); assertFalse(shown("q")); shot(root, "$name-dock-empty")
+        all(root).first{it.contentDescription=="Dock"}.performClick(); idle(50)
         assertTrue(shown("q")); assertTrue(shown("ESC")); assertTrue(shown("Copy"))
         btn("CTRL").performClick(); idle(50); shot(root, name)
         println("$name root=${root.width}x${root.height} qwerty=${btn("q").height} panelTop=${(btn("Copy").parent.parent as View).top}")
@@ -137,6 +137,36 @@ class UiCheck {
         }
         File(System.getenv("UICHECK_OUT"), "glow.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+    private fun dock(name: String) {
+        val app = RuntimeEnvironment.getApplication(); val pm = Shadows.shadowOf(app.packageManager)
+        val names = listOf("Calendar", "Chrome", "Claude", "Files", "Gmail", "Maps", "Messages", "Gallery", "Photos", "Settings", "Music", "Radio", "Tasks", "Terminal", "Voice", "YouTube", "Clock", "Camera", "Notes", "Phone", "Play Store", "Weather", "Wallet", "Drive", "Authenticator of codes", "Calculator", "Contacts", "Recorder")
+        for ((i, n) in names.withIndex()) {
+            val c = android.content.ComponentName("app.${n.lowercase().replace(' ', '.')}", "Main")
+            val ai = android.content.pm.ActivityInfo().apply { packageName = c.packageName; this.name = "Main"; nonLocalizedLabel = n; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = c.packageName } }
+            pm.addOrUpdateActivity(ai)
+            pm.addIntentFilterForActivity(c, android.content.IntentFilter("android.intent.action.MAIN").apply { addCategory("android.intent.category.LAUNCHER"); if (n == "Chrome") addCategory("android.intent.category.APP_BROWSER") })
+            pm.addActivityIcon(c, android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Color.HSVToColor(floatArrayOf(i * 47f % 360, 0.6f, 0.9f))); setSize(96, 96) })
+        }
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
+        fun field(n: String) = DeskPadA11yService::class.java.getDeclaredField(n).apply { isAccessible = true }
+        field("instance").set(null, svc); idle(1600)
+        fun one(d: String) = all(root).first { it.contentDescription == d && it.isShown }
+        fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
+        one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
+        assertTrue(has("Chrome")); assertFalse(has("Music")); assertTrue(has("Left half")); val y = IntArray(2).also(one("Left half")::getLocationInWindow)[1]
+        one("All apps").performClick(); idle(50); shot(root, "$name-dock-all"); assertTrue(has("Calculator")); assertEquals(y, IntArray(2).also(one("Left half")::getLocationInWindow)[1])
+        // no monitor: nothing starts, the list stays
+        one("Calculator").performClick(); idle(50); assertNull(Shadows.shadowOf(app).nextStartedActivity); assertTrue(has("Fewer apps"))
+        field("targetDisplayId").setInt(svc, 3)
+        for (n in listOf("Calculator", "Calendar", "Claude", "Clock")) { if (!has("Fewer apps")) { one("All apps").performClick(); idle(50) }; one(n).performClick(); idle(50); assertEquals("app.${n.lowercase()}", Shadows.shadowOf(app).nextStartedActivity.component!!.packageName); assertTrue(has("All apps")) }
+        assertEquals(listOf("Chrome", "Calculator", "Calendar", "Claude", "Clock"), (one("Clock").parent as ViewGroup).let { p -> (0 until 5).map { p.getChildAt(it).contentDescription } })
+        shot(root, "$name-dock"); assertTrue(one("Clock").height > 100)
+        field("instance").set(null, null)
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun dockPortrait() = dock("portrait")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun dockLandscape() = dock("landscape")
     /** The pad owns a touch that starts on it; a control only one that starts on it. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun touchRules() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

@@ -1,7 +1,10 @@
 package com.example.deskpad
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -10,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -33,6 +37,7 @@ import com.example.deskpad.core.LockController
 import com.example.deskpad.core.Modifier
 import com.example.deskpad.core.PadFrame
 import com.example.deskpad.core.PadPhase
+import com.example.deskpad.core.Place
 import com.example.deskpad.core.TextEdit
 
 /**
@@ -170,6 +175,41 @@ class DeskPadA11yService : AccessibilityService() {
     /** Pulls down the monitor's notifications. The system's own action for this opens the phone's. */
     fun openNotifications() {
         if (hasDisplay) sink.pullDown(targetDisplayId)
+    }
+
+    private val windows by lazy { DesktopWindows(this) { id, x1, y1, x2, y2 -> sink.drag(id, x1, y1, x2, y2) } }
+
+    /** Moves the monitor's front window. Returns whether there was one. */
+    fun placeWindow(place: Place): Boolean {
+        val display = resolveExternal() ?: return false
+        if (lock.isLocked) return false
+        leaveClickedField()
+        return windows.place(display.id, display.width, place)
+    }
+
+    /** Opens an app on the monitor, or brings its window to the front there. */
+    fun openApp(id: String): Boolean {
+        val component = ComponentName.unflattenFromString(id) ?: return false
+        if (!hasDisplay || lock.isLocked) return false
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return try {
+            startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle())
+            leaveClickedField()
+            true
+        } catch (e: RuntimeException) { // uninstalled, or not allowed on that display
+            Log.e("DeskPadDock", "can't open $id", e)
+            false
+        }
+    }
+
+    /** Windows are moving, so the last click no longer says where to type. The focus does. */
+    private fun leaveClickedField() {
+        manualInput()
+        lastDesktopTouchMs = SystemClock.uptimeMillis()
+        lastClick = null
+        followFocus = true
+        stale = true
     }
 
     val isLocked: Boolean get() = lock.isLocked

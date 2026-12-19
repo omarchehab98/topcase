@@ -204,6 +204,12 @@ class AccessibilityInputSink(
         dispatch(displayId, StrokeDescription(path, 0L, PULL_MS), null)
     }
 
+    /** One drag by itself, e.g. of a title bar. */
+    fun drag(displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float) {
+        val path = Path().apply { moveTo(clampX(fromX), clampY(fromY)); lineTo(clampX(toX), clampY(toY)) }
+        dispatch(displayId, StrokeDescription(path, 0L, DRAG_MS), null)
+    }
+
     private fun dispatch(displayId: Int, stroke: StrokeDescription, done: AccessibilityService.GestureResultCallback?) = try {
         service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).setDisplayId(displayId).build(), done, null)
     } catch (t: Throwable) {
@@ -243,5 +249,6 @@ class AccessibilityInputSink(
         const val DRAG_SEG_MS = 45L   // per continued-drag segment; short = closely follows the finger
         const val NOTIFICATIONS_X = 0.125f // left part of the status bar; the right part may be quick settings
         const val PULL_MS = 350L
+        const val DRAG_MS = 450L
     }
 }
