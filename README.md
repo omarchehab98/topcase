@@ -108,9 +108,8 @@ submits (Go / Search) — just like a real keyboard's Enter.
 
 ### Lock (so nothing happens by accident)
 
-Tap the **menu** in the top bar, then **Lock trackpad**. A "Touchpad locked"
-overlay appears — no taps, drags, scrolls, or keystrokes reach the desktop. This is handy when you
-set the phone down. To unlock, press and **hold** the "Hold to unlock" button.
+Tap the **menu** in the top bar, then **Lock trackpad**. The phone goes dark and nothing you touch reaches
+the desktop, so you can set it down. To unlock, press and **hold** the padlock until its ring fills.
 
 ---
 

@@ -18,7 +18,6 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.Formatter
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -77,7 +76,6 @@ class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val pollRunnable = Runnable { pollForService() }
-    private var unlockHold: Runnable? = null
     private var wiredService: DeskPadA11yService? = null
     private var resumed = false
     private var yieldingFocus = false
@@ -777,38 +775,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildLockOverlay(): FrameLayout {
-        val overlay = FrameLayout(this).apply {
-            setBackgroundColor(0xD1080C12.toInt()); visibility = View.GONE; isClickable = true
-        }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        col.addView(ImageView(this).apply { setImageResource(R.drawable.ic_lock); setColorFilter(WARN) },
-            LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(8) })
-        col.addView(TextView(this).apply {
-            text = "Touchpad locked"; setTextColor(TEXT); textSize = 16f; gravity = Gravity.CENTER
-        })
-        col.addView(TextView(this).apply {
-            text = "no input reaches the desktop"
-            setTextColor(MUTED); textSize = 12f; typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(18))
-        })
-        col.addView(Button(this).apply {
-            text = "Hold to unlock"; setTextColor(TEXT); setBackgroundColor(APP_SURFACE)
-            setOnTouchListener { _, e -> onUnlockTouch(e); true }
-        })
-        overlay.addView(col, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
-        return overlay
-    }
-
-    private fun onUnlockTouch(e: MotionEvent) {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                unlockHold = Runnable { service?.setLocked(false) }
-                handler.postDelayed(unlockHold!!, UNLOCK_HOLD_MS)
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                unlockHold?.let { handler.removeCallbacks(it) }
-        }
+    /** Covers everything, so a locked phone is dark and has one thing to do. */
+    private fun buildLockOverlay() = FrameLayout(this).apply {
+        setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(HoldToUnlock(context, MUTED, KEY_BG, WARN) { service?.setLocked(false) },
+                LinearLayout.LayoutParams(dp(112), dp(112)))
+            addView(TextView(context).apply { text = "Hold to unlock"; setTextColor(MUTED); textSize = 14f },
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(20) })
+        }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
     }
 
     private fun iconButton(iconRes: Int, label: String, onClick: () -> Unit) = ImageButton(this).apply {
@@ -821,7 +797,6 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private companion object {
-        const val UNLOCK_HOLD_MS = 600L
         const val POLL_MS = 1500L
         const val FOCUS_MOVE_MS = 1000L
         const val REQUEST_MIC = 1
