@@ -26,7 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 
 ```
 com.example.deskpad
-├── core/                     ← pure Kotlin. NO android.* imports. 105 JUnit tests.
+├── core/                     ← pure Kotlin. NO android.* imports. 108 JUnit tests.
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls, gated by the lock
@@ -40,7 +40,7 @@ com.example.deskpad
 │   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
 │   ├── ShiftState.kt         shift, caps lock and automatic capitals
 │   ├── WindowPicker.kt       which window on the monitor the Dock moves
-│   ├── DockApps.kt           which apps are on the Dock, and where
+│   ├── DockApps.kt           which apps are on the Dock, and where the icons go
 │   └── Geometry.kt           Point, Bounds
 │
 └── (Android layer)           ← the only place android.* lives
@@ -54,7 +54,9 @@ com.example.deskpad
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
     ├── Look.kt                colors
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
-    ├── DockPanel.kt           apps and window places
+    ├── DockPanel.kt           the Dock: apps, dragging them, window places
+    ├── DockRow.kt             its icons, gliding into place
+    ├── AppSelector.kt         all apps, full screen
     ├── AppCatalog.kt          the phone's apps and icons
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it
     ├── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, lock button

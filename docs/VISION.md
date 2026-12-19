@@ -54,9 +54,10 @@ icon or a word, muted until it is on.
 ## The Dock
 
 One of the three things the bottom of the phone can offer, next to Gboard and DeskPad's keyboard. It does what
-Rectangle and the Dock do on a Mac, with no more than is needed: five apps, all apps, and three places for the front
-window. Places never shift, so it can be used without looking. Tiling, closing and window lists stay out until daily
-use asks for them.
+Rectangle and the Dock do on a Mac, with no more than is needed: six pinned apps, the ones opened last, and three
+places for the front window. Icons are centered and grow by up to a fifth when there are few. The user arranges them by
+dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
+onto. Tiling, closing and window lists stay out until daily use asks for them.
 
 ## The keyboard
 

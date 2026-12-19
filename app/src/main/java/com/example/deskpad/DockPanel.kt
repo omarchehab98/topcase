@@ -4,33 +4,35 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
-import android.view.Gravity
-import android.view.View
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import com.example.deskpad.core.DockApps
+import com.example.deskpad.core.DockLayout
 import com.example.deskpad.core.Place
+import kotlin.math.hypot
 
 /**
- * Apps to open on the monitor, and where to put the window in front. The window row stays at the bottom and
- * the list of all apps grows upwards, so nothing under a thumb moves.
+ * Apps to open on the monitor, and where to put the window in front. Works like the Mac's Dock: hold an icon
+ * to drag it. Dropped on the Dock it is pinned there; dragged off, it is removed. The [selector] lists
+ * every app, and icons can be dragged from there too.
  */
 @SuppressLint("ViewConstructor")
 class DockPanel(
     context: Context,
+    private val surface: LivingSurface,
     private val catalog: AppCatalog,
     private val prefs: SharedPreferences,
     private val onOpen: (id: String) -> Boolean,
     private val onPlace: (Place) -> Unit,
+    private val say: (String) -> Unit,
 ) : LinearLayout(context) {
 
-    private val all = ScrollView(context).apply { visibility = GONE; isFocusable = false }
-    private val row = LinearLayout(context)
-    private lateinit var allButton: ImageButton
+    val selector = AppSelector(context, catalog, ::open) { lift(it, fromDock = false) }
+    private val row = DockRow(context, ::open) { lift(it, fromDock = true) }
 
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
@@ -40,80 +42,90 @@ class DockPanel(
         orientation = VERTICAL
         setBackgroundColor(Look.PANEL_BG)
         isClickable = true // so a tap between buttons doesn't click on the monitor
-        addView(all, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(64)))
+        clipChildren = false
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(68)))
         addView(LinearLayout(context).apply {
             addView(place(R.drawable.ic_window_left, "Left half", Place.LEFT), cell())
             addView(place(R.drawable.ic_window_full, "Full screen", Place.FULL), cell())
             addView(place(R.drawable.ic_window_right, "Right half", Place.RIGHT), cell())
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(52)))
-        fill()
+        arrange()
     }
 
     fun refresh() = catalog.refresh {
-        var d = dock.only(catalog.apps.map { it.id }.toSet())
-        if (d.slots.isEmpty()) d = DockApps(catalog.everyday().take(DockApps.SIZE))
-        dock = d
-        fill()
+        if (catalog.apps.isEmpty()) return@refresh
+        dock = if (prefs.contains(PREF)) dock.only(catalog.apps.map { it.id }.toSet()) else DockApps(catalog.everyday())
+        arrange()
+        if (selector.isShown) selector.fill()
     }
 
-    fun closeAll() = showAll(false)
+    fun openSelector() = selector.open(height)
 
-    private fun fill() {
-        row.removeAllViews()
+    private fun open(app: AppCatalog.App) {
+        if (!onOpen(app.id)) return
+        dock = dock.opened(app.id)
+        selector.close()
+        arrange()
+    }
+
+    /** Shows the Dock as it is, or as it would be with [dragged] lifted and a gap at [gap]. */
+    private fun arrange(dragged: String? = null, gap: Int? = null) {
         val byId = catalog.apps.associateBy { it.id }
-        val slots = dock.slots.mapNotNull { byId[it] }
-        for (app in slots) row.addView(ImageButton(context).apply {
-            setImageDrawable(app.icon); contentDescription = app.label
-            scaleType = ImageView.ScaleType.FIT_CENTER; background = null; isFocusable = false
-            setPadding(0, dp(9), 0, dp(9))
-            setOnClickListener { open(app.id) }
-        }, cell())
-        repeat(DockApps.SIZE - slots.size) { row.addView(View(context), cell()) } // so places don't shift as it fills
-        allButton = ImageButton(context).apply {
-            background = null; isFocusable = false
-            setOnClickListener { showAll(all.visibility != VISIBLE) }
+        val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(dragged)).mapNotNull { byId[it] }.toMutableList()
+        if (gap != null) pinned.add(gap, null)
+        val widthDp = resources.configuration.screenWidthDp - 2f * SIDE_DP
+        val recent = (dock.recent - setOfNotNull(dragged)).mapNotNull { byId[it] }.take(DockLayout.recentRoom(widthDp, pinned.size))
+        row.show(pinned, recent)
+    }
+
+    // ---- dragging ----
+
+    private fun lift(app: AppCatalog.App, fromDock: Boolean) {
+        val size = dp(DockRow.ICON_DP) * 1.25f
+        val ghost = ImageView(context).apply { setImageDrawable(app.icon); layout(0, 0, size.toInt(), size.toInt()) }
+        surface.overlay.add(ghost)
+        val room = !dock.remove(app.id).full
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        var from: Pair<Float, Float>? = null
+        var moved = false
+        var gap: Int? = if (fromDock) dock.pinned.indexOf(app.id).takeIf { it >= 0 } else null
+        arrange(app.id, gap)
+
+        surface.takeTouch { e, done ->
+            val start = from ?: Pair(e.x, e.y).also { from = it }
+            if (hypot(e.x - start.first, e.y - start.second) > slop) moved = true
+            val over = e.y >= top - dp(12)
+            // Above the finger, so it can be seen.
+            ghost.translationX = e.x - size / 2
+            ghost.translationY = e.y - size * 0.9f
+            ghost.alpha = if (over || !fromDock) 1f else 0.5f // off the Dock: about to be removed
+            if (moved) {
+                val at = if (over && room) spot(e.x, app.id) else null
+                if (at != gap) {
+                    gap = at
+                    arrange(app.id, gap)
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+                }
+            }
+            if (done) {
+                val at = gap
+                when {
+                    !moved || e.actionMasked == MotionEvent.ACTION_CANCEL -> Unit
+                    over && at != null -> dock = dock.pin(app.id, at)
+                    over -> say("The Dock holds ${DockApps.MAX_PINNED} apps. Drag one off first")
+                    fromDock -> dock = dock.remove(app.id)
+                }
+                surface.overlay.remove(ghost)
+                arrange()
+            }
         }
-        row.addView(allButton, cell())
-        showAll(all.visibility == VISIBLE)
     }
 
-    private fun showAll(show: Boolean) {
-        all.visibility = if (show) VISIBLE else GONE
-        allButton.setImageResource(if (show) R.drawable.ic_down else R.drawable.ic_apps)
-        allButton.setColorFilter(if (show) Look.TEXT else Look.MUTED)
-        allButton.contentDescription = if (show) "Fewer apps" else "All apps"
-        all.removeAllViews()
-        if (!show) return
-        val columns = if (resources.configuration.screenWidthDp > 600) 8 else 5
-        val list = LinearLayout(context).apply { orientation = VERTICAL }
-        val rows = catalog.apps.chunked(columns)
-        for (apps in rows) list.addView(LinearLayout(context).apply {
-            for (app in apps) addView(tile(app), cell())
-            repeat(columns - apps.size) { addView(View(context), cell()) }
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(TILE_DP)))
-        all.addView(list)
-        val room = resources.configuration.screenHeightDp * 0.45f
-        all.layoutParams.height = dp(minOf(rows.size * TILE_DP, room.toInt()))
-        all.scrollTo(0, 0)
-    }
-
-    private fun tile(app: AppCatalog.App) = LinearLayout(context).apply {
-        orientation = VERTICAL; gravity = Gravity.CENTER; contentDescription = app.label
-        addView(ImageView(context).apply { setImageDrawable(app.icon) }, LayoutParams(dp(44), dp(44)))
-        addView(TextView(context).apply {
-            text = app.label; setTextColor(Look.MUTED); textSize = 11f
-            isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER
-            setPadding(dp(4), dp(6), dp(4), 0)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        setOnClickListener { open(app.id) }
-    }
-
-    private fun open(id: String) {
-        if (!onOpen(id)) return
-        dock = dock.opened(id)
-        all.visibility = GONE
-        fill()
+    /** Which place among the pinned icons, leaving out the dragged one, [x] points at. */
+    private fun spot(x: Float, dragged: String): Int {
+        val others = (dock.pinned - dragged).size
+        val shown = DockLayout(row.width.toFloat(), resources.displayMetrics.density, others, row.plan.centers.size - others)
+        return shown.centers.take(others).count { it < x - row.left }
     }
 
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {
@@ -125,8 +137,8 @@ class DockPanel(
     private fun cell() = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private companion object {
-        const val PREF = "dock_apps"
-        const val TILE_DP = 84
+    companion object {
+        private const val PREF = "dock_apps"
+        const val SIDE_DP = 8
     }
 }

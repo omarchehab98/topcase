@@ -69,8 +69,39 @@ class LivingSurface(context: Context) : FrameLayout(context) {
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         touched = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        val taker = taken
+        if (taker != null) {
+            // The drag ends with the first finger to lift; the rest of the touch does nothing.
+            val done = e.actionMasked != MotionEvent.ACTION_MOVE && e.actionMasked != MotionEvent.ACTION_POINTER_DOWN
+            if (!dropped) {
+                glow.touch(e, PadFrame(if (done) PadPhase.UP else PadPhase.MOVE, e.pointerCount, e.x, e.y, e.eventTime), null, dragging = true)
+                taker(e, done)
+                dropped = done
+            }
+            if (!touched) taken = null
+            invalidate()
+            return true
+        }
         if (!quiet) follow(e)
         return super.dispatchTouchEvent(e)
+    }
+
+    private var taken: ((MotionEvent, Boolean) -> Unit)? = null
+    private var dropped = false
+
+    /**
+     * Gives the rest of the touch under way to [onTouch], e.g. to drag an icon. Whatever had it is told it was
+     * canceled, so a list stops scrolling. The second argument is true for the last event.
+     */
+    fun takeTouch(onTouch: (MotionEvent, done: Boolean) -> Unit) {
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        control?.let { if (!letGo) release(it) }
+        control = null
+        dropped = false
+        taken = onTouch
     }
 
     private fun follow(e: MotionEvent) {

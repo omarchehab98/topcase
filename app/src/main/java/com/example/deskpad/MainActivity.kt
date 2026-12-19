@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private lateinit var lockOverlay: FrameLayout
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var dockPanel: DockPanel
+    private lateinit var appsButton: ImageButton
     private val catalog by lazy { AppCatalog(applicationContext) }
     private lateinit var toolbarTitle: TextView
     private lateinit var pendingCard: LinearLayout
@@ -216,7 +217,8 @@ class MainActivity : Activity() {
         val mode = keyboardMode
         keyboardPanel.visibility = if (mode == KeyboardMode.DESKPAD) View.VISIBLE else View.GONE
         dockPanel.visibility = if (mode == KeyboardMode.DOCK) View.VISIBLE else View.GONE
-        dockPanel.closeAll()
+        appsButton.visibility = dockPanel.visibility
+        dockPanel.selector.close()
         if (mode == KeyboardMode.DOCK) dockPanel.refresh()
         keyboardButton.setImageResource(if (mode == KeyboardMode.DOCK) R.drawable.ic_dock else R.drawable.ic_keyboard)
         keyboardButton.setColorFilter(if (mode == KeyboardMode.SYSTEM) MUTED else TEXT)
@@ -754,11 +756,14 @@ class MainActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(statusBar, LinearLayout.LayoutParams(MATCH, WRAP))
+            appsButton = iconButton(R.drawable.ic_apps, "All apps") { dockPanel.openSelector() }
+            addView(appsButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(14) }) // under the menu
             addView(pendingCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), 0, dp(12), 0) })
         }, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
 
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
+        root.addView(dockPanel.selector, FrameLayout.LayoutParams(MATCH, MATCH))
         for (p in panels()) root.addView(p, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         root.panels = panels()
 
@@ -782,20 +787,29 @@ class MainActivity : Activity() {
             guardTop()
             val nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
             statusBar.setPadding(dp(14), top + dp(8), dp(14), dp(10))
+            dockPanel.selector.setPadding(0, top, 0, 0)
             for (p in panels()) p.setPadding(dp(8), dp(8), dp(8), dp(12) + nav)
             insets
         }
         return root
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (dockPanel.selector.isShown) dockPanel.selector.close()
+        else if (menu.isShown) closeMenu()
+        else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
     /** Rotating doesn't recreate the activity, so rebuild the panels at the new size. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val index = root.indexOfChild(keyboardPanel)
-        for (p in panels()) root.removeView(p)
+        val index = root.indexOfChild(dockPanel.selector)
+        for (p in panels() + dockPanel.selector) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
-        for (p in panels()) root.addView(p, index, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
+        root.addView(dockPanel.selector, index, FrameLayout.LayoutParams(MATCH, MATCH))
+        for (p in panels()) root.addView(p, index + 1, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         root.panels = panels()
         refreshKeyboardMode()
         refreshModifiers()
@@ -806,13 +820,14 @@ class MainActivity : Activity() {
     private fun panels() = listOf(keyboardPanel, dockPanel)
 
     private fun buildDockPanel() = DockPanel(
-        this, catalog, prefs,
+        this, root, catalog, prefs,
         onOpen = { id ->
             val opened = service?.openApp(id) == true
             if (!opened && !locked()) toast(if (service?.hasDisplay == true) "Couldn't open it" else "Connect a display first")
             opened
         },
         onPlace = { if (service?.placeWindow(it) != true && !locked()) toast("No window to move") },
+        say = { toast(it) },
     )
 
     private fun buildStatusBar(): LinearLayout {

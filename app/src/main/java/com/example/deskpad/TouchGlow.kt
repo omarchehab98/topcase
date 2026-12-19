@@ -40,11 +40,11 @@ class TouchGlow(density: Float) {
     }
 
     /** [pressing]: null on the pad; on a control, whether lifting now would press it. */
-    fun touch(e: MotionEvent, frame: PadFrame, pressing: Boolean?) {
+    fun touch(e: MotionEvent, frame: PadFrame, pressing: Boolean?, dragging: Boolean = false) {
         val seen = tracker.onFrame(frame)
-        kind = when (pressing) { null -> seen; true -> Interaction.CLICK; false -> Interaction.MOVE }
+        kind = if (dragging) Interaction.DRAG else when (pressing) { null -> seen; true -> Interaction.CLICK; false -> Interaction.MOVE }
         if (frame.phase == PadPhase.DOWN) down = true
-        over = pressing != null
+        over = pressing != null || dragging
         if (pressing != true) gatherSince = 0L else if (gatherSince == 0L) gatherSince = frame.timeMs
         if (!down) return // a finger left over after the gesture ended does nothing, so it doesn't glow
         fingers = List(e.pointerCount) { Spot(e.getX(it), e.getY(it)) }

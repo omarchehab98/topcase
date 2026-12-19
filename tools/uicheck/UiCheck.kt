@@ -15,6 +15,7 @@ import java.io.File
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UiCheck {
+    @org.junit.After fun noService() { DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }
     private fun idle(ms: Long) = Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -159,15 +160,41 @@ class UiCheck {
         field("instance").set(null, svc); idle(1600)
         fun one(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
-        one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
-        assertTrue(has("Chrome")); assertFalse(has("Music")); assertTrue(has("Left half")); val y = IntArray(2).also(one("Left half")::getLocationInWindow)[1]
-        one("All apps").performClick(); idle(50); shot(root, "$name-dock-all"); assertTrue(has("Calculator")); assertEquals(y, IntArray(2).also(one("Left half")::getLocationInWindow)[1])
-        // no monitor: nothing starts, the list stays
-        one("Calculator").performClick(); idle(50); assertNull(Shadows.shadowOf(app).nextStartedActivity); assertTrue(has("Fewer apps"))
+        fun mid(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
+        fun touch(act: Int, p: Pair<Float, Float>) { val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, p.first, p.second, 0)) }
+        val row = all(root).filterIsInstance<DockRow>().single()
+        fun icons() = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription != null && it.alpha > 0.5f }.sortedBy { it.x }.map { it.contentDescription.toString() }
+        fun drag(from: View, to: Pair<Float, Float>, shot: String? = null) {
+            val p = mid(from); touch(0, p); idle(700); touch(2, Pair(p.first, p.second + (to.second - p.second) / 2)); touch(2, to); idle(250)
+            if (shot != null) shot(root, shot); touch(1, to); idle(600)
+        }
+        assertFalse(has("All apps")); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
+        assertEquals(listOf("Chrome"), icons()); assertTrue(one("All apps").let { mid(it).first == mid(one("Menu")).first && mid(it).second > mid(one("Menu")).second })
+        val opened = Shadows.shadowOf(app)
+        fun selector() { if (!has("Close apps")) { one("All apps").performClick(); idle(50) } }
+        selector(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
+        one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertTrue(has("Close apps")) // no monitor
         field("targetDisplayId").setInt(svc, 3)
-        for (n in listOf("Calculator", "Calendar", "Claude", "Clock")) { if (!has("Fewer apps")) { one("All apps").performClick(); idle(50) }; one(n).performClick(); idle(50); assertEquals("app.${n.lowercase()}", Shadows.shadowOf(app).nextStartedActivity.component!!.packageName); assertTrue(has("All apps")) }
-        assertEquals(listOf("Chrome", "Calculator", "Calendar", "Claude", "Clock"), (one("Clock").parent as ViewGroup).let { p -> (0 until 5).map { p.getChildAt(it).contentDescription } })
-        shot(root, "$name-dock"); assertTrue(one("Clock").height > 100)
+        // opening makes recents, newest first
+        for (n in listOf("Calculator", "Calendar", "Camera")) { selector(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Close apps")) }
+        assertEquals(listOf("Chrome", "Camera", "Calendar", "Calculator"), icons()); shot(root, "$name-dock")
+        fun tile(n: String) = all(root).filterIsInstance<AppSelector>().single().let { s -> all(s).first { it.contentDescription == n } }
+        fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
+        fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.4f, it.second) }
+        // hold and drag from the list: pins, doesn't scroll, doesn't open
+        selector(); drag(tile("Clock"), after("Chrome"), "$name-dock-drag"); assertEquals(listOf("Chrome", "Clock"), icons().take(2)); assertTrue(has("Close apps")); assertNull(opened.nextStartedActivity)
+        drag(tile("Contacts"), Pair(mid(tile("Contacts")).first + 20, mid(tile("Camera")).second)); assertFalse("Contacts" in icons()) // dropped in the list
+        one("Close apps").performClick(); idle(50)
+        drag(icon("Chrome"), after("Clock")); assertEquals(listOf("Clock", "Chrome"), icons().take(2)) // reorder
+        drag(icon("Camera"), Pair(2f + root.width / 2f - 400f, mid(row).second)); assertEquals(listOf("Camera", "Clock", "Chrome"), icons().take(3)) // pin a recent
+        drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.4f), "$name-dock-remove"); assertEquals(listOf("Camera", "Chrome"), icons().take(2)); assertFalse("Clock" in icons())
+        mid(icon("Camera")).let { touch(0, it); idle(700); touch(1, it) }; idle(400); assertEquals("Camera", icons()[0]); assertNull(opened.nextStartedActivity) // held still: nothing
+        selector(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
+        val six = icons().take(6); assertTrue(six.toString(), six.containsAll(listOf("Camera", "Chrome", "Clock", "Contacts", "Drive", "Files")))
+        drag(tile("Claude"), after("Chrome")); assertEquals(six, icons().take(6)); assertFalse("Claude" in icons()) // six is the most
+        one("Close apps").performClick(); idle(50); shot(root, "$name-dock-full")
+        for (v in (0 until row.childCount).map { row.getChildAt(it) }.filter { it.alpha > 0.5f }) assertTrue(v.x >= 0 && v.x + v.width <= row.width)
+        icon("Chrome").let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName) // still a button
         field("instance").set(null, null)
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun dockPortrait() = dock("portrait")
