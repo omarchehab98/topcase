@@ -15,6 +15,28 @@ import java.io.File
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UiCheck {
+    /** Android 16's title bar: two parts offer the same three actions, do them, and answer false. */
+    @Test fun windowButtonsActOnce() {
+        val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
+        val done = mutableListOf<String>(); var drags = 0
+        fun node(clickable: Boolean) = android.view.accessibility.AccessibilityNodeInfo.obtain().apply {
+            packageName = "com.android.systemui"; isClickable = clickable; isLongClickable = clickable; isVisibleToUser = true
+            val names = mapOf(0x7f0a0001 to "Resize app window left", 0x7f0a0002 to "Resize app window right", 0x7f0a0003 to "Maximize or restore window size")
+            for ((id, label) in names) addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(id, label))
+            Shadows.shadowOf(this).setOnPerformActionListener { id, _ -> done += names[id] ?: "click"; false }
+        }
+        fun window(id: Int, bottom: Int, root: android.view.accessibility.AccessibilityNodeInfo) = android.view.accessibility.AccessibilityWindowInfo.obtain().also {
+            Shadows.shadowOf(it).apply { setId(id); setRoot(root); setBoundsInScreen(android.graphics.Rect(383, 133, 2225, bottom)) }
+        }
+        val bar = node(false); Shadows.shadowOf(bar).addChild(node(true))
+        val mail = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = "app.mail" }
+        Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window(1, 208, bar), window(2, 1503, mail)))
+        val windows = DesktopWindows(svc) { _, _, _, _, _ -> drags++ }
+        for ((place, name) in listOf("FULL" to "Maximize or restore window size", "LEFT" to "Resize app window left", "RIGHT" to "Resize app window right")) {
+            done.clear(); val found = windows.place(3, 2560, com.example.deskpad.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found)
+        }
+        assertEquals(0, drags)
+    }
     @org.junit.After fun noService() { DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }

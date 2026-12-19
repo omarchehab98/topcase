@@ -36,7 +36,9 @@ class DesktopWindows(
                 Place.RIGHT -> own.firstOrNull { "right" in it.label.toString().lowercase() } ?: own[1]
                 Place.FULL -> own[2]
             }
-            if (n.performAction(action.id)) return true
+            // Android does it but answers false. Trying anything else would undo it: full screen is a toggle.
+            n.performAction(action.id)
+            return true
         }
 
         val buttons = bar.filter { it.isClickable }.sortedBy { it.getBoundsInScreen(r); r.left }
