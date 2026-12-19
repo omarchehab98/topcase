@@ -1,9 +1,9 @@
 # Topcase
 
-**Android desktop mode, minus the desk.**
+**Your phone was always a computer.**
 
-Plug an Android phone into a monitor and it becomes a computer. Topcase makes the phone its trackpad and keyboard,
-so you can use it from wherever you sit. The name is the part of a laptop you touch.
+All it needs is a monitor and one cable. Topcase turns the phone itself into the trackpad and keyboard, so there is no
+mouse to find and no laptop to carry.
 
 <p align="center"><img src="docs/screenshot.png" width="280" alt="Topcase: a trackpad above a keyboard"></p>
 
@@ -14,12 +14,19 @@ so you can use it from wherever you sit. The name is the part of a laptop you to
 
 Rest a finger on the trackpad and the Dock, keyboard and microphone fan out around it.
 
+## The cable
+
+You have probably used it already: it's the USB-C cable that connects a MacBook to a monitor, and most offices are full of
+them. It's usually a thick one. The thin cable that came with your phone is most likely only for charging.
+
+**Not sure? If it can put a laptop on the monitor, it's the right one.**
+
 ## Start
 
-You need a phone with desktop mode and Android 11 or newer, and a monitor over USB-C.
+You need an Android phone with desktop mode, such as a recent Pixel.
 
 1. Install Topcase, open it, tap **Tap to turn on** and turn it on under Accessibility. That is how it clicks and types.
-2. Connect the monitor and choose **Desktop**.
+2. Plug the phone into the monitor and choose **Desktop**.
 
 ## Private
 
