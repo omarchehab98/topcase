@@ -62,7 +62,7 @@ use asks for them.
 
 It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
 when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
-middle of a key always types that key. Swipe typing, autocorrect and suggestions are out; Gboard has them, one tap away.
+middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button. Swipe typing, autocorrect and suggestions are out; Gboard has them, one tap away.
 
 ## Predictive assist
 

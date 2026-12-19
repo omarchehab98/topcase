@@ -109,7 +109,6 @@ Tap the keyboard icon until the Dock shows.
    - **Shift** twice quickly for caps lock. New sentences start with a capital where the field asks for it.
    - **Backspace** (hold to keep deleting, then by whole words in messages), **Space**, and **Enter**.
    - Slide along **Space** to move the caret. Two quick spaces after a word end the sentence.
-   - A **Copy / Paste / Cut / All** row for quick editing.
    - Termux-style extra keys: ESC, TAB, HOME, END, PGUP, PGDN and arrows. **CTRL** and **ALT** apply to
      the next key you press. These need Android 13 or newer and a focused field on the monitor.
    - Each key gives a little pop-up preview and a haptic tap as you press it.
@@ -117,7 +116,8 @@ Tap the keyboard icon until the Dock shows.
 In system keyboard mode, Gboard works normally on the monitor and using the trackpad doesn't dismiss it.
 In the other two it stays hidden while DeskPad is open.
 
-**Clipboard:** the clipboard button above the keys shows text you copied or cut through DeskPad. Tap an
+**Clipboard:** the clipboard button above the keys has **Copy**, **Cut**, **Paste** and **Select all**, and shows text
+you copied or cut through DeskPad. Tap an
 item to paste it, or hold it to remove it. Android doesn't let DeskPad see what other apps copy. The list
 is kept in memory only.
 

@@ -73,7 +73,8 @@ class MainActivity : Activity() {
     private lateinit var toolbarMicButton: ImageButton // keyboard toolbar
     private lateinit var clipButton: ImageButton
     private lateinit var keysArea: LinearLayout
-    private lateinit var clipArea: ScrollView
+    private lateinit var clipArea: LinearLayout
+    private lateinit var clipList: ScrollView
     private var listening = false
     private var buffering = false // dictating with no text field to type into yet
     private var clipboardOpen = false
@@ -471,13 +472,17 @@ class MainActivity : Activity() {
             if (!locked()) service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
         })
         root.keys = keysArea
-        keysArea.addView(actionsRow())
         for (r in extraKeyRows()) keysArea.addView(r)
         rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keysArea.addView(rowsContainer)
         populateRows()
 
-        clipArea = ScrollView(this).apply { visibility = View.GONE; isFocusable = false }
+        clipList = ScrollView(this).apply { isFocusable = false }
+        clipArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            addView(actionsRow())
+            addView(clipList, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        }
         clipboardOpen = false
         panel.addView(FrameLayout(this).apply { addView(keysArea); addView(clipArea) })
         return panel
@@ -500,7 +505,7 @@ class MainActivity : Activity() {
     }
 
     private fun populateClips() {
-        clipArea.removeAllViews()
+        clipList.removeAllViews()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val clips = service?.clips?.items.orEmpty()
         for (pair in clips.chunked(2)) {
@@ -512,13 +517,13 @@ class MainActivity : Activity() {
         }
         list.addView(TextView(this).apply {
             text = if (clips.isEmpty()) {
-                "Nothing copied yet.\n\nText you copy or cut with DeskPad's keys appears here. " +
+                "Nothing copied yet.\n\nText you copy or cut with the buttons above appears here. " +
                     "Android doesn't let DeskPad see what other apps copy."
             } else "Tap to paste · hold to remove"
             setTextColor(MUTED); textSize = 12f; gravity = Gravity.CENTER
             setPadding(dp(16), dp(16), dp(16), dp(16))
         })
-        clipArea.addView(list)
+        clipList.addView(list)
     }
 
     private fun clipTile(clip: String) = TextView(this).apply {
@@ -596,13 +601,18 @@ class MainActivity : Activity() {
     private fun iconKey(iconRes: Int, label: String, onClick: () -> Unit) =
         specialKey("", 1.5f, onClick = onClick).apply { icon = getDrawable(iconRes); contentDescription = label }
 
+    /** On top of the clipboard. Copy and cut stay, so the new clip shows; paste goes back to typing. */
     private fun actionsRow() = row {
-        fun action(label: String, run: () -> Unit) =
-            addView(specialKey(label, 1f, SMALL_KEY_DP) { if (!locked()) run() })
-        action("Copy") { service?.editAction(AccessibilityNodeInfo.ACTION_COPY) }
-        action("Paste") { service?.editAction(AccessibilityNodeInfo.ACTION_PASTE) }
-        action("Cut") { service?.editAction(AccessibilityNodeInfo.ACTION_CUT) }
-        action("All") { service?.selectAll() }
+        fun action(label: String, run: () -> Boolean) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
+            if (locked()) return@specialKey
+            if (!run()) toast("Click a text field on the monitor first")
+            else if (label == "Paste") { lastLetter = null; showClipboard(false); autoShift() }
+            else populateClips()
+        })
+        action("Copy") { service?.editAction(AccessibilityNodeInfo.ACTION_COPY) == true }
+        action("Cut") { service?.editAction(AccessibilityNodeInfo.ACTION_CUT) == true }
+        action("Paste") { service?.editAction(AccessibilityNodeInfo.ACTION_PASTE) == true }
+        action("Select all") { service?.selectAll() == true }
     }
 
     /** Termux's extra-keys bar. */
@@ -958,7 +968,7 @@ class MainActivity : Activity() {
         const val KEY_DP = 46
         const val SMALL_KEY_DP = 36
         const val TOOLBAR_DP = 40
-        const val PANEL_DP = 5 * 46 + 3 * 36 + 8 * 4 + 40 + 20
+        const val PANEL_DP = 5 * 46 + 2 * 36 + 7 * 4 + 40 + 20
         const val MAX_PANEL_FRACTION = 0.7f
 
     }

@@ -31,16 +31,16 @@ class UiCheck {
         idle(50); assertFalse(shown("q")); assertFalse(shown("ESC")); assertFalse(shown("Copy"))
         all(root).first{it.contentDescription=="System keyboard"}.performClick(); idle(50); assertFalse(shown("q")); shot(root, "$name-dock-empty")
         all(root).first{it.contentDescription=="Dock"}.performClick(); idle(50)
-        assertTrue(shown("q")); assertTrue(shown("ESC")); assertTrue(shown("Copy"))
+        assertTrue(shown("q")); assertTrue(shown("ESC")); assertFalse(shown("Copy"))
         btn("CTRL").performClick(); idle(50); shot(root, name)
         fun keyTouch(t: String, act: Int) { val k = btn(t); val at = IntArray(2).also(k::getLocationInWindow); val now = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(now, now, act, at[0] + k.width / 2f, at[1] + k.height / 2f, 0)) }
         val shift = all(root).first { it.contentDescription == "Shift" } as KeyButton
         repeat(2) { shift.performClick() }; idle(50); assertEquals("Caps lock", shift.contentDescription); assertTrue(shown("G"))
         keyTouch("G", 0); idle(60); shot(root, "$name-key"); keyTouch("G", 3); shift.performClick(); idle(400); assertTrue(shown("g")); assertEquals("Shift", shift.contentDescription)
-        println("$name root=${root.width}x${root.height} qwerty=${btn("q").height} panelTop=${(btn("Copy").parent.parent as View).top}")
+        println("$name root=${root.width}x${root.height} qwerty=${btn("q").height} panelTop=${(btn("ESC").parent.parent as View).top}")
         val svc = Robolectric.buildService(DeskPadA11yService::class.java).get()
         DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc)
-        val h0 = (btn("Copy").parent.parent as View).height
+        val h0 = (btn("ESC").parent.parent as View).height
         listOf("a longer clip that was copied", "https://example.com/a/page", "See you at 7").forEach(svc.clips::add)
         fun byDesc(d: String) = all(root).filter { it.contentDescription == d }
         fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString().contains(t) }
@@ -96,14 +96,15 @@ class UiCheck {
         all(root).first{it.contentDescription=="Clipboard"}.performClick(); idle(50); shot(root, "$name-clip")
         for (c in svc.clips.items) assertTrue(c, all(root).first{it is TextView && it.text.toString()==c}.height > 50)
         all(root).first{it is ImageButton && it.contentDescription=="Menu"}.let { assertTrue(it.left < 60) }
+        for (t in listOf("Copy", "Cut", "Paste", "Select all")) { assertTrue(t, shown(t) && btn(t).height > 40); btn(t).performClick(); idle(20); assertTrue(shown(t)) } // no field: stays open
         assertFalse(shown("q")); assertTrue(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
-        assertEquals(h0, (btn("Copy").parent.parent as View).height)
+        assertEquals(h0, (btn("ESC").parent.parent as View).height)
         all(root).first{it is TextView && it.text.toString()=="See you at 7"}.performLongClick(); idle(50); assertEquals(2, svc.clips.items.size)
         all(root).first{it.contentDescription=="Back to keyboard"}.performClick(); idle(50); assertTrue(shown("q"))
         DeskPadA11yService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
-        val h = (btn("Copy").parent.parent as View).height
-        btn("?123").performClick(); idle(50); shot(root, "$name-sym"); assertEquals(h, (btn("Copy").parent.parent as View).height)
-        btn("=\\<").performClick(); idle(50); assertEquals(h, (btn("Copy").parent.parent as View).height)
+        val h = (btn("ESC").parent.parent as View).height
+        btn("?123").performClick(); idle(50); shot(root, "$name-sym"); assertEquals(h, (btn("ESC").parent.parent as View).height)
+        btn("=\\<").performClick(); idle(50); assertEquals(h, (btn("ESC").parent.parent as View).height)
         all(root).first{it.contentDescription=="DeskPad keyboard"}.performClick(); idle(50); assertFalse(shown("ESC")); assertFalse(shown("Copy"))
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun portrait() = run("portrait")
