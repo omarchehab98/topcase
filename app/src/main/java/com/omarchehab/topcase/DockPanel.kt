@@ -11,6 +11,7 @@ import android.view.ViewConfiguration
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import com.omarchehab.topcase.core.AppUse
 import com.omarchehab.topcase.core.DockApps
 import com.omarchehab.topcase.core.DockLayout
 import com.omarchehab.topcase.core.Place
@@ -33,16 +34,21 @@ class DockPanel(
     private val isOpen: (id: String) -> Boolean,
     private val onQuit: (id: String) -> Unit,
     private val onPlace: (Place) -> Unit,
+    private val onTyping: (Boolean) -> Unit,
     private val say: (String) -> Unit,
 ) : LinearLayout(context) {
 
-    val appList = AppList(context, catalog, ::open, ::lift)
+    val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onTyping)
     val menu = DockMenu(context)
-    private val row = DockRow(context, { if (!appList.isShown) openAppList() }, ::open, ::lift)
+    private val row = DockRow(context, { if (!appList.isShown) openAppList() }, { open(it) }, ::lift)
 
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
         set(value) = prefs.edit().putString(PREF, value.save()).apply()
+
+    /** Puts the apps opened most first in a search. */
+    private var use = AppUse.load(prefs.getString(PREF_USE, "").orEmpty())
+        set(value) { field = value; prefs.edit().putString(PREF_USE, value.save()).apply() }
 
     init {
         orientation = VERTICAL
@@ -60,7 +66,9 @@ class DockPanel(
 
     fun refresh() = catalog.refresh {
         if (catalog.apps.isEmpty()) return@refresh
-        dock = dock.only(catalog.apps.map { it.id }.toSet())
+        val installed = catalog.apps.map { it.id }.toSet()
+        dock = dock.only(installed)
+        use = use.only(installed)
         if (!dragging && landing == null) arrange()
         if (appList.isShown) appList.fill()
     }
@@ -71,9 +79,10 @@ class DockPanel(
         appList.open(measuredHeight)
     }
 
-    private fun open(app: AppCatalog.App) {
+    private fun open(app: AppCatalog.App, purposes: Set<String> = emptySet()) {
         if (!onOpen(app.id)) return
         dock = dock.opened(app.id)
+        use = use.opened(app.id, purposes, System.currentTimeMillis())
         appList.close()
         arrange()
     }
@@ -98,6 +107,9 @@ class DockPanel(
 
     private var dragging = false
     private var landing: (() -> Unit)? = null
+
+    /** The Dock comes back from under the keys, to drop the icon on. */
+    private fun liftFound(app: AppCatalog.App, from: View) { appList.stopTyping(); lift(app, from) }
 
     /**
      * Picks an icon up. From the Dock its actions open too: let go to use them, or move on to drag it. The icon
@@ -215,6 +227,7 @@ class DockPanel(
 
     companion object {
         private const val PREF = "dock_apps"
+        private const val PREF_USE = "app_use"
         private const val LIFTED = 1.15f
         private const val FAR_DP = 150
         const val SIDE_DP = 8

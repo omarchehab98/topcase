@@ -66,7 +66,9 @@ One of the three things the bottom of the phone can offer, next to Gboard and To
 Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
 for the front window. It starts empty, with outlines that invite the first apps. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
-onto. Holding an icon opens its actions, and moving on
+onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. The keys come up in
+place of the Dock, the first app found is lit, and Enter opens it. What gets opened rises; what was typed is never kept.
+Holding an icon opens its actions, and moving on
 drags it instead, so one gesture serves both. Pressing a window button again takes the next width: half, a third, two
 thirds at the sides; full screen, two thirds, a third in the center. Window lists stay out until daily use asks for them.
 

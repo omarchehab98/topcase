@@ -81,7 +81,6 @@ class DockRow(
                 it.view.translationX = x; it.view.alpha = if (app.id == held) 1f else 0f
                 it.image.scaleX = plan.scale; it.image.scaleY = plan.scale
             }
-            cell.image.setImageDrawable(app.icon)
             settle(cell, x, 1f, animate)
         }
         val empty = pinned.indices.filter { pinned[it] == null && it != gap }
@@ -130,7 +129,7 @@ class DockRow(
     }
 
     private fun make(app: AppCatalog.App): Cell {
-        val image = ImageView(context)
+        val image = ImageView(context).apply { setImageDrawable(app.icon) }
         val view = FrameLayout(context).apply {
             clipChildren = false; contentDescription = app.label
             addView(image, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))

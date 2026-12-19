@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private lateinit var toolbarMicButton: ImageButton // keyboard toolbar
     private lateinit var clipButton: ImageButton
     private lateinit var keysArea: LinearLayout
+    private var monitorKeys = emptyList<View>() // of no use in a search on the phone
     private lateinit var clipArea: LinearLayout
     private lateinit var clipList: ScrollView
     private var listening = false
@@ -231,6 +232,20 @@ class MainActivity : Activity() {
         panelButton.contentDescription = mode.label
     }
 
+    /** For a search in the app list, the keys stand in for the Dock. They type there, see [onKey] and [onSpecial]. */
+    private fun onSearchTyping(on: Boolean) {
+        if (clipboardOpen) showClipboard(false)
+        for (v in monitorKeys) v.visibility = if (on) View.GONE else View.VISIBLE
+        page = LETTERS; shift.reset(); lastLetter = null
+        armed.clear(); refreshModifiers()
+        populateRows()
+        keyboardPanel.visibility = if (on || panel == Panel.KEYBOARD) View.VISIBLE else View.GONE
+        // Keeps its place, so an icon held in the list can be dropped on it at once.
+        dockPanel.visibility = if (panel != Panel.DOCK) View.GONE else if (on) View.INVISIBLE else View.VISIBLE
+        keyboardPanel.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        dockPanel.appList.cover(if (on) keyboardPanel.measuredHeight else dockPanel.height)
+    }
+
     private fun pollForService() {
         val svc = service
         if (svc !== wiredService) {
@@ -363,6 +378,7 @@ class MainActivity : Activity() {
     }
 
     private fun onKey(c: Char) {
+        if (dockPanel.appList.typing) { dockPanel.appList.type(c); shift.used(); return refreshShift() }
         val ch = if (shift.on && c in 'a'..'z') c.uppercaseChar() else c
         val mods = takeModifiers()
         if (mods.isEmpty()) keyResult(service?.typeText(ch.toString()) == true)
@@ -397,6 +413,7 @@ class MainActivity : Activity() {
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
+        if (dockPanel.appList.typing) return dockPanel.appList.press(keyCode, repeat)
         if (!repeat) {
             heldModifiers = takeModifiers()
             if (shift.on && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
@@ -465,14 +482,15 @@ class MainActivity : Activity() {
             addView(toolbarTitle, LinearLayout.LayoutParams(0, MATCH, 1f))
             addView(toolbarMicButton)
             for (b in listOf(clipButton, toolbarMicButton)) b.layoutParams.height = keyHeight(TOOLBAR_DP)
+            monitorKeys = listOf(this)
         })
 
         keysArea = KeySurface(this, previous = ::oddsAfter, moveCaret = { right ->
             lastLetter = null
-            service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
+            if (!dockPanel.appList.typing) service?.pressKey(if (right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet()) {}
         })
         root.keys = keysArea
-        for (r in extraKeyRows()) keysArea.addView(r)
+        for (r in extraKeyRows()) { keysArea.addView(r); monitorKeys += r }
         rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keysArea.addView(rowsContainer)
         populateRows()
@@ -792,7 +810,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (dockPanel.menu.isShown) dockPanel.menu.close()
-        else if (dockPanel.appList.isShown) dockPanel.appList.close()
+        else if (dockPanel.appList.isShown) dockPanel.appList.back()
         else if (menu.isShown) closeMenu()
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -844,6 +862,7 @@ class MainActivity : Activity() {
         isOpen = { service?.isOpen(it) == true },
         onQuit = { id -> service?.quitApp(id) { if (!it) toast("Couldn't quit") } },
         onPlace = { if (service?.placeWindow(it) != true) toast("No window") },
+        onTyping = ::onSearchTyping,
         say = { toast(it) },
     )
 

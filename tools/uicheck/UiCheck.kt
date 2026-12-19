@@ -381,6 +381,80 @@ class UiCheck {
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockPortrait() = dock("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun dockLandscape() = dock("landscape")
+    /** Type in the app list, and the app comes. Nothing typed there reaches the monitor. */
+    private fun search(name: String) {
+        val app = RuntimeEnvironment.getApplication(); val pm = Shadows.shadowOf(app.packageManager)
+        val names = listOf("Almanac", "Beacon", "Calculator", "Calendar", "Camera", "Canvas", "Clock", "Compass", "Contacts", "Files", "Garden", "Harbor", "Lantern", "Letters", "Maps", "Meadow", "Messages", "Music Box", "Notes", "Orbit", "Phone", "Photos", "Postbox", "Quill", "Radio", "Settings", "Signal Lamp", "Tides", "Voyage", "Weather", "Willow", "Zephyr",
+            "Ash", "Birch", "Cedar", "Dune", "Elm", "Fern", "Glade", "Heath", "Isle", "Juniper")
+        for ((i, n) in names.withIndex()) {
+            val c = android.content.ComponentName("app.${n.lowercase().replace(' ', '.')}", "Main")
+            pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = c.packageName; this.name = "Main"; nonLocalizedLabel = n; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = c.packageName } })
+            pm.addIntentFilterForActivity(c, android.content.IntentFilter("android.intent.action.MAIN").apply { addCategory("android.intent.category.LAUNCHER") })
+            if (n == "Postbox") pm.addIntentFilterForActivity(c, android.content.IntentFilter("android.intent.action.SENDTO").apply { addCategory("android.intent.category.DEFAULT"); addDataScheme("mailto") })
+            pm.addActivityIcon(c, android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Color.HSVToColor(floatArrayOf(i * 47f % 360, 0.6f, 0.9f))); setSize(96, 96) })
+        }
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
+        field("instance").set(null, svc); idle(1600); field("targetDisplayId").setInt(svc, 3)
+        fun one(d: String) = all(root).first { it.contentDescription == d && it.isShown }
+        fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
+        fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString() == t }
+        fun settle() = repeat(6) { Thread.sleep(40); idle(40) }
+        if (has("System keyboard")) one("System keyboard").performClick()
+        val catalog = MainActivity::class.java.getDeclaredMethod("getCatalog").apply { isAccessible = true }.invoke(a) as AppCatalog
+        for (i in 1..200) { settle(); if (catalog.search.find("mail").isNotEmpty()) break } // read in the background
+        fun mid(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
+        fun touch(act: Int, p: Pair<Float, Float>) { val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, p.first, p.second, 0)) }
+        val apps = all(root).filterIsInstance<AppList>().single(); val scroll = all(apps).filterIsInstance<ScrollView>().single()
+        val row = all(root).filterIsInstance<DockRow>().single()
+        fun tiles() = all(scroll).filter { it is LinearLayout && it.contentDescription != null }.map { it.contentDescription.toString() }
+        fun key(k: String) { all(root).filterIsInstance<Button>().first { it.isShown && (it.text.toString() == k || it.contentDescription == k) }.performClick(); idle(50) }
+        fun type(s: String) { for (c in s) if (c == ' ') key("Space") else key(c.toString()) }
+        fun open() { all(row).first { it.contentDescription == "Add an application" && it.isShown }.performClick(); idle(50) }
+        val started = Shadows.shadowOf(app)
+
+        open(); assertTrue(says("Applications")); assertEquals(names.size, tiles().size); assertFalse(has("Enter")); assertTrue(row.isShown)
+        one("Search").performClick(); idle(50)
+        assertTrue(has("Enter")); assertFalse(row.isShown); assertFalse(has("Escape")); assertFalse(all(root).any { it is Button && it.isShown && it.text.toString() == "Escape" }); assertFalse(has("Clipboard"))
+        assertEquals(names.size, tiles().size); shot(root, "$name-search-empty")
+        key("Enter"); assertNull(started.nextStartedActivity) // nothing asked for yet
+        type("ca"); assertEquals(setOf("Calculator", "Calendar", "Camera", "Canvas"), tiles().take(4).toSet()); assertTrue(says("ca")); shot(root, "$name-search")
+        val keysTop = IntArray(2).also { (one("Enter").parent.parent as View).getLocationInWindow(it) }[1]
+        val first = all(scroll).first { it.contentDescription == tiles()[0] }; assertTrue(IntArray(2).also(first::getLocationInWindow)[1] + first.height <= keysTop) // above the keys
+        key("Backspace"); key("Backspace"); assertEquals(names.size, tiles().size)
+        type("mail"); assertEquals("Postbox", tiles()[0]); shot(root, "$name-search-meaning"); repeat(4) { key("Backspace") }
+        type("zzx"); assertTrue(tiles().isEmpty()); shot(root, "$name-search-nothing"); key("Enter"); assertNull(started.nextStartedActivity); assertTrue(says("zzx"))
+        // backspace with nothing left, then back: out of the search, then out of the list
+        repeat(3) { key("Backspace") }; key("Backspace"); assertTrue(says("Applications")); assertFalse(has("Enter")); assertTrue(row.isShown)
+        one("Search").performClick(); idle(50); type("n"); one("Close search").performClick(); idle(50); assertTrue(row.isShown); assertEquals(names.size, tiles().size)
+        // Enter opens the first, and the Dock is back
+        one("Search").performClick(); idle(50); type("music b"); key("Enter")
+        assertEquals("app.music.box", started.nextStartedActivity.component!!.packageName); assertFalse(has("Close applications")); assertTrue(row.isShown); assertFalse(has("Enter")); assertTrue(tiles().isEmpty())
+        val kept = a.getPreferences(0).all.toString(); assertTrue(kept, "app.music.box" in kept && "music b" !in kept)
+        open(); assertTrue(says("Applications")); idle(300)
+        // pulling the list down brings the keys
+        val (x, y) = mid(scroll).let { Pair(it.first, IntArray(2).also(scroll::getLocationInWindow)[1] + 20f) }
+        touch(0, Pair(x, y)); for (i in 1..8) touch(2, Pair(x, y + i * 40)); touch(1, Pair(x, y + 320)); idle(300); assertTrue(has("Enter")); assertFalse(has("Close applications"))
+        // holding one found puts the Dock back under the finger, to drop it on
+        type("orbit"); val tile = all(scroll).first { it.contentDescription == "Orbit" }; val p = mid(tile)
+        touch(0, p); idle(700); assertTrue(row.isShown); val to = mid(all(row).first { it.contentDescription == "Add an application" })
+        touch(2, Pair(p.first, (p.second + to.second) / 2)); touch(2, to); idle(250); shot(root, "$name-search-drag"); touch(1, to); idle(600)
+        assertTrue(all(row).any { it.contentDescription == "Orbit" && it.alpha > 0.5f }); assertTrue(says("orbit")); assertFalse(has("Enter"))
+        one("Search").performClick(); idle(50); assertTrue(has("Enter")); assertEquals("Orbit", tiles()[0])
+        a.onBackPressed(); idle(50); assertTrue(says("Applications")); assertTrue(row.isShown)
+        // however it is let go, a whole row is at the top, with its icons
+        val tall = (all(scroll).first { it.contentDescription == "Ash" }.parent as View).height
+        for (d in listOf(60f, 130f, 170f, 900f)) { val from = Pair(x, y + 10 + d.coerceAtMost(scroll.height - 100f)); touch(0, from); idle(20); for (i in 1..4) { touch(2, Pair(x, from.second - d.coerceAtMost(scroll.height - 100f) * i / 4)); idle(16) }
+            touch(1, Pair(x, from.second - d.coerceAtMost(scroll.height - 100f))); idle(3500); assertEquals("$d at ${scroll.scrollY}", 0, scroll.scrollY % tall) }
+        assertTrue(scroll.scrollY > 0); shot(root, "$name-search-rest")
+        a.onBackPressed(); idle(50); assertFalse(has("Close applications")); field("instance").set(null, null)
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun searchPortrait() = search("portrait")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun searchLandscape() = search("landscape")
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun searchDay() = search("day")
+
     /** The pad owns a touch that starts on it; a control only one that starts on it. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun touchRules() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

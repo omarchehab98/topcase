@@ -18,6 +18,7 @@ anything anywhere.** Nor does it hand what you say to anything that can.
 | What | Where | Until |
 |---|---|---|
 | Dock and settings | The app's private storage, left out of backups | You uninstall |
+| How often you open each app from Topcase, and for what kind of thing you searched, e.g. mail. Never what you typed | The same | It fades by half each month, and goes with the app when you uninstall that |
 | Text you copied with Topcase, and words waiting for a text field | Memory only. Password fields are skipped | Topcase stops |
 | Usage recording, **off unless you turn it on** | The app's private storage | You delete it in the menu |
 

@@ -41,6 +41,10 @@ com.omarchehab.topcase
 │   ├── Tiling.kt             the next width for a window button, from where the window is
 │   ├── OpenApps.kt           which apps have a window there, covered ones included
 │   ├── FanLayout.kt          where the buttons around a resting finger go
+│   ├── AppSearch.kt          finds apps by name and by what they are for, best first
+│   ├── AppPurpose.kt         what apps are for, in the words people type
+│   ├── AppUse.kt             which apps are opened most, and for what
+│   ├── Typo.kt               how far a slipped finger is from a word
 │   ├── DockApps.kt           which apps are on the Dock, and where the icons go
 │   └── Geometry.kt           Point, Bounds
 │
@@ -59,8 +63,10 @@ com.omarchehab.topcase
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app
-    ├── AppList.kt             all apps, full screen
+    ├── AppList.kt             all apps, full screen, and the search in them
+    ├── RowScroll.kt           its scrolling, which rests on whole rows
     ├── AppCatalog.kt          the phone's apps and icons
+    ├── AppFacts.kt            what Android knows about what each app is for
     ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it or its corners
     └── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, menu
 ```
@@ -180,6 +186,17 @@ flicks gentler, long ones stronger, and speeds up repeated flicks in the same di
 Two fingers landing while content coasts (`coastMs`) catch it: a touch goes down under the pointer, which stops it.
 If they lift without scrolling on, the touch first moves a little there and back, because an app that had already
 stopped would take a still touch for a tap.
+
+### Finding an app
+
+`AppSearch` is built once in the background, from names first and from `AppFacts` a moment later, and ranks on every key.
+`AppFacts` asks which apps handle mail, calls, maps, codes and so on, and reads their category and fixed shortcuts. That
+takes no permission and no `<queries>` beyond the launcher one, because package visibility is per app: one that can be seen
+shows everything it declares. `AppPurpose` ties this to the words people type, with a few world-known names where Android
+has no notion, e.g. banks and taxis. `AppUse` keeps counts per app and purpose, never the typed text.
+
+While searching, `MainActivity` shows the keys without the rows meant for the monitor, and `onKey` and `onSpecial` hand
+every press to `AppList` first.
 
 ### Usage recording
 

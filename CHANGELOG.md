@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6
+Hiring update: I now find the right candidate from a typo, initials or a vague job description. Pull down Applications and type "mail",
+"taxi" or "calcualtor". First match gets the offer; press Enter to sign. I don't keep notes from the interview. 🔎
+
 ## 1.5
 Pause and I are parting ways. It was renamed, rebranded and given its own screen, and it still didn't stick. Thank you for your service, Pause.
 In other news, Feedback moved desks and now sits with Record usage. Synergy. 🪑
