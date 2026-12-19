@@ -23,7 +23,8 @@ import kotlin.math.hypot
  * Whatever the first finger lands on owns the touch until the last finger lifts:
  *  - the pad: it stays a trackpad wherever it wanders. Controls stay dark and don't react, not even to
  *    a second finger, and there is one soft tick on reaching them, for someone not looking.
- *  - a control: it gives under the finger and gathers the light. Sliding off lets it go.
+ *  - a control: it gives under the finger and gathers the light. Sliding off lets it go. In a list there is
+ *    no tap to feel, since the finger may only be scrolling.
  */
 @SuppressLint("ViewConstructor")
 class LivingSurface(context: Context) : FrameLayout(context) {
@@ -148,7 +149,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         letGo = false
         val by = if (v.width > width / 2) 0.98f else 0.9f
         v.animate().scaleX(by).scaleY(by).setDuration(60).setInterpolator(null).start()
-        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        if (!inList) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
     }
 
     private fun release(v: View) {

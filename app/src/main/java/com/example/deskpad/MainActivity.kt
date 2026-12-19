@@ -82,7 +82,6 @@ class MainActivity : Activity() {
     private lateinit var lockOverlay: FrameLayout
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var dockPanel: DockPanel
-    private lateinit var appsButton: ImageButton
     private val catalog by lazy { AppCatalog(applicationContext) }
     private lateinit var toolbarTitle: TextView
     private lateinit var pendingCard: LinearLayout
@@ -217,7 +216,6 @@ class MainActivity : Activity() {
         val mode = keyboardMode
         keyboardPanel.visibility = if (mode == KeyboardMode.DESKPAD) View.VISIBLE else View.GONE
         dockPanel.visibility = if (mode == KeyboardMode.DOCK) View.VISIBLE else View.GONE
-        appsButton.visibility = dockPanel.visibility
         dockPanel.selector.close()
         if (mode == KeyboardMode.DOCK) dockPanel.refresh()
         keyboardButton.setImageResource(if (mode == KeyboardMode.DOCK) R.drawable.ic_dock else R.drawable.ic_keyboard)
@@ -756,8 +754,6 @@ class MainActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(statusBar, LinearLayout.LayoutParams(MATCH, WRAP))
-            appsButton = iconButton(R.drawable.ic_apps, "All apps") { dockPanel.openSelector() }
-            addView(appsButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(14) }) // under the menu
             addView(pendingCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), 0, dp(12), 0) })
         }, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
 
@@ -880,6 +876,7 @@ class MainActivity : Activity() {
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
+        if (dockPanel.isShown) menuItem(R.drawable.ic_apps, "Apps") { dockPanel.openSelector() }
         menuItem(R.drawable.ic_notifications, "Notifications", enabled = service?.hasDisplay == true) { service?.openNotifications() }
         menuItem(R.drawable.ic_lock, "Lock trackpad") { service?.setLocked(true) }
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {

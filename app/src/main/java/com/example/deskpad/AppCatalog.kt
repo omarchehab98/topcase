@@ -39,14 +39,4 @@ class AppCatalog(private val context: Context) {
             }
         }
     }
-
-    /** The phone's default apps for everyday things, to start the Dock with. */
-    fun everyday(): List<String> = listOf(
-        Intent.CATEGORY_APP_BROWSER, Intent.CATEGORY_APP_EMAIL, Intent.CATEGORY_APP_MESSAGING,
-        Intent.CATEGORY_APP_CALENDAR, Intent.CATEGORY_APP_FILES,
-    ).mapNotNull { category ->
-        val pkg = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
-            ?.activityInfo?.packageName
-        apps.firstOrNull { ComponentName.unflattenFromString(it.id)?.packageName == pkg }?.id
-    }.distinct()
 }

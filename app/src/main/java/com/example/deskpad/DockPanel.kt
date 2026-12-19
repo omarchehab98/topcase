@@ -32,7 +32,7 @@ class DockPanel(
 ) : LinearLayout(context) {
 
     val selector = AppSelector(context, catalog, ::open) { lift(it, fromDock = false) }
-    private val row = DockRow(context, ::open) { lift(it, fromDock = true) }
+    private val row = DockRow(context, { if (!selector.isShown) openSelector() }, ::open) { lift(it, fromDock = true) }
 
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
@@ -54,7 +54,7 @@ class DockPanel(
 
     fun refresh() = catalog.refresh {
         if (catalog.apps.isEmpty()) return@refresh
-        dock = if (prefs.contains(PREF)) dock.only(catalog.apps.map { it.id }.toSet()) else DockApps(catalog.everyday())
+        dock = dock.only(catalog.apps.map { it.id }.toSet())
         arrange()
         if (selector.isShown) selector.fill()
     }
@@ -73,9 +73,10 @@ class DockPanel(
         val byId = catalog.apps.associateBy { it.id }
         val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(dragged)).mapNotNull { byId[it] }.toMutableList()
         if (gap != null) pinned.add(gap, null)
+        while (pinned.size < DockApps.PLACES) pinned.add(null)
         val widthDp = resources.configuration.screenWidthDp - 2f * SIDE_DP
         val recent = (dock.recent - setOfNotNull(dragged)).mapNotNull { byId[it] }.take(DockLayout.recentRoom(widthDp, pinned.size))
-        row.show(pinned, recent)
+        row.show(pinned, recent, gap)
     }
 
     // ---- dragging ----
@@ -124,7 +125,8 @@ class DockPanel(
     /** Which place among the pinned icons, leaving out the dragged one, [x] points at. */
     private fun spot(x: Float, dragged: String): Int {
         val others = (dock.pinned - dragged).size
-        val shown = DockLayout(row.width.toFloat(), resources.displayMetrics.density, others, row.plan.centers.size - others)
+        val places = maxOf(others, DockApps.PLACES)
+        val shown = DockLayout(row.width.toFloat(), resources.displayMetrics.density, places, (row.plan.centers.size - places).coerceAtLeast(0))
         return shown.centers.take(others).count { it < x - row.left }
     }
 

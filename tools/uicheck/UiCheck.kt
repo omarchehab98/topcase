@@ -185,24 +185,38 @@ class UiCheck {
         fun mid(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
         fun touch(act: Int, p: Pair<Float, Float>) { val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, p.first, p.second, 0)) }
         val row = all(root).filterIsInstance<DockRow>().single()
-        fun icons() = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription != null && it.alpha > 0.5f }.sortedBy { it.x }.map { it.contentDescription.toString() }
+        fun icons() = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription != null && it.contentDescription != "Add an app" && it.alpha > 0.5f }.sortedBy { it.x }.map { it.contentDescription.toString() }
         fun drag(from: View, to: Pair<Float, Float>, shot: String? = null) {
             val p = mid(from); touch(0, p); idle(700); touch(2, Pair(p.first, p.second + (to.second - p.second) / 2)); touch(2, to); idle(250)
             if (shot != null) shot(root, shot); touch(1, to); idle(600)
         }
-        assertFalse(has("All apps")); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
-        assertEquals(listOf("Chrome"), icons()); assertTrue(one("All apps").let { mid(it).first == mid(one("Menu")).first && mid(it).second > mid(one("Menu")).second })
+        fun places() = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription == "Add an app" && it.alpha > 0.3f }
+        fun item(n: String) = all(root).filterIsInstance<android.widget.TextView>().firstOrNull { it.isShown && it.text.toString() == n }?.parent as View?
+        fun menu() { one("Menu").performClick(); repeat(6) { Thread.sleep(40); idle(40) } }
+        menu(); assertNull(item("Apps")); item("Lock trackpad")!!; a.onBackPressed(); one("System keyboard").performClick(); repeat(6) { Thread.sleep(60); idle(60) }
+        fun tile(n: String) = all(root).filterIsInstance<AppSelector>().single().let { s -> all(s).first { it.contentDescription == n } }
+        fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
+        fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.4f, it.second) }
+        // starts empty; an empty place opens the list, and so does the menu
+        assertTrue(icons().isEmpty()); assertEquals(3, places().size); shot(root, "$name-dock-start")
+        places()[1].let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertTrue(has("Close apps")); one("Close apps").performClick(); idle(50)
+        menu(); shot(root, "$name-dock-menu"); item("Apps")!!.performClick(); idle(50); assertTrue(has("Close apps"))
         val opened = Shadows.shadowOf(app)
-        fun selector() { if (!has("Close apps")) { one("All apps").performClick(); idle(50) } }
+        fun selector() { if (!has("Close apps")) { menu(); item("Apps")!!.performClick(); idle(50) } }
         selector(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
         one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertTrue(has("Close apps")) // no monitor
         field("targetDisplayId").setInt(svc, 3)
         // opening makes recents, newest first
         for (n in listOf("Calculator", "Calendar", "Camera")) { selector(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Close apps")) }
+        assertEquals(listOf("Camera", "Calendar", "Calculator"), icons()); assertEquals(3, places().size)
+        selector(); drag(tile("Chrome"), mid(places()[0]), "$name-dock-first"); one("Close apps").performClick(); idle(400); assertEquals(2, places().size)
         assertEquals(listOf("Chrome", "Camera", "Calendar", "Calculator"), icons()); shot(root, "$name-dock")
-        fun tile(n: String) = all(root).filterIsInstance<AppSelector>().single().let { s -> all(s).first { it.contentDescription == n } }
-        fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
-        fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.4f, it.second) }
+        // scrolling the list is silent; lifting an icon buzzes
+        selector(); tile("Clock").let { t ->
+            val buzz = { Shadows.shadowOf(t).lastHapticFeedbackPerformed() }; val none = buzz(); val p = mid(t)
+            touch(0, p); touch(2, Pair(p.first, p.second - 150)); touch(2, Pair(p.first, p.second - 200)); touch(1, Pair(p.first, p.second - 200)); idle(900); assertEquals(none, buzz())
+            val q = mid(t); touch(0, q); assertEquals(none, buzz()); idle(700); assertEquals(android.view.HapticFeedbackConstants.LONG_PRESS, buzz()); touch(1, q); idle(400)
+        }
         // hold and drag from the list: pins, doesn't scroll, doesn't open
         selector(); drag(tile("Clock"), after("Chrome"), "$name-dock-drag"); assertEquals(listOf("Chrome", "Clock"), icons().take(2)); assertTrue(has("Close apps")); assertNull(opened.nextStartedActivity)
         drag(tile("Contacts"), Pair(mid(tile("Contacts")).first + 20, mid(tile("Camera")).second)); assertFalse("Contacts" in icons()) // dropped in the list

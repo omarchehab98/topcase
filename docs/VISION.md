@@ -45,7 +45,7 @@ it gathers, shines over it and bursts on release.
 - Started on the pad: it is a trackpad until the last finger lifts. Controls it crosses don't react or light up.
 - Started on a control: the control gives a little and presses on release. Sliding off lets it go for good.
 
-**Haptics.** The trackpad is silent. Reaching a control from the pad is one soft tick, a warning not to expect the
+**Haptics.** The trackpad is silent, and so is scrolling a list; an icon buzzes as it lifts to be dragged. Reaching a control from the pad is one soft tick, a warning not to expect the
 pad there. A press is a key tap.
 
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
@@ -55,7 +55,7 @@ icon or a word, muted until it is on.
 
 One of the three things the bottom of the phone can offer, next to Gboard and DeskPad's keyboard. It does what
 Rectangle and the Dock do on a Mac, with no more than is needed: six pinned apps, the ones opened last, and three
-places for the front window. Icons are centered and grow by up to a fifth when there are few. The user arranges them by
+places for the front window. It starts empty, with outlines that invite the first three apps. Icons are centered and grow by up to a fifth when there are few. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
 onto. Tiling, closing and window lists stay out until daily use asks for them.
 

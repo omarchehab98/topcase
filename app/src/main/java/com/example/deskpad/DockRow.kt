@@ -2,6 +2,7 @@ package com.example.deskpad
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -12,6 +13,7 @@ import com.example.deskpad.core.DockLayout
 @SuppressLint("ViewConstructor")
 class DockRow(
     context: Context,
+    private val onAdd: () -> Unit,
     private val onOpen: (AppCatalog.App) -> Unit,
     private val onLift: (AppCatalog.App) -> Unit,
 ) : FrameLayout(context) {
@@ -19,9 +21,11 @@ class DockRow(
     private class Cell(val view: FrameLayout, val image: ImageView)
 
     private val cells = HashMap<String, Cell>()
+    private val places = ArrayList<Cell>() // outlines of empty ones
     private val line = View(context).apply { setBackgroundColor(Look.ENGAGED); alpha = 0f }
     private var pinned = emptyList<AppCatalog.App?>()
     private var recent = emptyList<AppCatalog.App>()
+    private var target: Int? = null
     var plan = DockLayout(0f, 1f, 0, 0)
         private set
 
@@ -30,9 +34,9 @@ class DockRow(
         addView(line, LayoutParams(dp(1), dp(30), Gravity.CENTER_VERTICAL))
     }
 
-    /** A null in [pinned] is a gap held open for the icon being dragged. */
-    fun show(pinned: List<AppCatalog.App?>, recent: List<AppCatalog.App>) {
-        this.pinned = pinned; this.recent = recent
+    /** A null in [pinned] is an empty place; the one at [target] is where the dragged icon would land. */
+    fun show(pinned: List<AppCatalog.App?>, recent: List<AppCatalog.App>, target: Int?) {
+        this.pinned = pinned; this.recent = recent; this.target = target
         arrange(animate = isLaidOut && width > 0)
     }
 
@@ -55,18 +59,51 @@ class DockRow(
             val known = cells[app.id]
             val cell = known ?: make(app).also { cells[app.id] = it; it.view.translationX = x; it.view.alpha = 0f }
             cell.image.setImageDrawable(app.icon)
-            if (animate) {
-                cell.view.animate().translationX(x).alpha(1f).setDuration(MOVE_MS).start()
-                cell.image.animate().scaleX(plan.scale).scaleY(plan.scale).setDuration(MOVE_MS).start()
-            } else {
-                cell.view.animate().cancel(); cell.image.animate().cancel()
-                cell.view.translationX = x; cell.view.alpha = 1f
-                cell.image.scaleX = plan.scale; cell.image.scaleY = plan.scale
-            }
+            settle(cell, x, 1f, animate)
+        }
+        val empty = pinned.indices.filter { pinned[it] == null }
+        while (places.size < empty.size) places += makePlace()
+        for ((n, cell) in places.withIndex()) {
+            val i = empty.getOrNull(n)
+            cell.view.isClickable = i != null
+            cell.view.importantForAccessibility = if (i != null) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            if (i == null) { settle(cell, cell.view.translationX, 0f, animate); continue }
+            val x = plan.centers[i] - dp(CELL_DP) / 2f
+            if (cell.view.alpha == 0f) cell.view.translationX = x
+            settle(cell, x, if (i == target) 1f else 0.45f, animate)
         }
         val at = plan.divider
         if (at != null && line.alpha == 0f) line.translationX = at
         line.animate().alpha(if (at == null) 0f else 1f).translationX(at ?: line.translationX).setDuration(if (animate) MOVE_MS else 0).start()
+    }
+
+    private fun settle(cell: Cell, x: Float, alpha: Float, animate: Boolean) {
+        val ms = if (animate) MOVE_MS else 0
+        cell.view.animate().cancel(); cell.image.animate().cancel()
+        if (ms == 0L) {
+            cell.view.translationX = x; cell.view.alpha = alpha
+            cell.image.scaleX = plan.scale; cell.image.scaleY = plan.scale
+            return
+        }
+        cell.view.animate().translationX(x).alpha(alpha).setDuration(ms).start()
+        cell.image.animate().scaleX(plan.scale).scaleY(plan.scale).setDuration(ms).start()
+    }
+
+    private fun makePlace(): Cell {
+        val image = ImageView(context).apply {
+            setImageResource(R.drawable.ic_add); setColorFilter(Look.MUTED); scaleType = ImageView.ScaleType.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1) + 1, Look.MUTED, dp(4).toFloat(), dp(4).toFloat())
+            }
+        }
+        val view = FrameLayout(context).apply {
+            clipChildren = false; contentDescription = "Add an app"; alpha = 0f
+            addView(image, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))
+            setOnClickListener { onAdd() }
+        }
+        addView(view, 0, LayoutParams(dp(CELL_DP), LayoutParams.MATCH_PARENT))
+        return Cell(view, image)
     }
 
     private fun make(app: AppCatalog.App): Cell {

@@ -27,6 +27,8 @@ data class DockApps(val pinned: List<String> = emptyList(), val recent: List<Str
 
     companion object {
         const val MAX_PINNED = 6
+        /** Places shown at least. The empty ones invite apps. */
+        const val PLACES = 3
         private const val KEPT = 8
 
         fun load(saved: String): DockApps {

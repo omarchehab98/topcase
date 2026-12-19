@@ -94,7 +94,7 @@ Tap the keyboard icon until the Dock shows.
   right of the line are the others you opened last.
 - **Arrange:** hold an icon to drag it. Move it along the Dock, drop a recent app among the pinned ones to pin it, or
   drag an icon off the Dock to remove it.
-- **All apps:** the grid button under the menu. Tap an app to open it, or hold it and drag it down onto the Dock.
+- **All apps:** **Apps** in the menu, or an empty place on the Dock. Tap an app to open it, or hold it and drag it down onto the Dock.
 - **Windows:** the bottom row puts the monitor's front window on the left half, full screen or the right half.
   Full screen again restores its size.
 
