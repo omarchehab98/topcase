@@ -2,23 +2,122 @@ package com.omarchehab.topcase
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.omarchehab.topcase.core.DeskWindow
+import com.omarchehab.topcase.core.DisplayInfo
 import com.omarchehab.topcase.core.Place
+import com.omarchehab.topcase.core.Tiling
+import com.omarchehab.topcase.core.Width
 import com.omarchehab.topcase.core.WindowPicker
 
 /**
  * Moves windows on the monitor. Android has no call for moving another app's window, but the title bar it
  * draws has accessibility actions for it (Android 16). Where those are missing, this does what a hand
  * would: drag the title bar to the side of the screen, or press its maximize button.
+ *
+ * Those know only halves and full screen. For other widths it drags the window's bottom corners, the only part
+ * of its border that takes touch. Each step waits for the last and goes by where the window really is.
  */
 class DesktopWindows(
     private val service: AccessibilityService,
-    private val drag: (displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float) -> Unit,
+    private val drag: (displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, ms: Long, done: (Boolean) -> Unit) -> Unit,
+    private val aside: (Runnable) -> Unit,
 ) {
+    private val main = Handler(Looper.getMainLooper())
+    private var move: Move? = null
+
     /** Returns whether there was a window to move. */
-    fun place(displayId: Int, width: Int, place: Place): Boolean {
+    fun place(monitor: DisplayInfo, place: Place): Boolean {
+        val now = move
+        if (now != null && SystemClock.uptimeMillis() - now.startedMs < STALE_MS) { now.then = place; return true }
+        val windows = WindowPicker.titled(on(monitor.id))
+        val front = windows.firstOrNull() ?: return false
+        return Move(monitor, place, front.window).also { move = it }.go(windows, Tiling(monitor.width, monitor.height).next(front.window, place))
+    }
+
+    /** Leaves the window where it is. */
+    fun stop() { move = null }
+
+    /** One press of a window button, carried through. It ends early if its window is no longer in front. */
+    private inner class Move(private val monitor: DisplayInfo, private val place: Place, private val from: DeskWindow) {
+        val startedMs = SystemClock.uptimeMillis()
+        var then: Place? = null // pressed meanwhile
+        private val tiling = Tiling(monitor.width, monitor.height)
+
+        /** [windows] are those with a title bar, the one to move first. */
+        fun go(windows: List<WindowPicker.Titled>, to: Width): Boolean {
+            val w = windows[0].window
+            val snaps = to == place.steps[0]
+            // Full screen first parts it from a window it is joined to.
+            if (snaps || tiling.isJoined(w, windows.map { it.window }, place)) {
+                if (!snap(monitor.id, monitor.width, if (snaps) place else Place.CENTER)) { end(); return false }
+                settle(w) { if (snaps) arrived(it, to) else if (tiling.same(it[0].window, w)) end() else dragEdges(it, to, 0) }
+            } else dragEdges(windows, to, 0)
+            return true
+        }
+
+        private fun dragEdges(windows: List<WindowPicker.Titled>, to: Width, moved: Int) {
+            val (w, bar) = windows[0]
+            val edge = tiling.edge(w, place, to, moved) ?: return arrived(windows, to)
+            val inside = (bar.bottom - bar.top) / 5f // about 8dp; the corner reaches 22dp into the window
+            val at = if (edge.left) w.left else w.right
+            val x = if (edge.left) at + inside else at - inside
+            val y = w.bottom - inside
+            drag(monitor.id, x, y, x + edge.to - at, y, EDGE_MS) { whole ->
+                if (!whole) end() else settle(w) { now ->
+                    // The first edge didn't give, so the second won't either.
+                    if (tiling.same(now[0].window, w) && moved == 0) arrived(now, to) else dragEdges(now, to, moved + 1)
+                }
+            }
+        }
+
+        private fun arrived(windows: List<WindowPicker.Titled>, to: Width) {
+            val w = windows[0].window
+            val wider = if (tiling.same(w, from)) tiling.instead(w, place, to) else null
+            if (wider != null) go(windows, wider) else end()
+        }
+
+        /** Waits until the window has stopped changing, or clearly isn't going to. */
+        private fun settle(before: DeskWindow, next: (List<WindowPicker.Titled>) -> Unit) {
+            val since = SystemClock.uptimeMillis()
+            var last: DeskWindow? = null
+            lateinit var look: Runnable
+            fun seen(windows: List<WindowPicker.Titled>) {
+                if (move !== this) return
+                // By app: some start over at a new size, and their window with them.
+                val now = windows.firstOrNull()?.window?.takeIf { it.app == from.app }
+                val waited = SystemClock.uptimeMillis() - since
+                val still = now != null && last?.let { sameSpot(now, it) } == true
+                if (still && (!sameSpot(now!!, before) || waited >= UNMOVED_MS)) return next(windows)
+                last = now
+                if (waited < GONE_MS) main.postDelayed(look, LOOK_MS) else end()
+            }
+            // Not on the main thread: an app busy with its new size would hold up the trackpad.
+            look = Runnable {
+                aside {
+                    val windows = runCatching { WindowPicker.titled(on(monitor.id)) }.getOrDefault(emptyList())
+                    main.post { seen(windows) }
+                }
+            }
+            main.postDelayed(look, LOOK_MS)
+        }
+
+        private fun sameSpot(a: DeskWindow, b: DeskWindow) =
+            a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom
+
+        private fun end() {
+            if (move !== this) return
+            move = null
+            then?.let { place(monitor, it) }
+        }
+    }
+
+    /** Puts the front window in a half or over the full screen, the way Android does it. */
+    private fun snap(displayId: Int, width: Int, place: Place): Boolean {
         val windows = service.windowsOnAllDisplays.get(displayId).orEmpty()
         val r = Rect()
         val front = WindowPicker.front(describe(windows)) ?: return false
@@ -31,7 +130,7 @@ class DesktopWindows(
             val action = when (place) {
                 Place.LEFT -> own.firstOrNull { "left" in it.label.toString().lowercase() } ?: own[0]
                 Place.RIGHT -> own.firstOrNull { "right" in it.label.toString().lowercase() } ?: own[1]
-                Place.FULL -> own[2]
+                Place.CENTER -> own[2]
             }
             // Android does it but answers false. Trying anything else would undo it: full screen is a toggle.
             n.performAction(action.id)
@@ -39,7 +138,7 @@ class DesktopWindows(
         }
 
         val buttons = bar.filter { it.isClickable }.sortedBy { it.getBoundsInScreen(r); r.left }
-        if (place == Place.FULL) {
+        if (place == Place.CENTER) {
             val maximize = buttons.lastOrNull { it.isLongClickable } ?: return false
             return maximize.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
@@ -49,7 +148,7 @@ class DesktopWindows(
         val gaps = (listOf(t.left to t.left) + edges + listOf(t.right to t.right)).zipWithNext { a, b -> a.second to b.first }
         val (from, to) = gaps.maxBy { it.second - it.first }
         val y = (t.top + t.bottom) / 2f
-        drag(displayId, (from + to) / 2f, y, if (place == Place.LEFT) 1f else width - 1f, y + t.bottom - t.top)
+        drag(displayId, (from + to) / 2f, y, if (place == Place.LEFT) 1f else width - 1f, y + t.bottom - t.top, TITLE_MS) {}
         return true
     }
 
@@ -83,5 +182,14 @@ class DesktopWindows(
     private fun collect(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>) {
         out += n
         for (i in 0 until n.childCount) n.getChild(i)?.let { collect(it, out) }
+    }
+
+    private companion object {
+        const val TITLE_MS = 450L
+        const val EDGE_MS = 180L
+        const val LOOK_MS = 60L
+        const val UNMOVED_MS = 800L // longer than Android takes to begin
+        const val GONE_MS = 1600L
+        const val STALE_MS = 10_000L // Android never said how a drag ended
     }
 }

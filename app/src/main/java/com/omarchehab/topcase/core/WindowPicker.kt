@@ -3,8 +3,6 @@ package com.omarchehab.topcase.core
 /** A window on the monitor, front to back order. */
 data class DeskWindow(val id: Int, val app: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
 
-enum class Place { LEFT, RIGHT, FULL }
-
 /** Finds the windows the Dock can move or close: those with a title bar. */
 object WindowPicker {
     const val SYSTEM_UI = "com.android.systemui"

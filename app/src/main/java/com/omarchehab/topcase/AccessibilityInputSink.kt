@@ -204,10 +204,14 @@ class AccessibilityInputSink(
         dispatch(displayId, StrokeDescription(path, 0L, PULL_MS), null)
     }
 
-    /** One drag by itself, e.g. of a title bar. */
-    fun drag(displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float) {
+    /** One drag by itself, e.g. of a title bar. [done] gets whether it ran to its end. */
+    fun drag(displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, ms: Long, done: (Boolean) -> Unit) {
         val path = Path().apply { moveTo(clampX(fromX), clampY(fromY)); lineTo(clampX(toX), clampY(toY)) }
-        dispatch(displayId, StrokeDescription(path, 0L, DRAG_MS), null)
+        val started = dispatch(displayId, StrokeDescription(path, 0L, ms), object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(d: GestureDescription?) = done(true)
+            override fun onCancelled(d: GestureDescription?) = done(false)
+        })
+        if (!started) done(false)
     }
 
     private fun dispatch(displayId: Int, stroke: StrokeDescription, done: AccessibilityService.GestureResultCallback?) = try {
@@ -249,6 +253,5 @@ class AccessibilityInputSink(
         const val DRAG_SEG_MS = 45L   // per continued-drag segment; short = closely follows the finger
         const val NOTIFICATIONS_X = 0.125f // left part of the status bar; the right part may be quick settings
         const val PULL_MS = 350L
-        const val DRAG_MS = 450L
     }
 }

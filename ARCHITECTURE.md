@@ -39,6 +39,7 @@ com.omarchehab.topcase
 │   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
 │   ├── ShiftState.kt         shift, caps lock and automatic capitals
 │   ├── WindowPicker.kt       which window on the monitor the Dock moves
+│   ├── Tiling.kt             the next width for a window button, from where the window is
 │   ├── OpenApps.kt           which apps have a window there, covered ones included
 │   ├── FanLayout.kt          where the buttons around a resting finger go
 │   ├── DockApps.kt           which apps are on the Dock, and where the icons go
@@ -61,7 +62,7 @@ com.omarchehab.topcase
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app
     ├── AppList.kt             all apps, full screen
     ├── AppCatalog.kt          the phone's apps and icons
-    ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it
+    ├── DesktopWindows.kt      moves a window through its title bar's accessibility actions, or by dragging it or its corners
     └── MainActivity.kt        UI: full-bleed trackpad, on-screen keyboard, menu, pause
 ```
 

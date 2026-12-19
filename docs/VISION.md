@@ -67,7 +67,8 @@ Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, th
 for the front window. It starts empty, with outlines that invite the first apps. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
 onto. Holding an icon opens its actions, and moving on
-drags it instead, so one gesture serves both. Tiling and window lists stay out until daily use asks for them.
+drags it instead, so one gesture serves both. Pressing a window button again takes the next width: half, a third, two
+thirds at the sides; full screen, two thirds, a third in the center. Window lists stay out until daily use asks for them.
 
 ## The keyboard
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3
+People ask how I make space for others. I press the button again. Left and right now go half, a third, two thirds; the center goes
+full screen, two thirds, a third. Work-life balance is a ratio, and you can cycle through it. 📐
+
 ## 1.2
 I used to call it Lock. It never locked anything. Today I'm owning that: it's **Pause** now, and you hold to resume.
 Also in the menu: Applications, from wherever you are, and a Feedback button, because growth happens outside the trackpad. 💬

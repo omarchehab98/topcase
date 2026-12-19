@@ -174,7 +174,7 @@ class TopcaseService : AccessibilityService() {
     }
 
     fun setPaused(paused: Boolean) {
-        if (paused) { manualInput(); sink.scrollEnd(); pause.pause() } else pause.resume()
+        if (paused) { manualInput(); sink.scrollEnd(); windows.stop(); pause.pause() } else pause.resume()
         overlay.setDimmed(paused)
         notifyState()
     }
@@ -191,14 +191,14 @@ class TopcaseService : AccessibilityService() {
         if (hasMonitor) sink.pullDown(targetDisplayId) else performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
     }
 
-    private val windows by lazy { DesktopWindows(this) { id, x1, y1, x2, y2 -> sink.drag(id, x1, y1, x2, y2) } }
+    private val windows by lazy { DesktopWindows(this, { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) }) { looker.post(it) } }
 
-    /** Moves the monitor's front window. Returns whether there was one. */
+    /** Moves the monitor's front window, or takes it to its next width there. Returns whether there was one. */
     fun placeWindow(place: Place): Boolean {
         val display = findMonitor() ?: return false
         if (pause.isPaused) return false
         leaveClickedField()
-        return windows.place(display.id, display.width, place)
+        return windows.place(display, place)
     }
 
     private val openApps = OpenApps()

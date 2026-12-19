@@ -1,0 +1,112 @@
+package com.omarchehab.topcase.core
+
+import com.omarchehab.topcase.core.Place.CENTER
+import com.omarchehab.topcase.core.Place.LEFT
+import com.omarchehab.topcase.core.Place.RIGHT
+import com.omarchehab.topcase.core.Width.FULL
+import com.omarchehab.topcase.core.Width.HALF
+import com.omarchehab.topcase.core.Width.THIRD
+import com.omarchehab.topcase.core.Width.TWO_THIRDS
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** On the 2560x1902 monitor of [WindowPickerTest], where a window fills 38 to 1813 between status bar and taskbar. */
+class TilingTest {
+    private val w = 2560
+    private val tiling = Tiling(w, 1902)
+    private fun at(left: Int, right: Int, top: Int = 38, bottom: Int = 1813) = DeskWindow(1, "app", left, top, right, bottom)
+
+    /** An app with a narrowest width, pressed as DesktopWindows does it. A refused edge stays where the width allows. */
+    private fun press(from: DeskWindow, place: Place, min: Int): DeskWindow {
+        var to = tiling.next(from, place)
+        var now = from
+        while (true) {
+            if (to == place.steps[0]) now = when (place) {
+                LEFT -> at(0, maxOf(w / 2, min))
+                RIGHT -> at(w - maxOf(w / 2, min), w)
+                CENTER -> at(0, w)
+            } else for (i in 0..3) {
+                val e = tiling.edge(now, place, to, i) ?: break
+                now = if (e.left) now.copy(left = minOf(e.to, now.right - min)) else now.copy(right = maxOf(e.to, now.left + min))
+            }
+            if (!tiling.same(now, from)) return now
+            to = tiling.instead(now, place, to) ?: return now
+        }
+    }
+
+    private fun widths(place: Place, presses: Int, min: Int = 600, from: DeskWindow = at(500, 1900, 300, 1500)): List<Int> {
+        var now = from
+        return List(presses) { now = press(now, place, min); now.right - now.left }
+    }
+
+    @Test fun `the sides go half, third, two thirds and round again`() {
+        assertEquals(listOf(1280, 853, 1706, 1280), widths(LEFT, 4))
+        assertEquals(listOf(1280, 853, 1706, 1280), widths(RIGHT, 4))
+        assertEquals(at(1707, w), press(at(1280, w), RIGHT, 600))
+    }
+
+    @Test fun `the center goes full, two thirds, third and round again, in the middle`() {
+        var now = at(0, 750)
+        val seen = List(4) { press(now, CENTER, 600).also { now = it } }
+        assertEquals(listOf(at(0, 2560), at(427, 2133), at(853, 1707), at(0, 2560)), seen)
+    }
+
+    @Test fun `a window that is elsewhere starts at the first`() {
+        assertEquals(HALF, tiling.next(at(504, 2347, 335, 1705), LEFT))
+        assertEquals(HALF, tiling.next(at(0, w), LEFT))
+        assertEquals(HALF, tiling.next(at(1280, w), LEFT))
+        assertEquals(FULL, tiling.next(at(0, 1280), CENTER))
+        assertEquals(FULL, tiling.next(at(853, 1706, 335, 1000), CENTER))
+        assertEquals(HALF, tiling.next(at(0, 1480), LEFT)) // sized by hand
+    }
+
+    @Test fun `a few px off still counts`() {
+        assertEquals(THIRD, tiling.next(at(6, 1262), LEFT))
+        assertEquals(TWO_THIRDS, tiling.next(at(0, w, 40, 1800), CENTER))
+    }
+
+    @Test fun `an app that stops short of a third goes on from there`() {
+        assertEquals(listOf(1280, 1000, 1706, 1280), widths(LEFT, 4, min = 1000))
+        assertEquals(listOf(1280, 1000, 1706, 1280), widths(RIGHT, 4, min = 1000))
+    }
+
+    @Test fun `an app that can't get below half skips the third`() {
+        for (min in listOf(1200, 1280)) assertEquals(listOf(1280, 1706, 1280), widths(LEFT, 3, min = min).map { if (it < 1300) 1280 else it })
+        assertEquals(listOf(1500, 1706, 1500, 1706), widths(LEFT, 4, min = 1500))
+    }
+
+    @Test fun `every narrowest width gets round, on the screen and in the middle`() {
+        for (place in Place.entries) for (min in 400..2400 step 20) {
+            var now = at(500, 1900, 300, 1500)
+            val seen = List(8) { press(now, place, min).also { now = it } }
+            for (s in seen) {
+                assertTrue("$place $min $s", s.left >= 0 && s.right <= w && s.right - s.left >= min)
+                if (place == CENTER) assertTrue("$place $min $s", kotlin.math.abs(s.left + s.right - w) <= 52)
+            }
+            val widest = if (place == CENTER) w else 1706
+            if (min < 1600) assertTrue("$place $min $seen", seen.takeLast(3).any { it.right - it.left >= widest })
+        }
+    }
+
+    @Test fun `a narrow limit in the center stays in the middle`() {
+        assertEquals(at(707, 1853), press(at(427, 2133), CENTER, 1000))
+        assertEquals(FULL, tiling.next(at(707, 1853), CENTER))
+    }
+
+    @Test fun `an app that won't move is left alone`() {
+        assertNull(tiling.instead(at(0, w), LEFT, HALF))
+        assertNull(tiling.instead(at(0, w), CENTER, TWO_THIRDS))
+        assertNull(tiling.instead(at(504, 2347, 335, 1705), LEFT, HALF))
+    }
+
+    @Test fun `a window against the moving edge counts as joined`() {
+        val left = at(0, 1280)
+        assertTrue(tiling.isJoined(left, listOf(left, at(1280, w).copy(id = 2)), LEFT))
+        assertFalse(tiling.isJoined(left, listOf(left, at(0, w).copy(id = 2)), LEFT))
+        assertFalse(tiling.isJoined(left, listOf(left), LEFT))
+        assertTrue(tiling.isJoined(at(1280, w), listOf(left.copy(id = 2)), RIGHT))
+    }
+}

@@ -51,9 +51,9 @@ class DockPanel(
         clipChildren = false
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(68)))
         addView(LinearLayout(context).apply {
-            addView(place(R.drawable.ic_window_left, "Left half", Place.LEFT), cell())
-            addView(place(R.drawable.ic_window_full, "Full screen", Place.FULL), cell())
-            addView(place(R.drawable.ic_window_right, "Right half", Place.RIGHT), cell())
+            addView(place(R.drawable.ic_window_left, "Left", Place.LEFT), cell())
+            addView(place(R.drawable.ic_window_full, "Center", Place.CENTER), cell())
+            addView(place(R.drawable.ic_window_right, "Right", Place.RIGHT), cell())
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(52)))
         arrange()
     }
