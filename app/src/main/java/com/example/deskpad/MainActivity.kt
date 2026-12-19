@@ -2,6 +2,7 @@ package com.example.deskpad
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -739,7 +740,10 @@ class MainActivity : Activity() {
         addView(menuCard, FrameLayout.LayoutParams(dp(240), WRAP).apply { leftMargin = dp(14) })
     }
 
-    private fun closeMenu() { menu.visibility = View.GONE }
+    private fun closeMenu() {
+        menu.visibility = View.GONE
+        menuCard.removeAllViews() // stops the recording dot's timer
+    }
 
     private fun openMenu() = usage.size { bytes ->
         (menuCard.layoutParams as FrameLayout.LayoutParams).topMargin = statusBar.bottom
@@ -749,24 +753,35 @@ class MainActivity : Activity() {
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
-        menuItem(R.drawable.ic_lock, "Lock trackpad") { closeMenu(); service?.setLocked(true) }
+        menuItem(R.drawable.ic_lock, "Lock trackpad") { service?.setLocked(true) }
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
             service?.applyUsageRecording()
             refreshStatus()
-            usage.size { fillMenu(it) }
         }
-        if (logBytes == 0L) return
-        menuItem(R.drawable.ic_share, "Share logs", Formatter.formatShortFileSize(this, logBytes)) { closeMenu(); shareLogs() }
-        var sure = false
-        menuItem(R.drawable.ic_delete, "Delete logs") { label ->
-            if (sure) usage.delete { closeMenu(); toast("Logs deleted", Toast.LENGTH_SHORT) }
-            else { sure = true; label.text = "Tap again to delete"; label.setTextColor(WARN) }
+        if (logBytes > 0L) {
+            val size = Formatter.formatShortFileSize(this, logBytes)
+            menuItem(R.drawable.ic_share, "Share logs", size) { shareLogs() }
+            menuItem(R.drawable.ic_delete, "Delete logs") { confirmDelete(size) }
         }
+        menuCard.addView(View(this).apply { setBackgroundColor(SHIFT_ON) },
+            LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(6), 0, 0) })
+        menuCard.addView(TextView(this).apply {
+            text = "DeskPad ${BuildConfig.VERSION_NAME.substringBefore('-')}"
+            setTextColor(MUTED); textSize = 12f
+            setPadding(dp(16), dp(10), dp(16), dp(6))
+        })
     }
 
-    private fun menuItem(iconRes: Int, label: String, value: String = "", onClick: (TextView) -> Unit) {
-        val text = TextView(this).apply { text = label; setTextColor(TEXT); textSize = 15f }
+    private fun confirmDelete(size: String) {
+        AlertDialog.Builder(this)
+            .setMessage("Delete $size of logs?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ -> usage.delete { toast("Logs deleted", Toast.LENGTH_SHORT) } }
+            .show()
+    }
+
+    private fun menuItem(iconRes: Int, label: String, value: String = "", onClick: () -> Unit) {
         menuCard.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(16), 0)
@@ -777,9 +792,10 @@ class MainActivity : Activity() {
                 icon.addView(ImageView(context).apply { setImageResource(iconRes); setColorFilter(MUTED) })
             }
             addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(14) })
-            addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(TextView(context).apply { this.text = value; setTextColor(MUTED); textSize = 13f })
-            setOnClickListener { onClick(text) }
+            addView(TextView(context).apply { text = label; setTextColor(TEXT); textSize = 15f },
+                LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(TextView(context).apply { text = value; setTextColor(MUTED); textSize = 13f })
+            setOnClickListener { closeMenu(); onClick() }
         }, LinearLayout.LayoutParams(MATCH, dp(48)))
     }
 
