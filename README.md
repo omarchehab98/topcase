@@ -130,7 +130,7 @@ the desktop, so you can set it down. To unlock, press and **hold** the padlock u
 
 **Menu → Record usage** logs how you use the trackpad, so it can be tuned: finger positions, cursor
 movement, clicks and scrolls, the names of the apps on the monitor, and the position and type of their
-buttons, fields and lists. It never records typed or dictated text, the clipboard, on-screen words or window
+buttons, fields and lists. A red dot blinks in the top bar and the menu while it is on. It never records typed or dictated text, the clipboard, on-screen words or window
 titles. Logs stay in the app's private storage, up to about 200 MB, oldest removed first. **Share logs** hands
 a zip to an app you pick; **Delete logs** removes them. The format is described in `UsageRecorder.kt`.
 

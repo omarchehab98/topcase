@@ -49,7 +49,8 @@ class MainActivity : Activity() {
 
     private lateinit var touchpad: TouchpadView
     private lateinit var statusText: TextView
-    private lateinit var statusDot: View
+    private lateinit var statusDot: StatusDot
+    private var state: DeskPadA11yService.State? = null
     private lateinit var keyboardButton: ImageButton
     private lateinit var menu: FrameLayout
     private lateinit var menuCard: LinearLayout
@@ -199,8 +200,8 @@ class MainActivity : Activity() {
             }
         }
         if (svc == null) {
-            statusDot.setBackgroundColor(WARN)
-            statusText.text = "Tap to turn on"
+            state = null
+            refreshStatus()
         }
         if (yieldingFocus && (svc == null || svc.phoneSystemUiFocused())) yieldFocus(false)
         handler.postDelayed(pollRunnable, POLL_MS)
@@ -209,9 +210,22 @@ class MainActivity : Activity() {
     private fun renderState(s: DeskPadA11yService.State) {
         val ready = s.external != null
         if (!ready) yieldFocus(false)
-        statusDot.setBackgroundColor(if (ready) GOOD else WARN)
-        statusText.text = if (ready) "Ready" else "Connect a display"
+        state = s
+        refreshStatus()
         lockOverlay.visibility = if (s.locked) View.VISIBLE else View.GONE
+    }
+
+    /** The dot is a red light while recording. The words still say if something needs doing first. */
+    private fun refreshStatus() {
+        val ready = state?.external != null
+        statusDot.color = if (usage.enabled) RECORDING else if (ready) GOOD else WARN
+        statusDot.blinking = usage.enabled
+        statusText.text = when {
+            state == null -> "Tap to turn on"
+            !ready -> "Connect a display"
+            usage.enabled -> "Recording"
+            else -> "Ready"
+        }
     }
 
     private fun openAccessibilitySettings() {
@@ -697,7 +711,7 @@ class MainActivity : Activity() {
             setOnClickListener { openAccessibilitySettings() }
         }
         bar.addView(iconButton(R.drawable.ic_menu, "Menu") { openMenu() })
-        statusDot = View(this)
+        statusDot = StatusDot(this, WARN)
         bar.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
         statusText = TextView(this).apply {
             text = "Starting…"; setTextColor(TEXT); textSize = 12f; typeface = Typeface.MONOSPACE
@@ -739,6 +753,7 @@ class MainActivity : Activity() {
         menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
             service?.applyUsageRecording()
+            refreshStatus()
             usage.size { fillMenu(it) }
         }
         if (logBytes == 0L) return
@@ -755,8 +770,13 @@ class MainActivity : Activity() {
         menuCard.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(16), 0)
-            addView(ImageView(context).apply { setImageResource(iconRes); setColorFilter(MUTED) },
-                LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(14) })
+            val icon = FrameLayout(context)
+            if (iconRes == R.drawable.ic_record && usage.enabled) {
+                icon.addView(StatusDot(context, RECORDING, blinking = true), FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER))
+            } else {
+                icon.addView(ImageView(context).apply { setImageResource(iconRes); setColorFilter(MUTED) })
+            }
+            addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(14) })
             addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(TextView(context).apply { this.text = value; setTextColor(MUTED); textSize = 13f })
             setOnClickListener { onClick(text) }
@@ -814,6 +834,7 @@ class MainActivity : Activity() {
         val MUTED = 0xFF7D8894.toInt()
         val WARN = 0xFFD29922.toInt()
         val GOOD = 0xFF3FB950.toInt()
+        val RECORDING = 0xFFF85149.toInt()
         // Key heights, and the whole panel's height at full size, in dp.
         const val KEY_DP = 46
         const val SMALL_KEY_DP = 36
