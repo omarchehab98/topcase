@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22
+Someone narrated their whole desk to us, out loud. Best standup of the year. 🎙️
+Windows now know who's sitting behind them. Open an app over the whole screen, press a side, and it takes exactly the room its neighbor leaves, in one move. Got two windows and a third app? Press center again and it slides right in between. They also stopped second-guessing themselves halfway through a resize.
+Personal space: it's a feature. 📏
+
 ## 1.21
 We shadowed a finger for a day. It had feedback. 🕵️
 Window buttons now wait for the app you just opened, and the second window takes the room the first one left. Enter no longer presses "Send" in the app next door. Shift+Enter starts a new line. Dictation leaves the rest of your page alone. In reader mode the pointer turns teal, so you know. And when something can't be done, your phone says so instead of hoping you won't notice.

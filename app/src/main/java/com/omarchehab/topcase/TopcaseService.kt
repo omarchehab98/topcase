@@ -229,7 +229,14 @@ class TopcaseService : AccessibilityService() {
         if (hasMonitor) sink.pullDown(targetDisplayId) else performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
     }
 
-    private val windows by lazy { DesktopWindows(this, { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) }, { looker.post(it) }) { place, asked, got -> usage.note(place.name.lowercase(), asked, got) } }
+    private val windows by lazy {
+        DesktopWindows(
+            this,
+            drag = { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) },
+            aside = { looker.post(it) },
+            behind = { openApps.behind(it) },
+        ) { place, asked, got -> usage.note(place.name.lowercase(), asked, got) }
+    }
 
     // An app takes a moment to come to the front. A window button pressed in that moment is for it.
     private var opened: String? = null
@@ -319,6 +326,7 @@ class TopcaseService : AccessibilityService() {
     fun openApp(id: String): Boolean {
         val component = ComponentName.unflattenFromString(id) ?: return false
         if (!hasMonitor) return false
+        looker.post(look) // where the others are, before it covers them
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         return try {

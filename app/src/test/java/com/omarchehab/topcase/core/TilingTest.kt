@@ -29,7 +29,7 @@ class TilingTest {
                 RIGHT -> at(w - maxOf(w / 2, min), w)
                 CENTER -> at(0, w)
             } else for (i in 0..3) {
-                val e = tiling.edge(now, place, to, i) ?: break
+                val e = tiling.edge(now, place, tiling.goal(place, to), i) ?: break
                 now = if (e.left) now.copy(left = minOf(e.to, now.right - min)) else now.copy(right = maxOf(e.to, now.left + min))
             }
             if (!tiling.same(now, from)) return now
@@ -119,6 +119,43 @@ class TilingTest {
         assertEquals(TWO_THIRDS, beside(0, 1706, CENTER)) // the center goes on as ever
         assertEquals(HALF, tiling.next(here, RIGHT, listOf(here, at(0, 1706, 300, 900).copy(id = 2)))) // it floats
         assertEquals(HALF, tiling.next(here, RIGHT, listOf(here, at(0, w).copy(id = 2), at(0, 1706).copy(id = 3)))) // out of sight
+    }
+
+    @Test fun `between two windows the center goes full, into the room, and round again`() {
+        val full = at(0, w)
+        val sides = listOf(at(0, 858).copy(id = 2), at(1706, w).copy(id = 3))
+        fun center(from: DeskWindow, presses: Int = 1) = tiling.goal(from, CENTER, sides, presses)
+        val room = Tiling.Goal(858, 1706, null)
+        assertEquals(FULL, center(at(500, 1900, 300, 1500)).step) // just opened
+        assertEquals(room, center(full))
+        assertEquals(FULL, center(at(858, 1706)).step)
+        assertEquals(room, center(at(500, 1900, 300, 1500), 2))
+        assertEquals(FULL, center(full, 2).step)
+        val uneven = listOf(at(0, 1280).copy(id = 2), at(1920, w).copy(id = 3))
+        assertEquals(Tiling.Goal(1280, 1920, null), tiling.goal(full, CENTER, uneven))
+    }
+
+    @Test fun `without room between two windows the center goes on as ever`() {
+        val full = at(0, w)
+        fun center(vararg others: DeskWindow) = tiling.goal(full, CENTER, others.mapIndexed { i, o -> o.copy(id = i + 2) }).step
+        assertEquals(TWO_THIRDS, center())
+        assertEquals(TWO_THIRDS, center(at(0, 853)))
+        assertEquals(TWO_THIRDS, center(at(0, 1280), at(1280, w)))
+        assertEquals(TWO_THIRDS, center(at(0, w), at(0, 853), at(1707, w))) // one over the whole screen hides them
+    }
+
+    @Test fun `the room is filled edge by edge, and too wide an app lies over one side only`() {
+        val room = Tiling.Goal(858, 1706, null)
+        assertEquals(Tiling.Edge(true, 858), tiling.edge(at(0, w), CENTER, room, 0))
+        assertEquals(Tiling.Edge(false, 1706), tiling.edge(at(858, w), CENTER, room, 1))
+        assertNull(tiling.edge(at(858, 1706), CENTER, room, 2))
+        assertNull(tiling.edge(at(858, 1800), CENTER, room, 2))
+    }
+
+    @Test fun `from full screen only the inner edge has to move`() {
+        assertTrue(tiling.isAt(at(0, w), RIGHT)); assertTrue(tiling.isAt(at(0, w), LEFT))
+        assertFalse(tiling.isAt(at(0, 1280), RIGHT))
+        assertEquals(HALF, tiling.instead(at(0, w), RIGHT, TWO_THIRDS)) // it didn't give
     }
 
     @Test fun `every press counts`() {

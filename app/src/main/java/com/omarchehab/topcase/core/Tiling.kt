@@ -20,6 +20,33 @@ class Tiling(private val width: Int, private val height: Int) {
     /** One side of a window to move, and where to. */
     data class Edge(val left: Boolean, val to: Int)
 
+    /** Where a window is to end up: at a [step], or without one in the room between its neighbors. */
+    data class Goal(val left: Int, val right: Int, val step: Width?)
+
+    /**
+     * Where this many [presses] lead. [others] go from front to back. With a window at either side, the center has only
+     * two places worth having, full screen and the room between them; any other width would lie over both.
+     */
+    fun goal(w: DeskWindow, place: Place, others: List<DeskWindow>, presses: Int = 1): Goal {
+        val room = if (place == Place.CENTER) between(w, others) else null
+        if (room == null) return goal(place, next(w, place, others, presses))
+        val isFull = stepOf(w, place) == Width.FULL
+        return if (isFull == (presses % 2 == 1)) room else goal(place, Width.FULL)
+    }
+
+    fun goal(place: Place, step: Width): Goal {
+        val size = (width * step.part).toInt()
+        val left = when (place) { Place.LEFT -> 0; Place.RIGHT -> width - size; Place.CENTER -> (width - size) / 2 }
+        return Goal(left, if (place == Place.LEFT) size else width - if (place == Place.CENTER) left else 0, step)
+    }
+
+    private fun between(w: DeskWindow, others: List<DeskWindow>): Goal? {
+        val beside = others.filter { it.id != w.id }
+        val left = beside.firstOrNull { isAt(it, Place.LEFT) }?.right ?: return null
+        val right = beside.firstOrNull { isAt(it, Place.RIGHT) }?.left ?: return null
+        return Goal(left, right, null).takeIf { right - left >= width * ROOM }
+    }
+
     /**
      * The width after this many [presses]. A window that comes from elsewhere starts with the room its neighbor at the
      * other side leaves, so that two presses set up two windows; with no neighbor, at the first step.
@@ -47,29 +74,39 @@ class Tiling(private val width: Int, private val height: Int) {
             ?: Width.THIRD.takeIf { part < place.steps.map { s -> s.part }.sorted()[1] }
     }
 
-    /** Where to go when the app allowed no change towards [failed]: the next step wider than it is now, if any. */
+    /**
+     * Where to go when the app allowed no change towards [failed]: the next step wider than it is now, if any. One that
+     * stayed full screen may still go to the half Android itself puts it in.
+     */
     fun instead(w: DeskWindow, place: Place, failed: Width): Width? {
         if (!isAt(w, place)) return null
+        if (place != Place.CENTER && stepOf(w, Place.CENTER) == Width.FULL) return place.steps[0].takeIf { it != failed }
         val at = place.steps.indexOf(failed) + 1
         return (place.steps.drop(at) + place.steps.take(at)).firstOrNull { it.part > part(w) + NEAR }
     }
 
     /**
      * The edges to move one after the other, the [moved]th now; null when done. In the center each edge mirrors
-     * where the other one really got to, so a window that can't get narrow enough still ends in the middle.
+     * where the other one really got to, so a window that can't get narrow enough still ends in the middle. Between
+     * neighbors it keeps its left edge instead, and lies over only one of them.
      */
-    fun edge(w: DeskWindow, place: Place, to: Width, moved: Int): Edge? {
-        val size = (width * to.part).toInt()
+    fun edge(w: DeskWindow, place: Place, to: Goal, moved: Int): Edge? {
         val edge = when {
-            place == Place.LEFT -> Edge(false, size).takeIf { moved == 0 }
-            place == Place.RIGHT -> Edge(true, width - size).takeIf { moved == 0 }
-            moved == 0 -> Edge(true, (width - size) / 2)
-            moved == 1 -> Edge(false, width - w.left)
-            moved == 2 -> Edge(true, width - w.right)
+            place == Place.LEFT -> Edge(false, to.right).takeIf { moved == 0 }
+            place == Place.RIGHT -> Edge(true, to.left).takeIf { moved == 0 }
+            moved == 0 -> Edge(true, to.left)
+            to.step == null -> Edge(false, to.right).takeIf { moved == 1 }
+            moved == 1 -> Edge(false, to.left + to.right - w.left)
+            moved == 2 -> Edge(true, to.left + to.right - w.right)
             else -> null
         } ?: return null
-        return edge.takeIf { abs(it.to - if (it.left) w.left else w.right) > width * EXACT }
+        return edge.takeIf { !isThere(w, it) }
     }
+
+    fun isThere(w: DeskWindow, edge: Edge) = abs(edge.to - if (edge.left) w.left else w.right) <= width * EXACT
+
+    fun isThere(w: DeskWindow, goal: Goal) =
+        isTall(w) && abs(w.left - goal.left) <= width * NEAR && abs(w.right - goal.right) <= width * NEAR
 
     fun same(a: DeskWindow, b: DeskWindow) =
         abs(a.left - b.left) <= width * NEAR && abs(a.right - b.right) <= width * NEAR
@@ -88,7 +125,8 @@ class Tiling(private val width: Int, private val height: Int) {
     /** The status bar and taskbar take up the rest. */
     private fun isTall(w: DeskWindow) = w.bottom - w.top >= height * TALL
 
-    private fun isAt(w: DeskWindow, place: Place) = isTall(w) && when (place) {
+    /** At [place] with any width, so that only its inner edges have to move. Full screen is at all of them. */
+    fun isAt(w: DeskWindow, place: Place) = isTall(w) && when (place) {
         Place.LEFT -> w.left <= width * NEAR
         Place.RIGHT -> w.right >= width * (1 - NEAR)
         Place.CENTER -> abs(w.left + w.right - width) <= width * NEAR
@@ -98,5 +136,6 @@ class Tiling(private val width: Int, private val height: Int) {
         const val NEAR = 0.04f
         const val EXACT = 0.01f
         const val TALL = 0.8f
+        const val ROOM = 0.25f // apps hardly go narrower
     }
 }

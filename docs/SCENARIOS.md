@@ -11,7 +11,9 @@ costs a glance, and every wrong guess costs two trips. Most work is in two or th
 
 **Set the desk.** Chat on the left, code review on the right. Icon, window button, icon, window button, without waiting.
 - A window button pressed right after an icon is for that app, even while it is still opening.
-- The second window takes the room the first one leaves: a third beside two thirds.
+- The second window takes the room the first one leaves: a third beside two thirds. That holds when it opened over the whole screen, too.
+- A third app opens over both. Center again, and it fills the room between them, edge to edge.
+- A window moves once for each edge that has to move, and never has to correct itself. *To confirm on a phone.*
 - Every press counts. Three quick ones go straight to the third width.
 
 **Build beside an assistant.** Ask, copy the command, click the terminal, paste, read, copy the error, go back. All day.

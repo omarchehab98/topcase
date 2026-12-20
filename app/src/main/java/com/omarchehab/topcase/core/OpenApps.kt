@@ -3,6 +3,7 @@ package com.omarchehab.topcase.core
 /**
  * Which apps have a window on the monitor. Android doesn't report windows that are fully covered, so one that
  * disappears counts as open while others cover the place where it was. Minimized looks like closed.
+ * The window buttons go by it too: an app that opens over the whole screen still has its neighbors behind it.
  */
 class OpenApps {
     private var known = emptyMap<String, List<DeskWindow>>()
@@ -10,10 +11,14 @@ class OpenApps {
     /** [windows] is everything reported on the monitor, without the home screen, which lies behind it all. */
     fun see(windows: List<DeskWindow>) {
         val now = windows.filter { it.app.isNotEmpty() && it.app != WindowPicker.SYSTEM_UI }.groupBy { it.app }
-        known = known.filter { (app, was) -> app !in now && was.any { covered(it, windows) } } + now
+        known = now + known.filter { (app, was) -> app !in now && was.any { covered(it, windows) } }
     }
 
     operator fun contains(app: String) = app in known
+
+    /** The windows of other apps than these in [sight], where they were last seen. The latest seen come first. */
+    fun behind(sight: List<DeskWindow>): List<DeskWindow> =
+        sight.mapTo(HashSet()) { it.app }.let { apps -> known.filterKeys { it !in apps }.values.flatten() }
 
     fun clear() { known = emptyMap() }
 

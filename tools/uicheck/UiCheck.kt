@@ -31,7 +31,7 @@ class UiCheck {
         val bar = node(false); Shadows.shadowOf(bar).addChild(node(true))
         val mail = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = "app.mail" }
         Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window(1, 208, bar), window(2, 1503, mail)))
-        val windows = DesktopWindows(svc, { _, _, _, _, _, _, _ -> drags++ }, { it.run() })
+        val windows = DesktopWindows(svc, { _, _, _, _, _, _, _ -> drags++ }, { it.run() }, { emptyList() })
         val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
         for ((place, name) in listOf("CENTER" to "Maximize or restore window size", "LEFT" to "Resize app window left", "RIGHT" to "Resize app window right")) {
             done.clear(); val found = windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found); DesktopWindows::class.java.getDeclaredField("move").apply { isAccessible = true }.set(windows, null)
@@ -75,7 +75,7 @@ class UiCheck {
             val by = if (stuck && mail != full) 0 else (x2 - x1).toInt()
             if (x1 - mail.left < 35) mail = Rect(minOf(mail.left + by, mail.right - min), 38, mail.right, 1813) else mail = Rect(mail.left, 38, maxOf(mail.right + by, mail.left + min), 1813)
             show(); done(whole)
-        }, { it.run() }) { _, asked, got -> steps += asked to got }
+        }, { it.run() }, { emptyList() }) { _, asked, got -> steps += asked to got }
         fun press(p: String) { assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(p))) }
         fun go(p: String): Pair<Int, Int> { press(p); repeat(80) { idle(60) }; return mail.left to mail.right }
         assertEquals(listOf(0 to 1280, 0 to 853, 0 to 1706, 0 to 1280), List(4) { go("LEFT") })
@@ -95,6 +95,51 @@ class UiCheck {
         assertEquals("every step is told, the one over the full screen too", listOf(33 to 50, 33 to 100, 33 to 33), steps); stuck = false; chat = null; show()
         // a drag cut short ends it there
         go("CENTER"); whole = false; drags = 0; assertEquals(427 to 2560, go("CENTER")); assertEquals(1, drags); assertEquals(67 to 0, steps.last()); whole = true
+    }
+    /** A narrated recording of 1.21, replayed: what lies behind isn't reported, and a window's place comes late. */
+    @Test fun windowButtonsKnowTheNeighbors() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
+        val clock = android.os.Handler(Looper.getMainLooper())
+        val desk = LinkedHashMap<String, Rect>() // front first
+        val open = com.omarchehab.topcase.core.OpenApps(); var drags = 0; var snaps = 0; var min = 600
+        fun show(late: Rect? = null) {
+            val front = desk.keys.first(); val seen = if (desk[front]!!.width() == 2560 && late == null) listOf(front) else desk.keys.toList()
+            fun window(id: Int, app: String, r: Rect) = android.view.accessibility.AccessibilityWindowInfo.obtain().also {
+                val root = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = app }
+                if (id % 2 == 1) {
+                    listOf("Resize app window left", "Resize app window right", "Maximize or restore window size").forEachIndexed { i, n -> root.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x7f0a0001 + i, n)) }
+                    Shadows.shadowOf(root).setOnPerformActionListener { a, _ ->
+                        snaps++; desk[front] = when (a) { 0x7f0a0001 -> Rect(0, 38, 1280, 1813); 0x7f0a0002 -> Rect(1280, 38, 2560, 1813); else -> Rect(0, 38, 2560, 1813) }; show(); false
+                    }
+                }
+                Shadows.shadowOf(it).apply { setId(id); setRoot(root); setBoundsInScreen(r) }
+            }
+            Shadows.shadowOf(svc).setWindowsOnDisplay(3, seen.flatMap { app ->
+                val r = if (app == front && late != null) late else desk[app]!!; val id = app.hashCode() * 2
+                listOf(window(id + 1, "com.android.systemui", Rect(r.left, r.top, r.right, r.top + 75)), window(id, app, r))
+            })
+            open.see(seen.map { val r = desk[it]!!; com.omarchehab.topcase.core.DeskWindow(it.hashCode() * 2, it, r.left, r.top, r.right, r.bottom) })
+        }
+        fun open(app: String) { val others = LinkedHashMap(desk).apply { remove(app) }; desk.clear(); desk[app] = Rect(0, 38, 2560, 1813); desk.putAll(others); show() }
+        val windows = DesktopWindows(svc, { _, x1, _, x2, _, _, done ->
+            drags++
+            val was = desk.values.first(); val by = (x2 - x1).toInt()
+            val now = if (x1 - was.left < 35) Rect(minOf(was.left + by, was.right - min), 38, was.right, 1813) else Rect(was.left, 38, maxOf(was.right + by, was.left + min), 1813)
+            desk[desk.keys.first()] = now
+            show(Rect((was.left + now.left * 5) / 6, 38, (was.right + now.right * 5) / 6, 1813)); clock.postDelayed({ show() }, 200); done(true)
+        }, { it.run() }, { open.behind(it) })
+        fun go(p: String): List<Int> { drags = 0; snaps = 0; assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(p))); repeat(80) { idle(60) }; return desk.values.first().let { listOf(it.left, it.right, snaps, drags) } }
+        desk["chat"] = Rect(0, 38, 858, 1813); show()
+        open("code"); assertEquals("the room beside a third, in one move", listOf(854, 2560, 0, 1), go("RIGHT"))
+        open("chat"); assertEquals("and the other way round", listOf(0, 853, 0, 1), go("LEFT"))
+        desk.clear(); desk["code"] = Rect(1707, 38, 2560, 1813); desk["chat"] = Rect(0, 38, 858, 1813); show()
+        open("terminal"); assertEquals("between the two, each edge once", listOf(858, 1707, 0, 2), go("CENTER"))
+        assertEquals(listOf(0, 2560, 1, 0), go("CENTER")); assertEquals(listOf(858, 1707, 0, 2), go("CENTER"))
+        // too wide for the room, it lies over one side only, and the next press still leads on
+        go("CENTER"); min = 1000; assertEquals(listOf(858, 1858, 0, 2), go("CENTER")); assertEquals(2560, go("CENTER")[1])
+        // alone it is in the middle, where each edge goes by the other: by where that is, not by where it was said to be
+        min = 600; desk.clear(); open.clear(); open("terminal"); assertEquals(listOf(427, 2133, 0, 2), go("CENTER")); assertEquals(listOf(853, 1707, 0, 2), go("CENTER"))
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
@@ -560,7 +605,7 @@ class UiCheck {
             val pinned = names.map { idOf(it).flattenToShortString() }
             AppCatalog::class.java.getDeclaredField("shared").apply { isAccessible = true }.set(null, null)
             app.getSharedPreferences("MainActivity", 0).edit().putString("dock_apps", com.omarchehab.topcase.core.DockApps(pinned).save()).commit()
-            val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get() // finds no apps yet, as before they are read
+            val screen = Robolectric.buildActivity(MainActivity::class.java).setup().visible(); val a = screen.get() // finds no apps yet, as before they are read
             val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0); idle(400)
             val row = all(root).filterIsInstance<DockRow>().single()
             fun seen(empty: Boolean) = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription != null && it.alpha > 0.3f && (it.contentDescription == "Add an application") == empty }
@@ -571,6 +616,7 @@ class UiCheck {
             idle(400); assertEquals(pinned.size, seen(false).size); assertEquals("nothing moves as they come", empty, seen(true).map { it.x })
             shot(root, "dock-read-${pinned.size}")
             names.forEach { pm.removeActivity(idOf(it)) }
+            screen.pause().stop().destroy() // or what it still reads would change the next one's Dock
         }
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockClipsPortrait() = dockClips("portrait")

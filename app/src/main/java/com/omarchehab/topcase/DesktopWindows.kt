@@ -27,6 +27,8 @@ class DesktopWindows(
     private val service: AccessibilityService,
     private val drag: (displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, ms: Long, done: (Boolean) -> Unit) -> Unit,
     private val aside: (Runnable) -> Unit,
+    /** The windows that those in sight cover. Android doesn't report them. */
+    private val behind: (sight: List<DeskWindow>) -> List<DeskWindow>,
     /** After each step: the width gone for and the one it has, in percent of the monitor. 0 if that can't be told. */
     private val onStep: (place: Place, asked: Int, got: Int) -> Unit = { _, _, _ -> },
 ) {
@@ -42,7 +44,8 @@ class DesktopWindows(
         if (now != null && SystemClock.uptimeMillis() - now.startedMs < STALE_MS) { now.press(place, presses); return true }
         val windows = WindowPicker.titled(on(monitor.id))
         val front = windows.firstOrNull() ?: return false
-        val to = Tiling(monitor.width, monitor.height).next(front.window, place, windows.map { it.window }, presses)
+        val sight = windows.map { it.window }
+        val to = Tiling(monitor.width, monitor.height).goal(front.window, place, sight + behind(sight), presses)
         return Move(monitor, place, front.window).also { move = it }.go(windows, to)
     }
 
@@ -60,13 +63,14 @@ class DesktopWindows(
         }
 
         /** [windows] are those with a title bar, the one to move first. */
-        fun go(windows: List<WindowPicker.Titled>, to: Width): Boolean {
+        fun go(windows: List<WindowPicker.Titled>, to: Tiling.Goal): Boolean {
             val w = windows[0].window
-            val snaps = to == place.steps[0]
-            asked = (to.part * 100).roundToInt()
-            if (!snaps && tiling.stepOf(w, place) == null) { // it has to be there before it can be sized
+            val snaps = to.step == place.steps[0]
+            asked = ((to.right - to.left) * 100f / monitor.width).roundToInt()
+            if (snaps && tiling.isThere(w, to)) { end(); return true } // full screen is a toggle
+            if (!snaps && !tiling.isAt(w, place)) { // it has to be there before it can be sized
                 if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
-                settle(w) { now ->
+                settle(w, { tiling.isThere(it, tiling.goal(place, place.steps[0])) }) { now ->
                     if (tiling.same(now[0].window, w)) end() // it won't go there
                     else dragEdges(now, to, 0, tiling.isJoined(now[0].window, now.map { it.window }, place))
                 }
@@ -74,17 +78,19 @@ class DesktopWindows(
             }
             if (!snaps) { dragEdges(windows, to, 0, tiling.isJoined(w, windows.map { it.window }, place)); return true }
             if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
-            settle(w) { arrived(it, to) }
+            settle(w, { tiling.isThere(it, to) }) { arrived(it, to) }
             return true
         }
 
         /** Full screen parts a window from the one it is joined to. A big jump to look at, so only where its edge won't give. */
-        private fun part(w: DeskWindow, to: Width) {
+        private fun part(w: DeskWindow, to: Tiling.Goal) {
             if (!snap(monitor.id, monitor.width, Place.CENTER)) return failed()
-            settle(w) { if (tiling.same(it[0].window, w)) end() else dragEdges(it, to, 0, false) }
+            settle(w, { tiling.isThere(it, tiling.goal(Place.CENTER, Width.FULL)) }) {
+                if (tiling.same(it[0].window, w)) end() else dragEdges(it, to, 0, false)
+            }
         }
 
-        private fun dragEdges(windows: List<WindowPicker.Titled>, to: Width, moved: Int, joined: Boolean) {
+        private fun dragEdges(windows: List<WindowPicker.Titled>, to: Tiling.Goal, moved: Int, joined: Boolean) {
             val (w, bar) = windows[0]
             val edge = tiling.edge(w, place, to, moved) ?: return arrived(windows, to)
             val inside = (bar.bottom - bar.top) / 5f // about 8dp; the corner reaches 22dp into the window
@@ -92,7 +98,7 @@ class DesktopWindows(
             val x = if (edge.left) at + inside else at - inside
             val y = w.bottom - inside
             drag(monitor.id, x, y, x + edge.to - at, y, EDGE_MS) { whole ->
-                if (!whole) failed() else settle(w) { now ->
+                if (!whole) failed() else settle(w, { tiling.isThere(it, edge) }) { now ->
                     // The first edge didn't give, so the second won't either.
                     if (!tiling.same(now[0].window, w) || moved > 0) dragEdges(now, to, moved + 1, joined)
                     else if (joined) part(now[0].window, to) else arrived(now, to)
@@ -100,15 +106,20 @@ class DesktopWindows(
             }
         }
 
-        private fun arrived(windows: List<WindowPicker.Titled>, to: Width) {
+        private fun arrived(windows: List<WindowPicker.Titled>, to: Tiling.Goal) {
             val w = windows[0].window
-            val wider = if (tiling.same(w, from)) tiling.instead(w, place, to) else null
-            if (wider != null) go(windows, wider) else end()
+            val wider = if (to.step != null && tiling.same(w, from)) tiling.instead(w, place, to.step) else null
+            if (wider != null) go(windows, tiling.goal(place, wider)) else end()
         }
 
-        /** Waits until the window has stopped changing, or clearly isn't going to. */
-        private fun settle(before: DeskWindow, next: (List<WindowPicker.Titled>) -> Unit) {
+        /**
+         * Waits until the window has stopped changing, or clearly isn't going to. Android tells its place late: just
+         * after a move it can stand still at one it has already left. So that is only believed at once where the window
+         * [isThere]; anywhere else it has to stay a while.
+         */
+        private fun settle(before: DeskWindow, isThere: (DeskWindow) -> Boolean, next: (List<WindowPicker.Titled>) -> Unit) {
             val since = SystemClock.uptimeMillis()
+            var changed = since
             var last: DeskWindow? = null
             lateinit var look: Runnable
             fun seen(windows: List<WindowPicker.Titled>) {
@@ -117,7 +128,9 @@ class DesktopWindows(
                 val now = windows.firstOrNull()?.window?.takeIf { it.app == from.app }
                 val waited = SystemClock.uptimeMillis() - since
                 val still = now != null && last?.let { sameSpot(now, it) } == true
-                if (still && (!sameSpot(now!!, before) || waited >= UNMOVED_MS)) {
+                if (!still) changed = SystemClock.uptimeMillis()
+                val stood = SystemClock.uptimeMillis() - changed
+                if (still && (isThere(now!!) || if (sameSpot(now, before)) waited >= UNMOVED_MS else stood >= STOOD_MS)) {
                     onStep(place, asked, ((now.right - now.left) * 100f / monitor.width).roundToInt())
                     return next(windows)
                 }
@@ -219,6 +232,7 @@ class DesktopWindows(
         const val EDGE_MS = 180L
         const val LOOK_MS = 60L
         const val UNMOVED_MS = 800L // longer than Android takes to begin
+        const val STOOD_MS = 300L // longer than its place comes late
         const val GONE_MS = 1600L
         const val STALE_MS = 10_000L // Android never said how a drag ended
     }
