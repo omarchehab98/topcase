@@ -39,7 +39,6 @@ import android.widget.TextView
 import android.widget.Toast
 import com.omarchehab.topcase.Look.APP_BG
 import com.omarchehab.topcase.Look.ENGAGED
-import com.omarchehab.topcase.Look.GOOD
 import com.omarchehab.topcase.Look.KEY_BG
 import com.omarchehab.topcase.Look.MUTED
 import com.omarchehab.topcase.Look.PAD_BG
@@ -73,7 +72,8 @@ class MainActivity : Activity() {
 
     private lateinit var trackpad: TrackpadView
     private lateinit var statusText: TextView
-    private lateinit var statusDot: StatusDot
+    private lateinit var statusDot: StatusDot // only while recording
+    private lateinit var statusIcon: ImageView
     private var state: TopcaseService.State? = null
     private lateinit var menu: Menu
     private lateinit var menuScroll: ScrollView
@@ -143,7 +143,7 @@ class MainActivity : Activity() {
                 refreshDraft()
                 if (!on) autoShift()
             },
-            onProblem = ::tell,
+            onProblem = { tell(R.drawable.ic_mic, it) },
         )
     }
 
@@ -270,7 +270,7 @@ class MainActivity : Activity() {
         panel = next
         refreshPanel()
         if (turns) morph.turn(next == Panel.KEYBOARD, x, y)
-        if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift() }
+        if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift(); if (turns) offerDraft() }
     }
 
     private fun refreshPanel() {
@@ -337,18 +337,29 @@ class MainActivity : Activity() {
 
     /** The dot is a red light while recording. The words still say if something needs doing first. */
     private fun refreshStatus() {
-        val ready = state?.monitor != null
-        statusDot.color = if (usage.enabled) RECORDING else if (ready) GOOD else WARN
         statusDot.blinking = usage.enabled
+        statusDot.visibility = if (usage.enabled) View.VISIBLE else View.GONE
         // Once Topcase is on, the words are just printed on the trackpad.
         statusBar.isClickable = service == null
-        statusText.text = told ?: when {
-            state == null -> "Tap to turn on"
-            !ready -> "Connect a monitor"
-            usage.enabled -> "Recording"
-            reader -> "Reader"
-            else -> "Ready"
-        }
+        val hint = told ?: hint()
+        statusText.text = hint.text
+        statusIcon.setImageResource(hint.icon)
+        statusIcon.setColorFilter(if (hint.missing) WARN else MUTED)
+        statusIcon.visibility = if (hint.icon == 0) View.GONE else View.VISIBLE
+    }
+
+    /** What to do next, with the icon of what it is about. [missing]: nothing works without it. */
+    private class Hint(val icon: Int, val text: String, val missing: Boolean = false)
+
+    private fun hint(): Hint = when {
+        state == null -> Hint(R.drawable.ic_power, "Tap to turn on", missing = true)
+        clipboardOpen && headers[panel]?.clips?.found != null ->
+            if (clipQuery == null) Hint(R.drawable.ic_clipboard, "Tap to paste") else Hint(R.drawable.ic_search, "Enter to paste")
+        state?.monitor == null -> Hint(R.drawable.ic_monitor, "Connect a monitor", missing = true)
+        draftCard.visibility == View.VISIBLE -> Hint(R.drawable.ic_text, "Click a text field to insert")
+        reader -> Hint(R.drawable.ic_reader, "Scrolling. Two fingers move the pointer")
+        usage.enabled -> Hint(0, "Recording") // its light is the icon
+        else -> Hint(R.drawable.ic_pointer, "Moving the pointer. Two fingers scroll")
     }
 
     private fun openAccessibilitySettings() {
@@ -389,13 +400,17 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) root.post { startDictation() }
-        else tell("Dictation needs the microphone")
+        else tell(R.drawable.ic_mic, "Dictation needs the microphone")
     }
 
     /** Why something didn't happen: felt at once, and said for a moment in the line that always says how things stand. */
-    private fun tell(text: String) {
+    private fun tell(icon: Int, text: String) {
         refuse()
-        told = text
+        say(icon, text)
+    }
+
+    private fun say(icon: Int, text: String) {
+        told = Hint(icon, text)
         refreshStatus()
         handler.removeCallbacks(endTold)
         handler.postDelayed(endTold, TOLD_MS)
@@ -403,7 +418,7 @@ class MainActivity : Activity() {
 
     private fun refuse() { root.performHapticFeedback(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING) }
 
-    private var told: String? = null
+    private var told: Hint? = null
     private val endTold = Runnable { told = null; refreshStatus() }
 
     // ---- the draft ----
@@ -419,8 +434,19 @@ class MainActivity : Activity() {
         onChange = { service?.changeDraft(it) },
         copy = { service?.copy(it) },
         copied = { service?.copied() },
-        onClear = { dictation.cancel(); service?.clearDraft(); autoShift() },
+        onClear = { offering = false; dictation.cancel(); service?.clearDraft(); autoShift() },
     )
+
+    private var offering = false
+    private val endOffer = Runnable { offering = false; refreshDraft() }
+
+    /** The keyboard has come, so for a moment the draft shows where typing goes. Not if that is a field on the monitor. */
+    private fun offerDraft() {
+        offering = true
+        refreshDraft()
+        handler.removeCallbacks(endOffer)
+        handler.postDelayed(endOffer, Fan.UNUSED_MS)
+    }
 
     private var draftAt: Float? = null
 
@@ -440,7 +466,9 @@ class MainActivity : Activity() {
         val svc = service
         val inUse = svc?.draft?.inUse == true
         draftCard.between = if (split) keyboardPanel.reach.let { (l, r) -> l.toInt() to r.toInt() } else null
-        draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse, listening && svc?.writesDraft == true)
+        val offered = offering && panel == Panel.KEYBOARD && !clipboardOpen && !searching && svc?.writesDraft == true && svc.draft.isEmpty
+        draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse || offered, listening && svc?.writesDraft == true, offered)
+        refreshStatus()
         // The keys are the monitor's again, so touching them shouldn't take its focus.
         if (draftInUse && !inUse && state?.monitor != null && !hasWindowFocus()) yieldFocus(true)
         draftInUse = inUse
@@ -592,6 +620,7 @@ class MainActivity : Activity() {
         for ((on, h) in headers) h.showClips(show && on == panel)
         dockPanel.showClips(show && panel == Panel.DOCK)
         makeWay()
+        refreshDraft()
     }
 
     /** The keys make way for the clipboard: in two halves, only the one under its button; in a search, only the top rows. */
@@ -620,6 +649,7 @@ class MainActivity : Activity() {
             if (page != LETTERS) { page = LETTERS; populateRows() }
             if (value != null) { shift.reset(); refreshShift() } else autoShift()
             makeWay()
+            refreshStatus()
         }
 
     /** The keys are needed for it, so from the Dock it goes to the keyboard, and back when the clipboard closes. */
@@ -640,7 +670,7 @@ class MainActivity : Activity() {
     private fun closeClipboard() {
         val back = clipsFromDock
         showClipboard(false)
-        if (back) show(Panel.DOCK)
+        if (back) show(Panel.DOCK) else if (panel == Panel.KEYBOARD) offerDraft()
     }
 
     /**
@@ -696,7 +726,7 @@ class MainActivity : Activity() {
             clips.query = query
             find.contentDescription = if (query == null) "Search" else "Close search"
             find.setColorFilter(if (query == null) MUTED else TEXT)
-            title.text = if (query == null) (if (clipboardOpen) "Clipboard" else "") else query.ifEmpty { "Search" }
+            title.text = query?.ifEmpty { "Search" } ?: ""
             title.setTextColor(if (query == "" || query != null && clips.found == null) MUTED else TEXT)
         }
 
@@ -705,9 +735,9 @@ class MainActivity : Activity() {
             button.contentDescription = if (show) "Close clipboard" else "Clipboard"
             mode.visibility = if (show) View.GONE else View.VISIBLE
             find.visibility = if (show) View.VISIBLE else View.GONE
-            title.text = if (show) "Clipboard" else ""
+            title.text = ""
             if (flat) title.visibility = if (show) View.GONE else View.VISIBLE
-            if (show) { clips.fill(); service?.watchClips { clips.fill() } }
+            if (show) { clips.fill(); service?.watchClips { clips.fill(); refreshStatus() } }
             clips.visibility = if (show) View.VISIBLE else View.GONE
         }
     }
@@ -1056,12 +1086,12 @@ class MainActivity : Activity() {
         this, root, catalog, prefs,
         onOpen = { id ->
             val opened = service?.openApp(id) == true
-            if (!opened) tell(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
+            if (!opened) { if (service?.hasMonitor == true) tell(R.drawable.ic_apps, "Couldn't open") else tell(R.drawable.ic_monitor, "Connect a monitor") }
             opened
         },
         isOpen = { service?.isOpen(it) == true },
-        onQuit = { id -> service?.quitApp(id) { if (!it) tell("Couldn't quit") } },
-        onPlace = { if (service?.placeWindow(it) != true) tell("No window") },
+        onQuit = { id -> service?.quitApp(id) { if (!it) tell(R.drawable.ic_apps, "Couldn't quit") } },
+        onPlace = { place, icon -> if (service?.placeWindow(place) == true) say(icon, "Again for another width") else tell(icon, "No window") },
         onTyping = ::onSearchTyping,
         onFull = ::refuse,
         header = header, clips = header.clips,
@@ -1092,8 +1122,10 @@ class MainActivity : Activity() {
             isClickable = false
         }
         bar.addView(iconButton(R.drawable.ic_menu, "Menu") { openMenu() })
-        statusDot = StatusDot(this, WARN)
+        statusDot = StatusDot(this, RECORDING)
         bar.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
+        statusIcon = ImageView(this)
+        bar.addView(statusIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(8) })
         statusText = TextView(this).apply {
             text = "Starting…"; setTextColor(TEXT); textSize = 12f; typeface = Typeface.MONOSPACE
             isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
@@ -1141,7 +1173,7 @@ class MainActivity : Activity() {
         }
         menuDivider()
         menuItem(R.drawable.ic_feedback, "Feedback") { openLink("$REPO/issues") }
-        menuItem(R.drawable.ic_record, "Record usage", if (usage.enabled) "On" else "Off") {
+        menuItem(R.drawable.ic_record, "Record trace", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
             refreshStatus()
         }
@@ -1170,7 +1202,7 @@ class MainActivity : Activity() {
     private fun openLink(url: String) {
         val page = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         if (service?.openLink(page) == true) return
-        try { startActivity(page) } catch (e: ActivityNotFoundException) { tell("Couldn't open") }
+        try { startActivity(page) } catch (e: ActivityNotFoundException) { tell(R.drawable.ic_monitor, "Couldn't open") }
     }
 
     private fun confirmDelete(size: String) {
@@ -1204,7 +1236,7 @@ class MainActivity : Activity() {
     private fun shareLogs() {
         val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
         usage.export("topcase-${BuildConfig.VERSION_NAME}-usage-$stamp.zip") { file ->
-            if (file == null) return@export tell("Couldn't pack the logs")
+            if (file == null) return@export tell(R.drawable.ic_share, "Couldn't pack the logs")
             val uri = Uri.Builder().scheme("content").authority("$packageName.share").appendPath(file.name).build()
             val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

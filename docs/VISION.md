@@ -55,6 +55,9 @@ right click. Anything continuous is silent.
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
 icon or a word, muted until it is on.
 
+**Hints.** One line at the top says what to do next, with the icon of what it is about. Nothing else explains itself: no captions on
+cards, no headings over what is plain to see.
+
 **Reach.** What changes the whole phone shouldn't be a trip for the thumb, so it comes to it. Lift a finger after moving the
 pointer, clicking, or scrolling in reader mode, and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
 a tap or stroke that comes at once is the trackpad's, as if they weren't there (see [USAGE_DATA.md](USAGE_DATA.md)).
@@ -99,6 +102,7 @@ microphone.
 
 What is typed or said before a field is chosen is a draft, right above the Dock or the keyboard: close to the fingers that write
 it, and growing upwards, so the line being written stays where it is.
+When the keyboard opens, an empty one shows for as long as the fan would, unless a field on the monitor is what gets the typing.
 
 ## On its side
 

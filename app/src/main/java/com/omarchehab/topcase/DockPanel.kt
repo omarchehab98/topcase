@@ -33,7 +33,7 @@ class DockPanel(
     private val onOpen: (id: String) -> Boolean,
     private val isOpen: (id: String) -> Boolean,
     private val onQuit: (id: String) -> Unit,
-    private val onPlace: (Place) -> Unit,
+    private val onPlace: (Place, icon: Int) -> Unit,
     private val onTyping: (Boolean) -> Unit,
     private val onFull: () -> Unit,
     header: View,
@@ -259,7 +259,7 @@ class DockPanel(
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {
         setImageResource(icon); setColorFilter(Look.TEXT); contentDescription = label; isFocusable = false
         background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(ROUND_DP).toFloat() }
-        setOnClickListener { onPlace(place) }
+        setOnClickListener { onPlace(place, icon) }
     }
 
     private fun cell() = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16
+One line at the top now tells you what your next tap does, with the icon of whatever it's about. The status dot has moved on to new opportunities and only comes back for recordings.
+Open the keyboard and your draft raises its hand for a moment: "typing goes here". Nothing to say? It sees itself out.
+Record usage is now Record trace. New name, same badge. 🏷️
+
 ## 1.15
 Your clipboard is a stack of cards now. Swipe to flip through it, flick to skip a few, tap to paste.
 Looking for that one thing from earlier? Press the magnifier and type a bit of it: the newest match is on top, and Enter pastes it. 🃏

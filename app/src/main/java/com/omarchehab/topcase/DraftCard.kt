@@ -1,5 +1,6 @@
 package com.omarchehab.topcase
 
+import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -24,8 +25,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.textclassifier.TextClassifier
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyMapper
@@ -53,11 +54,7 @@ class DraftCard(
     private val keys = KeyMapper()
     private var showing = false // it changes because the draft did, not the other way around
     private val field = Field(context)
-    private val hint = TextView(context).apply {
-        text = "Click a text field to insert"
-        setTextColor(Look.MUTED); textSize = 11f
-        setPadding(dp(14), 0, 0, dp(10))
-    }
+    private val clear = ImageButton(context)
 
     init {
         gravity = Gravity.TOP
@@ -65,12 +62,11 @@ class DraftCard(
         isClickable = true // a near miss isn't a click on the monitor
         background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = 12 * density }
         field.setOnClickListener { onTap() }
-        addView(LinearLayout(context).apply {
-            orientation = VERTICAL
-            addView(field, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-            addView(hint)
-        }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(ImageButton(context).apply {
+        addView(ImageView(context).apply { setImageResource(R.drawable.ic_text); setColorFilter(Look.MUTED) },
+            LayoutParams(dp(20), dp(20)).apply { setMargins(dp(14), dp(13), 0, 0) })
+        field.setPadding(dp(10), dp(12), 0, dp(12))
+        addView(field, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(clear.apply {
             setImageResource(R.drawable.ic_close); setColorFilter(Look.MUTED); contentDescription = "Clear"
             setBackgroundColor(Color.TRANSPARENT); isFocusable = false
             setOnClickListener { onClear() }
@@ -80,8 +76,18 @@ class DraftCard(
     /** Space to keep at the left and right, for the halves of the keyboard. With the Dock too, so it stays where it is. */
     var between: Pair<Int, Int>? = null
 
-    fun show(draft: TextEdit, inUse: Boolean, listening: Boolean) {
-        visibility = if (draft.text.isEmpty() && !listening) GONE else VISIBLE
+    /** There is nothing in it to touch, so a finger there is on what is behind it. */
+    val untouchable get() = clear.visibility != VISIBLE
+
+    override fun dispatchTouchEvent(e: MotionEvent) =
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && untouchable) false else super.dispatchTouchEvent(e)
+
+    /** [offered]: it shows with nothing in it yet, as the place where typing goes. */
+    fun show(draft: TextEdit, inUse: Boolean, listening: Boolean, offered: Boolean) {
+        val shown = draft.text.isNotEmpty() || listening || offered
+        if (shown && visibility == GONE) { alpha = 0f; ObjectAnimator.ofFloat(this, View.ALPHA, 1f).setDuration(APPEAR_MS).start() }
+        visibility = if (shown) VISIBLE else GONE
+        clear.visibility = if (draft.text.isEmpty() && !listening) INVISIBLE else VISIBLE
         showing = true
         field.isEnabled = draft.text.isNotEmpty()
         if (inUse != field.isFocused) if (inUse) field.requestFocus() else field.clearFocus()
@@ -93,8 +99,6 @@ class DraftCard(
         val short = resources.configuration.screenHeightDp < SHORT_DP && between == null
         val lines = if (short) 1 else 5
         if (field.maxLines != lines) field.maxLines = lines
-        hint.visibility = if (short || draft.text.isEmpty()) GONE else VISIBLE
-        field.setPadding(dp(14), dp(12), 0, dp(if (hint.visibility == GONE) 12 else 6))
         val wide = if (short) resources.displayMetrics.widthPixels / 2 else LayoutParams.MATCH_PARENT
         (layoutParams as? MarginLayoutParams)?.let {
             val left = dp(12) + (between?.first ?: 0); val right = dp(12) + (between?.second ?: 0)
@@ -259,5 +263,8 @@ class DraftCard(
 
     private fun dp(v: Int) = (v * density).toInt()
 
-    private companion object { const val SHORT_DP = 500 }
+    private companion object {
+        const val SHORT_DP = 500
+        const val APPEAR_MS = 150L
+    }
 }

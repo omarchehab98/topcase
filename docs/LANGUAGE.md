@@ -35,6 +35,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Feedback | What the person tells the project, as a GitHub issue | |
 | Draft | Text on the phone with no field to go to yet, typed or spoken. The next field clicked gets it | pending, buffer |
 | Dictation | Speaking instead of typing | voice |
-| Usage, log | What is recorded, when the user turns it on; the file it is in | |
+| Hint | The line at the top: what to do next, with the icon of what it is about | status, tip |
+| Trace, log | What is recorded, when the user turns it on; the file it is in | usage, on screen |
 
-Usage logs keep the word `fling`, so old and new ones read alike.
+Logs keep the word `fling`, so old and new ones read alike.

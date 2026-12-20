@@ -236,7 +236,7 @@ every press to `AppList` first.
 
 ### Usage recording
 
-`UsageRecorder` is off until the user turns it on. It notes touches and what they became, and nothing from the screen. It formats on
+`UsageRecorder` is off until the user turns it on, with Record trace. It notes touches and what they became, and nothing from the screen. It formats on
 the main thread and writes on its own. `core/UsageStore` splits and caps the files, and
 `ShareProvider` serves only the exported zip.
 

@@ -138,7 +138,7 @@ class Fan(
         const val WAIT_MS = 400L
         /** Nobody aims at something sooner than this after it appears. */
         const val SEEN_MS = 200L
-        private const val UNUSED_MS = 2000L
+        const val UNUSED_MS = 2000L
         private const val SLOP_DP = 8
         private const val SIZE_DP = 52
         private const val REACH_DP = 84 // most clicks after a move land within 25 of it
