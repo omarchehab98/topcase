@@ -63,6 +63,8 @@ com.omarchehab.topcase
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── Fan.kt                the four buttons on top of the panels, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
+    ├── ClipWave.kt            the clipboard gathers from what it covers, like Morph
+    ├── SearchField.kt         where a search is typed, for apps and clips
     ├── ClipDeck.kt            what was copied, as a stack of cards to flip through
     ├── Popover.kt             a card that grows out of what was pressed
     ├── Look.kt                colors, dark or light with the phone
@@ -72,7 +74,7 @@ com.omarchehab.topcase
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── KeyboardPanel.kt       the ground under the keys, in two halves when the phone is on its side
     ├── Morph.kt               draws the Dock and the keyboard turning into each other
-    ├── ClipPane.kt            the clipboard, in place of what either panel holds
+    ├── ClipPane.kt            the clipboard, in place of the two top rows of the keyboard
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app
     ├── AppList.kt             all apps, full screen, and the search in them

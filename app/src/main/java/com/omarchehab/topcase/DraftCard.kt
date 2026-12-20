@@ -63,7 +63,7 @@ class DraftCard(
         background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = 12 * density }
         field.setOnClickListener { onTap() }
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_text); setColorFilter(Look.MUTED) },
-            LayoutParams(dp(20), dp(20)).apply { setMargins(dp(14), dp(13), 0, 0) })
+            LayoutParams(dp(24), dp(24)).apply { setMargins(dp(12), dp(12), 0, 0) })
         field.setPadding(dp(10), dp(12), 0, dp(12))
         addView(field, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(clear.apply {

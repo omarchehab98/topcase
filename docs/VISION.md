@@ -55,6 +55,12 @@ right click. Anything continuous is silent.
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
 icon or a word, muted until it is on.
 
+**One meaning each.** An icon does the same thing everywhere, and a thing looks the same everywhere:
+- The X clears text, and nothing else. The arrow leads back to where one was. The bin deletes. Plus and minus pin and unpin.
+- A search is always `SearchField`: magnifier, words, X. Enter takes the first match, which is lit or on top. Backspace with
+  nothing left to erase leads back.
+- Text to type in is 16, a menu 15, small text 12. Cards have corners of 12 dp; icons are 24, in a menu 20.
+
 **Hints.** One line at the top says what to do next, with the icon of what it is about. Nothing else explains itself: no captions on
 cards, no headings over what is plain to see.
 
@@ -65,11 +71,12 @@ a tap or stroke that comes at once is the trackpad's, as if they weren't there (
 **Edges.** On the trackpad, the edges of the phone are trackpad too. Anywhere else Android's own gestures work, as a person
 expects of any app: that is the default for a new view, not something to add to it.
 
-**Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Reader" in place of
-"Ready". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
+**Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Scrolling" in place
+of "Moving the pointer". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 The clipboard needs the pointer, so reader mode steps aside while it is open and comes back after.
 In it, what was copied is a stack of cards, the one used last on top, and what acts on the monitor's text is keys: things and
-actions never look alike. A search there goes back in time: the newest match is on top.
+actions never look alike, and the cards are small, plain type. It opens on the keyboard, from the Dock too, and typing
+searches at once, back in time: the newest match is on top. Closing it leads back to where it was opened.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
 shorten a word: "Applications", "Control".
@@ -97,7 +104,7 @@ gather again, lit as it passes. It takes a third of a second, never makes anyone
 
 It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
 when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
-middle of a key always types that key. Backspace gets more than its share, since fingers fall short of it when something just went wrong. Only typing lives on the keys; editing sits behind the clipboard button, here and on the Dock. Swipe typing, autocorrect and suggestions are out; for anything long there is the
+middle of a key always types that key. Backspace gets more than its share, since fingers fall short of it when something just went wrong. Only typing lives on the keys; editing sits behind the clipboard button. Swipe typing, autocorrect and suggestions are out; for anything long there is the
 microphone.
 
 What is typed or said before a field is chosen is a draft, right above the Dock or the keyboard: close to the fingers that write

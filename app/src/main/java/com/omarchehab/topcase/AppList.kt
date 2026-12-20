@@ -32,12 +32,15 @@ class AppList(
     private val scroll = RowScroll(context, dp(ROW_DP)).apply { isFocusable = false; clipToPadding = false; addView(list); onPull = ::pulled }
     private val back = ImageButton(context).apply {
         setImageResource(R.drawable.ic_back); setColorFilter(Look.MUTED)
+        contentDescription = "Back"
         background = null; isFocusable = false
         setOnClickListener { back() }
     }
-    private val title = TextView(context).apply { textSize = 16f; isSingleLine = true; ellipsize = TextUtils.TruncateAt.START }
-    private val caret = View(context).apply { setBackgroundColor(Look.TEXT) }
-    private val glass = ImageView(context).apply { setImageResource(R.drawable.ic_search); setColorFilter(Look.MUTED) }
+    private val field = SearchField(context) { changeTo(""); search() }.apply { setOnClickListener { search() } }
+    private val nothing = TextView(context).apply {
+        text = "Nothing like it"; setTextColor(Look.MUTED); textSize = 12f; gravity = Gravity.CENTER
+        setPadding(0, dp(24), 0, 0); visibility = GONE
+    }
 
     /** What is searched for; null while not searching. */
     private var query: String? = null
@@ -57,16 +60,9 @@ class AppList(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(10)) // the back arrow is where the menu icon was
             addView(back, LayoutParams(dp(48), dp(48)))
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL; contentDescription = "Search"
-                setPadding(dp(6), 0, dp(12), 0)
-                addView(title, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0f))
-                addView(caret, LayoutParams(dp(2), dp(22)).apply { marginStart = dp(1) })
-                addView(View(context), LayoutParams(0, 0, 1f))
-                addView(glass, LayoutParams(dp(24), dp(24)))
-                setOnClickListener { search() }
-            }, LayoutParams(0, dp(48), 1f))
+            addView(field, LayoutParams(0, dp(48), 1f))
         })
+        addView(nothing, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         refreshTitle()
     }
@@ -131,16 +127,13 @@ class AppList(
         query = q
         fill()
         scroll.toTop()
-        // Said once, by the key that led nowhere. The empty list says the rest.
+        // Said once, by the key that led nowhere.
         if (some && found.isEmpty() && q.isNotBlank()) performHapticFeedback(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
     }
 
     private fun refreshTitle() {
-        title.text = query ?: "Applications"
-        title.setTextColor(if (!query.isNullOrBlank() && found.isEmpty()) Look.MUTED else Look.TEXT)
-        caret.visibility = if (typing) VISIBLE else GONE
-        glass.visibility = if (typing) GONE else VISIBLE
-        back.contentDescription = if (query == null) "Close applications" else "Close search"
+        field.show(query, typing, found.isNotEmpty(), title = "Applications")
+        nothing.visibility = if (query.isNullOrBlank() || found.isNotEmpty()) GONE else VISIBLE
     }
 
     fun fill() {
@@ -162,7 +155,7 @@ class AppList(
     /** The [first] one found is lit: it is what Enter opens. */
     private fun tile(app: AppCatalog.App, purposes: Set<String>, first: Boolean) = LinearLayout(context).apply {
         orientation = VERTICAL; gravity = Gravity.CENTER; contentDescription = app.label
-        if (first) background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(16).toFloat() }
+        if (first) background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(12).toFloat() }
         addView(ImageView(context).apply { setImageDrawable(app.icon) }, LayoutParams(dp(48), dp(48)))
         addView(TextView(context).apply {
             text = app.label; setTextColor(if (first) Look.TEXT else Look.MUTED); textSize = 11f

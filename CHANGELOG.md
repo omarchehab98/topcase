@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17
+The clipboard now works from the keyboard, full time. Open it from anywhere and just type: it's already searching. Close it and you're back at the desk you came from.
+It also took the same movement class as the Dock and the keyboard, and its cards switched to small monospaced type, so nobody mistakes them for keys again. 🌊
+We also held an all-hands on consistency. The X now has one job, clearing text. Going back is an arrow, everywhere. And both searches finally share a desk, a magnifier and a Clear button. ✨
+And the buttons around your finger and the empty draft now wait four seconds before leaving the meeting, up from two.
+
 ## 1.16
 One line at the top now tells you what your next tap does, with the icon of whatever it's about. The status dot has moved on to new opportunities and only comes back for recordings.
 Open the keyboard and your draft raises its hand for a moment: "typing goes here". Nothing to say? It sees itself out.

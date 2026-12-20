@@ -3,6 +3,7 @@ package com.omarchehab.topcase
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.TextUtils
@@ -24,7 +25,6 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 class ClipDeck(
     context: Context,
-    private val large: Boolean,
     private val onPaste: (String) -> Unit,
     private val onHold: (String, TextView) -> Unit,
 ) : FrameLayout(context) {
@@ -53,7 +53,6 @@ class ClipDeck(
         removeAllViews()
         cards = clips.map { make(it, marked) }
         for (c in cards.asReversed()) addView(c.view, LayoutParams(cardWidth, LayoutParams.MATCH_PARENT))
-        fit()
         val stays = clips.indexOf(before).takeIf { it >= 0 } ?: at.roundToInt()
         at = if (fresh || marked.isNotEmpty()) 0f else stays.coerceIn(0, maxOf(0, clips.size - 1)).toFloat()
         if (fresh && isShown && clips.size > 1) { at = 1f; settle(0) }
@@ -66,11 +65,11 @@ class ClipDeck(
         val ground = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
         val view = TextView(context).apply {
             text = excerpt(clip, marked)
-            setTextColor(Look.TEXT); textSize = if (large) 16f else 14f
+            setTextColor(Look.MUTED); textSize = 12f; typeface = Typeface.MONOSPACE // so it isn't taken for keys
+            includeFontPadding = false
             ellipsize = TextUtils.TruncateAt.END
-            gravity = if (large) Gravity.TOP else Gravity.CENTER_VERTICAL
-            val y = dp(if (large) 14 else 4)
-            setPadding(dp(16), y, dp(16), y)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(2), dp(14), dp(2))
             background = ground
             isHapticFeedbackEnabled = false // the popover has its own
         }
@@ -93,15 +92,18 @@ class ClipDeck(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        post { fit(); place() }
+        place()
     }
 
-    private fun fit() {
-        if (width == 0) return
+    /** The cards have their size from the first frame, which [ClipWave] takes them from. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = (MeasureSpec.getSize(widthMeasureSpec) - 2 * dp(PEEK_DP)).coerceAtLeast(1); val h = MeasureSpec.getSize(heightMeasureSpec)
         for (c in cards) {
-            c.view.maxLines = ((height - c.view.paddingTop - c.view.paddingBottom) / c.view.lineHeight).coerceAtLeast(1)
-            c.view.layoutParams = c.view.layoutParams.also { it.width = cardWidth }
+            c.view.layoutParams.width = w
+            val lines = ((h - c.view.paddingTop - c.view.paddingBottom) / c.view.lineHeight).coerceAtLeast(1)
+            if (c.view.maxLines != lines) c.view.maxLines = lines
         }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun place() {
@@ -118,7 +120,7 @@ class ClipDeck(
             c.view.scaleX = size; c.view.scaleY = size
             c.view.alpha = (BEHIND + 1 - under).coerceIn(0f, 1f)
             c.ground.setColor(Look.mix(Look.KEY_BG, Look.PANEL_BG, (DIM * under).coerceAtMost(1f)))
-            c.view.setTextColor((Look.TEXT and 0xFFFFFF) or ((255 * (1 - under).coerceIn(0f, 1f)).toInt() shl 24))
+            c.view.setTextColor((Look.MUTED and 0xFFFFFF) or ((255 * (1 - under).coerceIn(0f, 1f)).toInt() shl 24))
         }
     }
 

@@ -188,18 +188,18 @@ class UiCheck {
         assertEquals("Remind me to call Sam tonight", svc.draft.text)
         assertTrue(says("Remind me to call Sam tonight")); assertFalse(says("Click a text field")); status(true); assertTrue(says("Click a text field")); assertEquals(2, byDesc("Dictate").size)
         shot(root, "$name-draft"); status(false)
-        byDesc("Clear").single().performClick(); idle(50)
+        byDesc("Clear").single { it.isShown }.performClick(); idle(50)
         assertEquals("", svc.draft.text); assertFalse(says("Click a text field"))
         all(root).first{it.contentDescription=="Clipboard"}.performClick(); idle(50); shot(root, "$name-clip")
         for (c in svc.clips.items) assertTrue(c, all(root).first{it is TextView && it.text.toString()==c}.height > 50)
         all(root).first{it is ImageButton && it.contentDescription=="Menu"}.let { assertTrue(it.left < 60) }
         for (t in listOf("Copy", "Cut", "Select all")) { assertTrue(t, shown(t) && btn(t).height > 40); btn(t).performClick(); idle(20); assertTrue(shown(t)) } // no field: stays open
-        assertFalse(shown("q")); assertTrue(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
+        assertTrue(shown("q")); assertFalse(shown("Escape")); assertTrue(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
         assertEquals(h0, (btn("Escape").parent.parent as View).height)
         all(root).first{it is TextView && it.text.toString()=="See you at 7"}.performLongClick(); idle(400); assertEquals(3, svc.clips.items.size)
-        shot(root, "$name-clip-hold"); all(root).first{it.contentDescription=="Remove" && it.isShown}.performClick(); idle(400); assertEquals(2, svc.clips.items.size)
+        shot(root, "$name-clip-hold"); all(root).first{it.contentDescription=="Delete" && it.isShown}.performClick(); idle(400); assertEquals(2, svc.clips.items.size)
         assertFalse(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
-        all(root).first{it.contentDescription=="Close clipboard"}.performClick(); idle(50); assertTrue(shown("Q")) // a letter would start a sentence
+        all(root).first{it.contentDescription=="Back" && it.isShown}.performClick(); idle(50); assertTrue(shown("Q")) // a letter would start a sentence
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val h = (btn("Escape").parent.parent as View).height
         btn("?123").performClick(); idle(50); shot(root, "$name-sym"); assertEquals(h, (btn("Escape").parent.parent as View).height)
@@ -252,7 +252,7 @@ class UiCheck {
         passed.clear(); at("Keyboard").let { touch(0, it.first, it.second); assertTrue(passed.isEmpty()); touch(2, it.first - 90, it.second); touch(1, it.first - 90, it.second) } // a move that starts on a button
         assertEquals(3, passed.size); assertEquals("DOCK", panel()); assertFalse(fan.isOpen); idle(700); assertTrue(fan.isOpen)
         passed.clear(); tap(Pair(x - 90 + (at("Keyboard").first - keyboard.first), y)); idle(1500); fan.stop(); move(x, y); idle(700); tap(Pair(x, y + 10)); assertFalse(fan.isOpen) // a click beside them is a click
-        idle(300); move(x, y); idle(700); assertTrue(fan.isOpen); idle(2000); assertFalse(fan.isOpen) // unused, they leave
+        idle(300); move(x, y); idle(700); assertTrue(fan.isOpen); idle(3000); assertTrue(fan.isOpen); idle(1000); assertFalse(fan.isOpen) // unused, they leave
         scroll(x, y - 100); idle(1000); assertFalse(fan.isOpen)
         move(x, y); idle(200); tap(all(root).first { it.contentDescription == "Center" }.let { v -> IntArray(2).also(v::getLocationInWindow).let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) } }); idle(700); assertFalse(fan.isOpen) // a press on the Dock
         // reader mode: scrolling and moving the pointer both open the fan, the only place that leads out
@@ -307,25 +307,27 @@ class UiCheck {
             send(0, 0f, 0); for (i in 1..8) send(2, by * i / 8, ms * i / 8)
             shot(root, "$name-deck-swipe"); send(1, by, ms); idle(500)
         }
-        fun seen() = deck().let { d -> val min = 40 * a.resources.displayMetrics.density; assertTrue("${d.height}", d.height >= min); assertTrue(d.topCard!!.isShown && d.topCard!!.height >= min) }
+        fun seen() = deck().let { d -> val min = 24 * a.resources.displayMetrics.density; assertTrue("${d.height}", d.height >= min); assertTrue(d.topCard!!.isShown && d.topCard!!.height >= min) }
         val clips = listOf("Flight 22 to Rome, gate 4", "lemon cake", "Flight 117, seat 14C", "See you at seven, by the fountain. Bring the blue umbrella and the two tickets, and call when you are at the bridge.", "Gate B12")
         clips.forEach(svc.clips::add)
-        press("Clipboard"); idle(400); assertEquals("Gate B12", deck().top); seen(); shot(root, "$name-deck-dock")
+        press("Clipboard"); idle(900); assertEquals("Gate B12", deck().top); seen(); shot(root, "$name-deck")
         val w = deck().width
         swipe(-w * 0.4f, 400); assertEquals(clips[3], deck().top); swipe(w * 0.4f, 400); assertEquals("Gate B12", deck().top)
         swipe(w * 0.4f, 400); assertEquals("Gate B12", deck().top) // nothing is newer
         swipe(-w * 0.1f, 400); assertEquals("Gate B12", deck().top) // too little, so it falls back
         swipe(-w * 0.45f, 60); assertTrue(deck().top in clips.take(4)); repeat(6) { swipe(-w * 0.45f, 60) }; assertEquals(clips[0], deck().top)
         assertEquals(clips.size, svc.clips.items.size); assertTrue(svc.draft.isEmpty) // a swipe pastes nothing
-        // a search from the Dock borrows the keyboard
-        assertTrue(has("Tap to paste")); press("Search"); idle(800); assertTrue(has("Enter to paste")); assertTrue(has("q")); assertFalse(has("Escape")); assertFalse(has("Copy")); assertEquals("Gate B12", deck().top); seen(); shot(root, "$name-deck-search")
-        press("f", "l", "i"); assertTrue(has("fli")); assertEquals("Flight 117, seat 14C", deck().top); assertTrue(svc.draft.isEmpty); shot(root, "$name-deck-found")
+        // opened from the Dock it is on the keyboard, and typing searches at once
+        assertTrue(has("Tap to paste")); assertTrue(has("Search")); assertTrue(has("q")); assertFalse(has("Escape")); for (k in listOf("Copy", "Cut", "Paste", "Select all")) assertTrue(k, has(k))
+        press("f", "l", "i"); assertTrue(has("fli")); assertTrue(has("Enter to paste")); assertEquals("Flight 117, seat 14C", deck().top); assertTrue(svc.draft.isEmpty); seen(); shot(root, "$name-deck-found")
         press("Space", "r"); assertEquals(clips[0], deck().top); press("z"); assertEquals(null, deck().top); assertTrue(has("Nothing like it")); press("Enter"); assertTrue(svc.draft.isEmpty)
-        press("Backspace", "Backspace", "Enter"); idle(800)
+        press("Backspace", "Backspace", "Enter"); idle(900)
         assertEquals("Flight 117, seat 14C", svc.draft.text); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertTrue(has("Add an application")); assertFalse(has("Escape"))
-        // on the keyboard: backspace with nothing left ends the search, then "back" closes the clipboard
-        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); press("Clipboard"); seen(); shot(root, "$name-deck-keys"); press("Search", "c", "Backspace", "Backspace"); assertTrue(has("Copy")); assertTrue(has("Tap to paste")); assertFalse(has("Clipboard"))
-        press("Search"); a.onBackPressed(); idle(50); assertTrue(has("Copy")); a.onBackPressed(); idle(50); assertTrue(has("Escape")); assertFalse(has("Copy")); assertTrue(has("Enter")); assertEquals("Flight 117, seat 14C", svc.draft.text)
+        // closing leads back to where it was opened, and the next search starts empty
+        press("Clipboard"); idle(900); press("g"); press("Back"); idle(900); assertTrue(has("Add an application")); assertFalse(has("Enter"))
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); idle(900); press("Clipboard"); idle(900); seen(); assertTrue(has("Search")); press("Space", "x"); assertTrue(has("x")); val field = all(root).filterIsInstance<SearchField>().single { it.isShown }; val x = all(field).single { it.contentDescription == "Clear" }; assertTrue(x.isShown); x.performClick(); idle(50); assertFalse(x.isShown); assertTrue(has("Copy")); assertEquals("Flight 117, seat 14C", deck().top)
+        press("c", "Backspace"); assertTrue(has("Copy")); press("Backspace"); idle(900); assertFalse(has("Copy")); press("Clipboard"); idle(900); press("c"); a.onBackPressed(); idle(900); assertTrue(has("Escape")); assertFalse(has("Copy")); assertTrue(has("Enter")); assertEquals("Flight 117, seat 14C", svc.draft.text)
+        press("Clipboard"); press("Dock"); idle(900); assertTrue(has("Add an application")); assertFalse(has("Copy"))
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun deckPortrait() = deck("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun deckLandscape() = deck("landscape")
@@ -350,9 +352,9 @@ class UiCheck {
         press("Reader"); assertEquals(R.drawable.ic_reader, icon()); shot(root, "$name-hint-reader"); press("Pointer")
         val card = all(root).filterIsInstance<DraftCard>().single()
         press("Keyboard"); assertTrue(card.isShown); assertFalse(svc.draft.inUse); assertTrue(says("Click a text field to insert")); assertEquals(R.drawable.ic_text, icon()); idle(700); shot(root, "$name-hint-draft")
-        idle(1500); assertFalse(card.isShown); assertEquals(R.drawable.ic_pointer, icon())
+        idle(3000); assertTrue(card.isShown); idle(1000); assertFalse(card.isShown); assertEquals(R.drawable.ic_pointer, icon())
         svc.clips.add("Gate B12"); press("Clipboard"); assertTrue(says("Tap to paste")); assertEquals(R.drawable.ic_clipboard, icon()); assertFalse(card.isShown); assertFalse(says("Clipboard")); shot(root, "$name-hint-clips")
-        press("Close clipboard"); assertTrue(card.isShown); press("H"); idle(2500); assertEquals("H", svc.draft.text); assertTrue(card.isShown) // typed in, so it stays
+        press("Back"); assertTrue(card.isShown); press("H"); idle(4500); assertEquals("H", svc.draft.text); assertTrue(card.isShown) // typed in, so it stays
         press("Backspace"); idle(50); assertFalse(card.isShown)
         press("Dock"); idle(50); assertFalse(card.isShown); press("Keyboard"); assertTrue(card.isShown)
         // empty, it is in nobody's way
@@ -363,7 +365,47 @@ class UiCheck {
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun hintsPortrait() = hints("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun hintsLandscape() = hints("landscape")
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun hintsDay() = hints("day")
-    /** The clipboard opens in place of the Dock, and leads back to it. */
+    /** The clipboard gathers from what it covers, starting and ending as what is really there. */
+    private fun clipWave(name: String, columns: Int) {
+        sixApps(); RuntimeEnvironment.getApplication().getSharedPreferences("MainActivity", 0).edit().putString("dock_apps", "abcd".map { "app.$it/Main" }.joinToString("\n") + "\n\napp.e/Main\napp.f/Main").commit()
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        listOf("lemon cake", "Flight 117, seat 14C", "See you at seven, by the fountain").forEach(svc.clips::add)
+        val wave = all(root).filterIsInstance<ClipWave>().single(); val morph = all(root).filterIsInstance<Morph>().single()
+        fun frame(): Bitmap { val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b)); return b }
+        fun press(d: String) { all(root).first { it.isShown && it.contentDescription == d }.performClick() }
+        fun near(a: Bitmap, b: Bitmap): Float { var off = 0; var n = 0; for (y in 0 until a.height step 5) for (x in 0 until a.width step 5) { n++; val p = a.getPixel(x, y); val q = b.getPixel(x, y); if (maxOf(Math.abs(Color.red(p) - Color.red(q)), Math.abs(Color.green(p) - Color.green(q)), Math.abs(Color.blue(p) - Color.blue(q))) > 12) off++ }; return off.toFloat() / n }
+        fun strip(of: String, frames: List<Bitmap>) {
+            val w = root.width / 2; val h = root.height / 2; val b = Bitmap.createBitmap(w * columns, h * ((frames.size + columns - 1) / columns), Bitmap.Config.ARGB_8888); val c = Canvas(b)
+            for ((i, f) in frames.withIndex()) c.drawBitmap(f, null, android.graphics.Rect(i % columns * w, i / columns * h, i % columns * w + w, i / columns * h + h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            File(System.getenv("UICHECK_OUT"), "$name-wave-$of.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        var t = 10_000L; wave.clock = { t }; morph.clock = { t }
+        for (p in listOf(com.omarchehab.topcase.core.Panel.DOCK, com.omarchehab.topcase.core.Panel.KEYBOARD)) {
+            show(a, p); idle(4500); t += 2000; val runs = if (p == com.omarchehab.topcase.core.Panel.DOCK) morph else wave
+            for ((of, d) in listOf("open" to "Clipboard", "close" to "Back")) {
+                val before = frame(); press(d); idle(20); assertTrue("$p $of doesn't run", runs.isShown)
+                val start = t; val film = (0..8).map { t = start + it * 40L; frame() }; strip("${p.name.lowercase()}-$of", listOf(before) + film)
+                val draft = all(root).filterIsInstance<DraftCard>().single().takeIf { it.isShown } // offered at once
+                for (b in listOf(before, film[0])) draft?.let { Canvas(b).drawRect(Rect(0, 0, it.width, it.height).also { r -> root.offsetDescendantRectToMyCoords(it, r); r.offset(0, it.translationY.toInt()) }, Paint()) }
+                val from = near(before, film[0]); assertTrue("$p $of starts $from", from < 0.03f) // the header changes at once
+                if (of == "open") assertTrue(all(root).filterIsInstance<ClipDeck>().single { it.isShown }.topCard!!.width > 120 * a.resources.displayMetrics.density)
+                t = start + 650; val end = frame(); idle(900); assertFalse(runs.isShown); val after = frame()
+                val to = near(end, after); assertTrue("$p $of ends $to", to < 0.01f)
+                t += 1000; idle(4500)
+            }
+        }
+        // turned round halfway, and gone with a change of panels
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); idle(4500); t += 2000
+        press("Clipboard"); idle(20); val start = t; t = start + 100; frame(); press("Back"); idle(20); assertTrue(wave.isShown); t = start + 900; frame(); idle(900); assertFalse(wave.isShown)
+        for (v in all(root).filterIsInstance<KeyButton>().filter { it.isShown }) { var p: Any? = v; while (p is View) { assertEquals(1f, p.alpha, 0f); p = p.parent } }
+        press("Clipboard"); idle(20); assertTrue(wave.isShown); show(a, com.omarchehab.topcase.core.Panel.DOCK); assertFalse(wave.isShown)
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun wavePortrait() = clipWave("portrait", 5)
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun waveLandscape() = clipWave("landscape", 2)
+    /** The clipboard opens from the Dock, and leads back to it. */
     private fun dockClips(name: String) {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
@@ -371,16 +413,16 @@ class UiCheck {
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
         fun named(d: String) = all(root).filter { it.isShown && (it.contentDescription == d || (it as? TextView)?.text?.toString() == d) }
         fun has(d: String) = named(d).isNotEmpty()
-        fun press(d: String) { named(d).single { it.hasOnClickListeners() }.performClick(); idle(50) }
+        fun press(d: String) { named(d).single { it.hasOnClickListeners() }.performClick(); idle(900) }
         fun middle(d: String) = named(d).single().let { v -> IntArray(2).also(v::getLocationInWindow)[0] + v.width / 2 }
         val dock = all(root).filterIsInstance<DockPanel>().single()
-        val h = dock.height; val at = middle("Clipboard")
+        val at = middle("Clipboard")
         press("Clipboard"); shot(root, "$name-dock-clips-none"); assertTrue(has("Text you copy or cut here is kept here")); assertTrue(has("Copy")); assertFalse(has("Add an application"))
-        press("Close clipboard"); assertTrue(has("Add an application")); assertFalse(has("Copy"))
+        press("Back"); assertTrue(has("Add an application")); assertFalse(has("Copy"))
         val clip = "See you at seven, by the fountain"
         listOf("Flight 117, seat 14C", "https://example.com/recipes/lemon-cake?serves=8", clip).forEach(svc.clips::add)
-        press("Clipboard"); shot(root, "$name-dock-clips"); assertEquals(at, middle("Close clipboard")); assertEquals(h, dock.height)
-        assertTrue(named(clip).single().height >= 44 * a.resources.displayMetrics.density)
+        press("Clipboard"); shot(root, "$name-dock-clips"); assertEquals(at, middle("Back")); assertFalse(dock.isShown)
+        assertTrue(named(clip).single().height >= 24 * a.resources.displayMetrics.density)
         // it is live: one copied now comes first, whoever copied it
         svc.clips.add("Gate B12"); idle(400); assertTrue(middle("Gate B12") < middle(clip)); svc.clips.remove("Gate B12"); idle(50); assertFalse(has("Gate B12"))
         (a.getSystemService("clipboard") as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(null, "From an app")); idle(400); assertTrue(has("From an app"))
@@ -389,17 +431,17 @@ class UiCheck {
         val kept = svc.clips.items.size; press("Clipboard"); press("Flight 117, seat 14C"); idle(400); assertFalse(has("Add an application")); press("Flight 117, seat 14C"); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertEquals(kept, svc.clips.items.size) // used last, so first
         press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
-        press("Clipboard"); shot(root, "$name-clips"); press("Close clipboard"); assertTrue(has("Shift"))
+        press("Clipboard"); shot(root, "$name-clips"); press("Back"); assertTrue(has("Shift"))
         // the clipboard needs the pointer; reader mode comes back after it, unless the person chose otherwise there
         val fan = all(root).filterIsInstance<Fan>().single()
         val read = MainActivity::class.java.getDeclaredMethod("pickReader", Boolean::class.java).apply { isAccessible = true }
         fun inFan(d: String) = (MainActivity::class.java.getDeclaredMethod("fanButtons").apply { isAccessible = true }.invoke(a) as List<*>).map { it as Fan.Button }.first { it.label == d }.run()
         // looking for a monitor, which isn't here, would end reader mode
         (MainActivity::class.java.getDeclaredField("handler").apply { isAccessible = true }.get(a) as android.os.Handler).removeCallbacksAndMessages(null)
-        press("Reader"); assertTrue(fan.reader); press("Clipboard"); assertFalse(fan.reader); assertFalse(has("Reader") || has("Pointer")); press("Close clipboard"); assertTrue(fan.reader); assertTrue(has("Pointer"))
-        press("Clipboard"); inFan("Reader"); inFan("Pointer"); press("Close clipboard"); assertFalse(fan.reader)
-        press("Clipboard"); inFan("Reader"); press("Close clipboard"); assertTrue(fan.reader)
-        press("Clipboard"); inFan("Close clipboard"); assertTrue(fan.reader); read.invoke(a, false); press("Clipboard"); press("Close clipboard"); assertFalse(fan.reader)
+        press("Reader"); assertTrue(fan.reader); press("Clipboard"); assertFalse(fan.reader); assertFalse(has("Reader") || has("Pointer")); press("Back"); assertTrue(fan.reader); assertTrue(has("Pointer"))
+        press("Clipboard"); inFan("Reader"); inFan("Pointer"); press("Back"); assertFalse(fan.reader)
+        press("Clipboard"); inFan("Reader"); press("Back"); assertTrue(fan.reader)
+        press("Clipboard"); inFan("Back"); assertTrue(fan.reader); read.invoke(a, false); press("Clipboard"); press("Back"); assertFalse(fan.reader)
     }
     /** Before the apps are read, the Dock keeps their places. It never looks as if nothing was on it. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockWhileReading() {
@@ -464,9 +506,10 @@ class UiCheck {
         fun low() = root.height - IntArray(2).also(card::getLocationInWindow)[1] - card.height
         assertTrue(low() < 80 * a.resources.displayMetrics.density); val place = card.left to card.width; show(a, com.omarchehab.topcase.core.Panel.DOCK); assertEquals(place, card.left to card.width); shot(root, "$name-side-dock-draft"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
         // the clipboard takes the left half; the right one still types, and nothing types under the clips
-        find("Clipboard").single().performClick(); idle(50); assertTrue(find("Q").isEmpty() && find("q").isEmpty()); shot(root, "$name-side-clips")
-        val before = svc.draft.text; touch(0, mid(keys).copy(first = 200f)); touch(1, mid(keys).copy(first = 200f)); idle(20); assertEquals(before, svc.draft.text)
-        find("Backspace").single().let { touch(0, mid(it)); touch(1, mid(it)) }; idle(20); assertEquals(before.length - 1, svc.draft.text.length)
+        find("Clipboard").single().performClick(); idle(900); assertTrue(find("q").isNotEmpty() && find("Escape").isEmpty() && find("Home").isNotEmpty()); shot(root, "$name-side-clips")
+        val before = svc.draft.text; val words = all(root).filterIsInstance<SearchField>().single { it.isShown }; assertTrue(words.right <= keys.gapLeft)
+        for (k in listOf("q", "p")) { touch(0, key(k)); touch(1, key(k)); idle(20) }; assertTrue(all(words).any { (it as? TextView)?.text?.toString() == "qp" }); assertEquals(before, svc.draft.text)
+        shot(root, "$name-side-search")
     }
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun sideLandscape() = onSide("landscape")
     @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun sideDay() = onSide("day")
@@ -520,7 +563,7 @@ class UiCheck {
         frame(); val at = svc.draft.text
         // halfway, again at the same spot: back to the Dock, whose buttons are there at once
         tap(switch); idle(16); assertTrue(morph.isShown); assertTrue(dock.isShown); assertFalse(keys.isShown)
-        frame(); frames = 0; tap(mid(find("Clipboard"))); idle(1); find("Close clipboard"); tap(mid(find("Close clipboard"))); idle(1); assertEquals(0, frames); assertEquals(at, svc.draft.text)
+        frame(); frames = 0; tap(mid(find("Clipboard"))); idle(1); find("Back"); tap(mid(find("Back"))); idle(1); assertEquals(0, frames); assertEquals(at, svc.draft.text)
         for (i in 1..6) { tap(switch); idle(40); frame() }; assertTrue(dock.isShown) // as often as one likes
         idle(1500); assertFalse(morph.isShown); assertEquals(1f, dock.alpha, 0f); assertEquals(1f, keys.alpha, 0f)
         // the trackpad is free meanwhile
@@ -660,17 +703,17 @@ class UiCheck {
         fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.8f, it.second) }
         // starts empty; an empty place opens the list, and so does the menu
         assertTrue(icons().isEmpty()); assertEquals(3, places().size); shot(root, "$name-dock-start")
-        places()[1].let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertTrue(has("Close applications")); one("Close applications").performClick(); idle(50)
-        menu(); shot(root, "$name-dock-menu"); item("Applications")!!.performClick(); idle(50); assertTrue(has("Close applications"))
+        places()[1].let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertTrue(has("Back")); one("Back").performClick(); idle(50)
+        menu(); shot(root, "$name-dock-menu"); item("Applications")!!.performClick(); idle(50); assertTrue(has("Back"))
         val opened = Shadows.shadowOf(app)
-        fun appList() { if (!has("Close applications")) { menu(); item("Applications")!!.performClick(); idle(50) } }
+        fun appList() { if (!has("Back")) { menu(); item("Applications")!!.performClick(); idle(50) } }
         appList(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
-        one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertTrue(has("Close applications")) // no monitor
+        one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertFalse(has("Back")); assertTrue(all(root).any { it is TextView && it.isShown && it.text.toString() == "Connect a monitor" }); appList() // no monitor, which it says in sight
         field("targetDisplayId").setInt(svc, 3)
         // opening makes recents, newest first
-        for (n in listOf("Calculator", "Calendar", "Camera")) { appList(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Close applications")) }
+        for (n in listOf("Calculator", "Calendar", "Camera")) { appList(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Back")) }
         assertEquals(listOf("Camera", "Calendar", "Calculator"), icons()); assertEquals(3, places().size)
-        appList(); drag(tile("Chrome"), mid(places()[0]), "$name-dock-first"); one("Close applications").performClick(); idle(400); assertEquals(2, places().size)
+        appList(); drag(tile("Chrome"), mid(places()[0]), "$name-dock-first"); one("Back").performClick(); idle(400); assertEquals(2, places().size)
         assertEquals(listOf("Chrome", "Camera", "Calendar", "Calculator"), icons()); shot(root, "$name-dock")
         // scrolling the list is silent; lifting an icon buzzes
         appList(); tile("Clock").let { t ->
@@ -679,9 +722,9 @@ class UiCheck {
             val q = mid(t); touch(0, q); assertEquals(none, buzz()); idle(700); assertEquals(android.view.HapticFeedbackConstants.LONG_PRESS, buzz()); touch(1, q); idle(400)
         }
         // hold and drag from the list: pins, doesn't scroll, doesn't open
-        appList(); drag(tile("Clock"), after("Chrome"), "$name-dock-drag"); assertEquals(listOf("Chrome", "Clock"), icons().take(2)); assertTrue(has("Close applications")); assertNull(opened.nextStartedActivity)
+        appList(); drag(tile("Clock"), after("Chrome"), "$name-dock-drag"); assertEquals(listOf("Chrome", "Clock"), icons().take(2)); assertTrue(has("Back")); assertNull(opened.nextStartedActivity)
         drag(tile("Contacts"), Pair(mid(tile("Contacts")).first + 20, mid(tile("Camera")).second)); assertFalse("Contacts" in icons()) // dropped in the list
-        one("Close applications").performClick(); idle(50)
+        one("Back").performClick(); idle(50)
         drag(icon("Chrome"), after("Clock")); assertEquals(listOf("Clock", "Chrome"), icons().take(2)) // reorder
         drag(icon("Camera"), Pair(2f + root.width / 2f - 400f, mid(row).second)); assertEquals(listOf("Camera", "Clock", "Chrome"), icons().take(3)) // pin a recent
         // held above the Dock, where the finger doesn't hide the icons, it still reorders; only far up it comes off
@@ -702,13 +745,13 @@ class UiCheck {
         // a covered app is brought to the front to close it; here no window ever comes, so it gives up
         act("Chrome", "Quit"); assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName); idle(4000); assertNull(opened.nextStartedActivity)
         for (n in 1..2) drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.15f)); assertFalse("Calendar" in icons())
-        appList(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Close applications").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
+        appList(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Back").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
         appList(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
         val six = icons().take(6); assertTrue(six.toString(), six.containsAll(listOf("Camera", "Chrome", "Clock", "Contacts", "Drive", "Files")))
         shot(root, "$name-dock-six"); for (n in listOf("Claude", "Calculator")) drag(tile(n), after("Chrome"))
         val eight = icons().take(8); assertTrue(eight.toString(), eight.containsAll(six + "Claude" + "Calculator"))
         drag(tile("Calendar"), after("Chrome")); assertEquals(eight, icons().take(8)); assertFalse("Calendar" in icons()) // more wouldn't leave each 48 dp
-        one("Close applications").performClick(); idle(50); shot(root, "$name-dock-full")
+        one("Back").performClick(); idle(50); shot(root, "$name-dock-full")
         for (v in (0 until row.childCount).map { row.getChildAt(it) }.filter { it.alpha > 0.5f }) assertTrue(v.x >= 0 && v.x + v.width <= row.width && v.width >= (48 * a.resources.displayMetrics.density).toInt() && v.height >= v.width)
         act("Claude", "Unpin"); assertEquals("Claude", icons()[7]); shot(root, "$name-dock-seven")
         icon("Chrome").let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName) // still a button
@@ -764,19 +807,20 @@ class UiCheck {
         val keysTop = IntArray(2).also { (one("Enter").parent.parent as View).getLocationInWindow(it) }[1]
         val first = all(scroll).first { it.contentDescription == tiles()[0] }; assertTrue(IntArray(2).also(first::getLocationInWindow)[1] + first.height <= keysTop) // above the keys
         key("Backspace"); key("Backspace"); assertEquals(names.size, tiles().size)
+        assertFalse(has("Clear")); type("orb"); one("Clear").performClick(); idle(50); assertTrue(says("Search")); assertTrue(has("Enter")); assertFalse(has("Clear")); assertEquals(names.size, tiles().size)
         type("mail"); assertEquals("Postbox", tiles()[0]); shot(root, "$name-search-meaning"); repeat(4) { key("Backspace") }
-        type("zzx"); assertTrue(tiles().isEmpty()); shot(root, "$name-search-nothing"); key("Enter"); assertNull(started.nextStartedActivity); assertTrue(says("zzx"))
+        type("zzx"); assertTrue(tiles().isEmpty()); assertTrue(says("Nothing like it")); shot(root, "$name-search-nothing"); key("Enter"); assertNull(started.nextStartedActivity); assertTrue(says("zzx"))
         // backspace with nothing left, then back: out of the search, then out of the list
         repeat(3) { key("Backspace") }; key("Backspace"); assertTrue(says("Applications")); assertFalse(has("Enter")); assertTrue(row.isShown)
-        one("Search").performClick(); idle(50); type("n"); one("Close search").performClick(); idle(50); assertTrue(row.isShown); assertEquals(names.size, tiles().size)
+        one("Search").performClick(); idle(50); type("n"); one("Back").performClick(); idle(50); assertTrue(row.isShown); assertEquals(names.size, tiles().size)
         // Enter opens the first, and the Dock is back
         one("Search").performClick(); idle(50); type("music b"); key("Enter")
-        assertEquals("app.music.box", started.nextStartedActivity.component!!.packageName); assertFalse(has("Close applications")); assertTrue(row.isShown); assertFalse(has("Enter")); assertTrue(tiles().isEmpty())
+        assertEquals("app.music.box", started.nextStartedActivity.component!!.packageName); assertFalse(has("Back")); assertTrue(row.isShown); assertFalse(has("Enter")); assertTrue(tiles().isEmpty())
         val kept = a.getPreferences(0).all.toString(); assertTrue(kept, "app.music.box" in kept && "music b" !in kept)
         open(); assertTrue(says("Applications")); idle(300)
         // pulling the list down brings the keys
         val (x, y) = mid(scroll).let { Pair(it.first, IntArray(2).also(scroll::getLocationInWindow)[1] + 20f) }
-        touch(0, Pair(x, y)); for (i in 1..8) touch(2, Pair(x, y + i * 40)); touch(1, Pair(x, y + 320)); idle(300); assertTrue(has("Enter")); assertFalse(has("Close applications"))
+        touch(0, Pair(x, y)); for (i in 1..8) touch(2, Pair(x, y + i * 40)); touch(1, Pair(x, y + 320)); idle(300); assertTrue(has("Enter"))
         // holding one found puts the Dock back under the finger, to drop it on
         type("orbit"); val tile = all(scroll).first { it.contentDescription == "Orbit" }; val p = mid(tile)
         touch(0, p); idle(700); assertTrue(row.isShown); val to = mid(all(row).first { it.contentDescription == "Add an application" })
@@ -789,7 +833,7 @@ class UiCheck {
         for (d in listOf(60f, 130f, 170f, 900f)) { val from = Pair(x, y + 10 + d.coerceAtMost(scroll.height - 100f)); touch(0, from); idle(20); for (i in 1..4) { touch(2, Pair(x, from.second - d.coerceAtMost(scroll.height - 100f) * i / 4)); idle(16) }
             touch(1, Pair(x, from.second - d.coerceAtMost(scroll.height - 100f))); idle(3500); assertEquals("$d at ${scroll.scrollY}", 0, scroll.scrollY % tall) }
         assertTrue(scroll.scrollY > 0); shot(root, "$name-search-rest")
-        a.onBackPressed(); idle(50); assertFalse(has("Close applications")); field("instance").set(null, null)
+        a.onBackPressed(); idle(50); assertFalse(has("Back")); field("instance").set(null, null)
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun searchPortrait() = search("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun searchLandscape() = search("landscape")
@@ -846,7 +890,7 @@ class UiCheck {
         val field = all(root).filterIsInstance<EditText>().single(); fun text() = svc.draft.text.also { assertEquals(it, field.text.toString()) }
         fun at(from: Int, to: Int = from) { assertEquals(from, svc.draft.edit.start); assertEquals(to, svc.draft.edit.end); assertEquals(from, minOf(field.selectionStart, field.selectionEnd)); assertEquals(to, maxOf(field.selectionStart, field.selectionEnd)) }
         // without a draft these have nothing to do here, and say nothing
-        idle(2200) // it was offered as the keyboard came
+        idle(4200) // it was offered as the keyboard came
         tap("Escape", "Page up", "Page down", "Home", "End", "Tab", "↑", "←", "Enter", "Backspace", "Space"); assertFalse(field.isShown); assertNull(org.robolectric.shadows.ShadowToast.getLatestToast())
         tap("s", "e", "e", "Space", "y", "o", "u"); assertEquals("See you", text()); at(7); assertTrue(field.isShown); assertTrue(field.isFocused); assertFalse(field.showSoftInputOnFocus); val card = all(root).filterIsInstance<DraftCard>().single(); fun foot() = IntArray(2).also(card::getLocationInWindow)[1] + card.height
         val foot = foot(); assertTrue(name == "landscape-draft" || foot <= (btn("Escape").parent.parent.parent as View).let { IntArray(2).also(it::getLocationInWindow)[1] }); shot(root, "$name-typed")
@@ -973,11 +1017,11 @@ class UiCheck {
         a.onBackPressed()
         // every panel leads to the same list, clear of the Dock below it
         val heights = com.omarchehab.topcase.core.Panel.entries.map { from ->
-            show(a, from); open(); press("Applications"); one("Close applications")
+            show(a, from); open(); press("Applications"); one("Back")
             val dock = all(root).filterIsInstance<DockPanel>().single(); assertTrue(dock.isShown)
             val list = all(root).filterIsInstance<AppList>().single().let { l -> all(l).filterIsInstance<ScrollView>().single() }
             assertTrue("$from ${list.paddingBottom} ${dock.height}", list.paddingBottom >= dock.height && dock.height > 0)
-            one("Close applications").performClick(); idle(50); list.paddingBottom
+            one("Back").performClick(); idle(50); list.paddingBottom
         }
         assertEquals(1, heights.distinct().size)
         val app = Shadows.shadowOf(RuntimeEnvironment.getApplication())

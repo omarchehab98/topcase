@@ -26,7 +26,9 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Pinned, recent | Put on the Dock by the user; there, in a frame, because it was opened or unpinned last | |
 | Pin, unpin | Put an app on the Dock to stay, or no longer | keep |
 | App list | Every app, over the whole screen. "Applications" on screen | selector |
-| Search | Typing in the app list to find an app | filter |
+| Search | Typing to find an app in the list, or a clip | filter |
+| Back | Leaving the app list, a search or the clipboard, for where one was | close, minimize |
+| Clear | Emptying the draft or a search, which stays open | delete, reset |
 | Purpose | What an app is for, in the words people type: mail, taxi | category, tag |
 | Place | Where a window button puts the front window: left, center, right. Each press there takes the next width | |
 | Menu | The card under the top left button. A Dock icon has its own | popover |

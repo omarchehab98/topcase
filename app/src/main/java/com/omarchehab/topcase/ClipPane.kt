@@ -8,11 +8,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.omarchehab.topcase.core.Key
 
-/** The clipboard, in place of what a panel holds: the stack of what was copied, and keys for the text on the monitor. */
+/** The clipboard, in place of the two top rows of the keyboard: the stack of what was copied, and keys for the text on the monitor. */
 @SuppressLint("ViewConstructor")
 class ClipPane(
     context: Context,
-    shape: Shape,
+    /** Between rows of keys. */
+    gap: Int,
     /** What matches a search, newest first; all of it for an empty one. */
     private val clips: (query: String) -> List<String>,
     key: (label: String, onPress: () -> Unit) -> KeyButton,
@@ -21,11 +22,8 @@ class ClipPane(
     onHold: (String, View) -> Unit,
 ) : LinearLayout(context) {
 
-    /** [GRID] in place of the keys. [SHELF] on the Dock, in two rows like its own. [ROW] beside each other. */
-    enum class Shape { GRID, SHELF, ROW }
-
-    val deck = ClipDeck(context, large = shape == Shape.GRID, onPaste, onHold)
-    private val empty = TextView(context).apply { setTextColor(Look.MUTED); textSize = 13f; gravity = Gravity.CENTER }
+    val deck = ClipDeck(context, onPaste, onHold)
+    private val empty = TextView(context).apply { setTextColor(Look.MUTED); textSize = 12f; gravity = Gravity.CENTER }
     private val actions = LinearLayout(context)
     private val stack = android.widget.FrameLayout(context).apply {
         val all = android.widget.FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -33,36 +31,29 @@ class ClipPane(
     }
     private var newest: String? = null
 
-    /** What is searched for; null while not searching. Then the keys are needed, and only the stack stays. */
-    var query: String? = null
-        set(value) {
-            field = value
-            actions.visibility = if (value == null) VISIBLE else GONE
-            fill(); deck.toTop()
-        }
+    /** What is searched for. */
+    var query = ""
+        set(value) { field = value; fill(); deck.toTop() }
 
     val found get() = deck.top
 
+    /** The card on top and the keys under it. */
+    val pieces: List<View> get() = listOf(deck.topCard ?: empty) + List(actions.childCount, actions::getChildAt)
+
     init {
-        orientation = if (shape == Shape.ROW) HORIZONTAL else VERTICAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = VERTICAL
         visibility = GONE
         isClickable = true // a near miss isn't for the keys under it
         for ((label, edit) in listOf("Copy" to Key.Edit.COPY, "Cut" to Key.Edit.CUT, "Paste" to Key.Edit.PASTE, "Select all" to Key.Edit.SELECT_ALL)) {
-            actions.addView(key(label) { onAction(edit) }, LayoutParams(0, dp(KEY_DP), 1f).apply { marginStart = dp(2); marginEnd = dp(3) })
+            actions.addView(key(label) { onAction(edit) })
         }
-        if (shape == Shape.ROW) {
-            addView(stack, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(4), dp(5), dp(12), dp(5)) })
-            addView(actions, LayoutParams(dp(KEYS_DP), LayoutParams.WRAP_CONTENT))
-        } else {
-            addView(stack, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { setMargins(dp(2), dp(5), dp(3), dp(1)) })
-            addView(actions, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (shape == Shape.GRID) 14 else 8) })
-        }
+        addView(stack, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { setMargins(dp(2), gap, dp(3), 0) })
+        addView(actions, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = gap })
     }
 
     /** Shows the clips as they are now. One that came while this was open lands on the stack. */
     fun fill() {
-        val q = query.orEmpty().trim()
+        val q = query.trim()
         val all = clips(q)
         val fresh = isShown && q.isEmpty() && newest != null && all.firstOrNull() != newest && all.size > 1 && newest in all
         if (q.isEmpty()) newest = all.firstOrNull()
@@ -71,9 +62,4 @@ class ClipPane(
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private companion object {
-        const val KEYS_DP = 288
-        const val KEY_DP = 40
-    }
 }

@@ -37,7 +37,6 @@ class DockPanel(
     private val onTyping: (Boolean) -> Unit,
     private val onFull: () -> Unit,
     header: View,
-    private val clips: View,
 ) : LinearLayout(context) {
 
     val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onTyping)
@@ -77,7 +76,6 @@ class DockPanel(
             addView(place(R.drawable.ic_window_right, "Right", Place.RIGHT), cell())
         }, if (single) LayoutParams(dp(placesDp), dp(TOOL_DP)).apply { setMargins(dp(2 * TOOL_DP), -(high + dp(TOOL_DP)) / 2, 0, (high - dp(TOOL_DP)) / 2) }
         else LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACES_DP)))
-        if (!wide) addView(clips, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP + PLACES_DP)).apply { topMargin = -dp(ROW_DP + PLACES_DP) })
         catalog.onChanged = onRead
         changed()
         row.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ -> if (r - l != oldR - oldL) post { if (!dragging) arrange() } }
@@ -103,12 +101,6 @@ class DockPanel(
     /** All the icons, empty places and window buttons. */
     val tiles get() = row.tiles + List(places.childCount, places::getChildAt)
 
-    /** The clipboard in place of what it covers. */
-    fun showClips(show: Boolean) {
-        row.visibility = if (show) INVISIBLE else VISIBLE
-        places.visibility = if (show && (single || clips.parent === this)) INVISIBLE else VISIBLE
-    }
-
     fun openAppList() {
         // The Dock may only just have been shown, and not have its height yet.
         measure(MeasureSpec.makeMeasureSpec(surface.width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
@@ -116,7 +108,7 @@ class DockPanel(
     }
 
     private fun open(app: AppCatalog.App, purposes: Set<String> = emptySet()) {
-        if (!onOpen(app.id)) return
+        if (!onOpen(app.id)) return appList.close() // or it would cover the reason
         dock = dock.opened(app.id)
         use = use.opened(app.id, purposes, System.currentTimeMillis())
         appList.close()
@@ -251,7 +243,7 @@ class DockPanel(
     }
 
     private fun actions(app: AppCatalog.App) = buildList {
-        if (isOpen(app.id)) add(DockMenu.Item(R.drawable.ic_close, "Quit") { onQuit(app.id) })
+        if (isOpen(app.id)) add(DockMenu.Item(R.drawable.ic_quit, "Quit") { onQuit(app.id) })
         if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Unpin") { dock = dock.unpin(app.id); arrange() })
         else if (dock.pinned.size < most) add(DockMenu.Item(R.drawable.ic_add, "Pin") { dock = dock.pin(app.id, dock.pinned.size, most); arrange() })
     }

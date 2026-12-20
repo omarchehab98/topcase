@@ -12,7 +12,6 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import com.omarchehab.topcase.core.Box
 import com.omarchehab.topcase.core.Pieces
@@ -29,10 +28,12 @@ import com.omarchehab.topcase.core.Ripple
 @SuppressLint("ViewConstructor")
 class Morph(context: Context, private val parts: () -> Parts) : View(context) {
 
-    /** What it is made of. The buttons of both headers are the same, with the switch and the microphone last. */
+    /** What it is made of. With the clipboard open its top card is among the [keys]. The buttons of both headers are the same, with the switch and the microphone last. */
     class Parts(
         val dock: View, val tiles: List<View>, val divider: View, val dockButtons: List<View>,
-        val keyboard: KeyboardPanel, val keys: List<KeyButton>, val keyboardButtons: List<View>,
+        val keyboard: KeyboardPanel, val keys: List<View>, val keyboardButtons: List<View>,
+        /** Beside the first of those buttons, with the clipboard open. */
+        val search: View? = null,
     )
 
     private class Tile(val box: Box, val picture: Bitmap, val alpha: Float)
@@ -108,11 +109,16 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
     }
 
     private inner class Scene(private val p: Parts, fromKeys: Boolean) {
-        private val keys = p.keys.map(::boxOf)
-        private val tiles = p.tiles.map { Tile(boxOf(it), pictureOf(it), (it.parent as View).alpha) }
+        private val keys = p.keys.map { boxOf(it, parent) }
+        private val tiles = p.tiles.map { Tile(boxOf(it, parent), pictureOf(it), (it.parent as View).alpha) }
+        private val cards = p.keys.map { if (it is KeyButton) null else pictureOf(it) }
         private val pieces = Pieces.cut(tiles.map { it.box }, keys)
-        private val buttons = p.dockButtons.map { boxOf(it).middle }.zip(p.keyboardButtons.map { boxOf(it).middle })
-        private val divider = boxOf(p.divider)
+        private val buttons = p.dockButtons.map { boxOf(it, parent).middle }.zip(p.keyboardButtons.map { boxOf(it, parent).middle }).let { all ->
+            // One that the clipboard left out has no place yet; they all rise alike.
+            all.mapIndexed { n, (a, b) -> if (p.keyboardButtons[n].width > 0) a to b else a to Point(a.x, all[0].second.y) }
+        }
+        private val search = p.search?.let { boxOf(it, parent) }
+        private val divider = boxOf(p.divider, parent)
         private val low = height.toFloat()
         private val places = ArrayList<Point>()
         private val grounds: List<Ground>
@@ -179,20 +185,20 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
         private fun drawPiece(canvas: Canvas, i: Int) {
             val x = springs[i]; val t = x.coerceIn(0f, 1f)
             val piece = pieces[i]; val tile = tiles[piece.tile]; val part = piece.part
-            val key = p.keys[i]
+            val view = p.keys[i]; val key = view as? KeyButton
             val home = tile.box.run { Box(left + part.left * (right - left), top + part.top * (bottom - top), left + part.right * (right - left), top + part.bottom * (bottom - top)) }
             val at = home.toward(keys[i], x)
             rect.set(at.left, at.top, at.right, at.bottom)
 
             // Where it was cut it has sharp corners, so that at rest no cut shows.
-            val small = key.round; val big = DockPanel.ROUND_DP * density
+            val big = DockPanel.ROUND_DP * density; val small = key?.round ?: big
             fun corner(n: Int, outer: Boolean) { val r = (if (outer) big else 0f).let { it + (small - it) * t }; corners[2 * n] = r; corners[2 * n + 1] = r }
             val l = part.left < 0.001f; val u = part.top < 0.001f; val r = part.right > 0.999f; val d = part.bottom > 0.999f
             corner(0, l && u); corner(1, r && u); corner(2, r && d); corner(3, l && d)
             val lap = 0.6f * (1 - t) // over the next piece, or a hair of the ground shows between them
             if (!l) rect.left -= lap; if (!u) rect.top -= lap; if (!r) rect.right += lap; if (!d) rect.bottom += lap
             shape.rewind(); shape.addRoundRect(rect, corners, Path.Direction.CW)
-            plate.color = Look.mix(Look.mix(Look.KEY_BG, key.face, t), Look.CLICKING, LIGHT * springs.speed(i))
+            plate.color = Look.mix(Look.mix(Look.KEY_BG, key?.face ?: Look.KEY_BG, t), Look.CLICKING, LIGHT * springs.speed(i))
             plate.alpha = (255 * ramp(t, 0f, 0.25f)).toInt()
             canvas.drawPath(shape, plate)
 
@@ -205,10 +211,10 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
             }
             val label = ramp(t, 0.45f, 0.95f)
             if (label > 0) {
-                val by = minOf(rect.width() / key.width, rect.height() / key.height)
+                val by = minOf(rect.width() / view.width, rect.height() / view.height)
                 canvas.save()
-                canvas.translate(rect.centerX(), rect.centerY()); canvas.scale(by, by); canvas.translate(-key.width / 2f, -key.height / 2f)
-                key.drawLabel(canvas, label)
+                canvas.translate(rect.centerX(), rect.centerY()); canvas.scale(by, by); canvas.translate(-view.width / 2f, -view.height / 2f)
+                if (key != null) key.drawLabel(canvas, label) else { picture.alpha = (255 * label).toInt(); canvas.drawBitmap(cards[i]!!, 0f, 0f, picture) }
                 canvas.restore()
             }
         }
@@ -220,12 +226,22 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
                 canvas.save()
                 canvas.translate(a.x + (b.x - a.x) * x, a.y + (b.y - a.y) * x)
                 if (n == buttons.size - 2) drawSwitch(canvas, x, 1 + 0.15f * springs.speed(keys.size + n)) else {
-                    val v = p.keyboardButtons[n]
+                    val v = p.keyboardButtons[n].let { if (it.width > 0) it else p.dockButtons[n] }
                     canvas.translate(-v.width / 2f, -v.height / 2f)
-                    v.draw(canvas)
+                    if (p.keyboardButtons[n].visibility == VISIBLE) v.draw(canvas)
                 }
                 canvas.restore()
             }
+            val field = search ?: return
+            if (p.search!!.visibility != VISIBLE) return // closed: the other buttons are back in its place
+            val x = springs[keys.size]; val (a, b) = buttons[0]
+            val seen = ramp(x, 0.4f, 1f)
+            if (seen <= 0) return
+            val top = field.top + (a.y - b.y) * (1 - x)
+            canvas.saveLayerAlpha(field.left, top, field.right, top + field.bottom - field.top, (255 * seen).toInt())
+            canvas.translate(field.left, top)
+            p.search.draw(canvas)
+            canvas.restore()
         }
 
         /** Its icon does what the panels do: the keys gather into the Dock. Numbers are those of the two icons. */
@@ -242,24 +258,10 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
         }
     }
 
-    private fun ramp(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
-
-    /** Where a view is, whatever a finger on it does to its size. */
-    private fun boxOf(v: View): Box {
-        var x = 0f; var y = 0f
-        var p: View = v
-        while (p !== parent) { x += p.left + p.translationX; y += p.top + p.translationY; p = p.parent as? View ?: break }
-        val sx = if (v.parent?.parent is DockRow) v.scaleX else 1f // an icon has the Dock's size
-        val dx = v.width * (sx - 1) / 2; val dy = v.height * (sx - 1) / 2
-        return Box(x - dx, y - dy, x + v.width + dx, y + v.height + dy)
-    }
-
-    private fun pictureOf(v: View) = Bitmap.createBitmap(maxOf(1, v.width), maxOf(1, v.height), Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
-
     companion object {
-        private const val LIGHT = 0.45f
-        private const val TICK_MS = 45L
-        private const val LAND_MS = 260L
-        private const val OVER_MS = 700L
+        const val LIGHT = 0.45f
+        const val TICK_MS = 45L
+        const val LAND_MS = 260L
+        const val OVER_MS = 700L
     }
 }
