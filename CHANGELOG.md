@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.50
+The monitor and the phone used to play tug-of-war over your keyboard. Now they share. Touch your draft, clear it, and your typing is right back where it was, bold text and @mentions intact. 🤝
+
 ## 1.49
 Every sentence you speak now picks a home and stays there. Peek at your notifications mid-thought, or hit Stop and start typing: nothing said twice, nothing lost on the way. 🏡
 

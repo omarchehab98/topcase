@@ -288,10 +288,22 @@ class UiCheck {
         fun tap(p: Pair<Float, Float>) { val t = android.os.SystemClock.uptimeMillis(); for (act in 0..1) root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, p.first, p.second, 0)); idle(60) }
         fun takes() = a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
         val monitor = TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false)); call("renderState", monitor)
+        TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java))
+        val second = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w2560dp-h1440dp"); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, second); plug(svc)
+        (TopcaseService::class.java.getDeclaredField("pointer").apply { isAccessible = true }.get(svc) as com.omarchehab.topcase.core.PointerController).setBounds(second, com.omarchehab.topcase.core.Bounds(2560f, 1440f))
         // after a call, or a look at something else on the phone
-        call("yieldFocus", true); call("onPause"); assertTrue(takes()); call("onResume"); call("renderState", monitor); a.onWindowFocusChanged(true); assertFalse(takes())
+        call("focus", com.omarchehab.topcase.core.Focus.Event.Taken); call("onPause"); assertTrue(takes()); call("onResume"); a.onWindowFocusChanged(true); assertFalse(takes())
         // a list over the whole trackpad can be left with Android's back gesture, which only a window with the keys gets
         all(root).filterIsInstance<DockPanel>().single().appList.open(); idle(400); assertFalse(root.padInView); assertTrue(takes()); a.onWindowFocusChanged(true); assertTrue(takes()); press("Back"); idle(400); assertFalse(takes())
+        // also when a window of the monitor got the keys meanwhile
+        all(root).filterIsInstance<DockPanel>().single().appList.open(); idle(400); call("focus", com.omarchehab.topcase.core.Focus.Event.Taken); assertTrue(takes()); press("Back"); idle(400); assertFalse(takes())
+        // a finger at work on the draft keeps them, until it is cleared, left, or a click sends it off
+        for (leave in listOf<() -> Unit>({ svc.clearDraft() }, { svc.act(com.omarchehab.topcase.core.KeyAct.LEAVE_DRAFT, com.omarchehab.topcase.core.Key.Press(111)) })) {
+            svc.useDraft(); svc.changeDraft(com.omarchehab.topcase.core.TextEdit("hi")); assertFalse(takes())
+            val card = all(root).filterIsInstance<DraftCard>().single(); val box = all(card).filterIsInstance<EditText>().first(); for (act in 0..1) box.dispatchTouchEvent(MotionEvent.obtain(0, 0, act, 5f, 5f, 0)); idle(20); assertTrue(takes())
+            leave(); idle(50); assertFalse(takes())
+        }
+        svc.clearDraft(); idle(900); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, -1)
         // why not stands where the name does
         for (i in 1..6) svc.clips.add("clip $i")
         val list = all(root).filterIsInstance<ClipList>().single(); press("Clipboard"); idle(700)
@@ -516,8 +528,10 @@ class UiCheck {
     private fun read(a: MainActivity, on: Boolean) { MainActivity::class.java.getDeclaredMethod("read", Boolean::class.java).apply { isAccessible = true }.invoke(a, on); idle(50) }
     /** What the service has once it is connected. */
     private fun plug(svc: TopcaseService) {
+        fun set(n: String, v: Any) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }.set(svc, v)
         val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, _, _ -> null } as com.omarchehab.topcase.core.InputSink
-        TopcaseService::class.java.getDeclaredField("pipeline").apply { isAccessible = true }.set(svc, com.omarchehab.topcase.core.InputPipeline(sink, com.omarchehab.topcase.core.PointerController()))
+        set("pipeline", com.omarchehab.topcase.core.InputPipeline(sink, com.omarchehab.topcase.core.PointerController()))
+        val overlay = PointerOverlay(svc) { false }; set("overlay", overlay); set("sink", AccessibilityInputSink(svc, overlay) {})
     }
     private fun idle(ms: Long) = Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun show(a: MainActivity, p: com.omarchehab.topcase.core.Panel) { MainActivity::class.java.declaredMethods.first { it.name == "show" }.apply { isAccessible = true }.invoke(a, p); idle(50); all(a.window.decorView).filterIsInstance<Morph>().forEach { it.finish() } }
@@ -860,11 +874,11 @@ class UiCheck {
         idle(1600); call("renderState", TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false)))
         fun takes() = a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
         for (arrives in listOf(true, false)) {
-            call("yieldFocus", true); assertFalse(takes()); press("Clipboard"); assertTrue(takes())
+            call("focus", com.omarchehab.topcase.core.Focus.Event.Taken); assertFalse(takes()); press("Clipboard"); assertTrue(takes())
             if (arrives) { a.onWindowFocusChanged(true); assertFalse(takes()) }
             press("Back"); assertFalse(takes())
         }
-        call("yieldFocus", false); press("Clipboard"); a.onWindowFocusChanged(true); assertTrue(takes()); press("Back"); assertTrue(takes())
+        call("focus", com.omarchehab.topcase.core.Focus.Event.Gone); press("Clipboard"); a.onWindowFocusChanged(true); assertTrue(takes()); press("Back"); assertTrue(takes())
         // without a monitor there is one answer, already at the top
         call("renderState", TopcaseService.State(null)); press("Right"); assertTrue(says("Connect a monitor")); assertFalse(says("No window"))
         call("renderState", TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); press("Keyboard"); idle(700)
@@ -974,7 +988,7 @@ class UiCheck {
         val kept = svc.clips.items.size; press("Clipboard"); press("End"); press("Flight 117, seat 14C"); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertEquals(kept, svc.clips.items.size) // used last, so first
         press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
-        press("Clipboard"); shot(root, "$name-clips"); press("Back"); assertTrue(has("Shift"))
+        press("Clipboard"); shot(root, "$name-clips-back"); press("Back"); assertTrue(has("Shift"))
         val fan = all(root).filterIsInstance<Fan>().single()
         // it lasts until it is turned off, in every view, however often it is looked for a monitor that isn't there
         fun row(is_: String, not: String) { svc.onState!!.invoke(TopcaseService.State(null)); idle(3000); assertEquals(is_ == "Pointer", fan.reader); assertFalse(has(is_)); assertFalse(has(not)) }

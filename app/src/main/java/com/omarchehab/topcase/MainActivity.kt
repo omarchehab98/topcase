@@ -55,6 +55,12 @@ import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.PadPhase
+import com.omarchehab.topcase.core.Focus
+import com.omarchehab.topcase.core.Focus.Event.Done
+import com.omarchehab.topcase.core.Focus.Event.Gone
+import com.omarchehab.topcase.core.Focus.Event.Needed
+import com.omarchehab.topcase.core.Focus.Event.Taken
+import com.omarchehab.topcase.core.Focus.Need
 import com.omarchehab.topcase.core.Gear
 import com.omarchehab.topcase.core.Panel
 import com.omarchehab.topcase.core.LongPressSymbols
@@ -91,7 +97,7 @@ class MainActivity : Activity() {
     private val headers = mutableMapOf<Panel, Header>()
     private lateinit var keysArea: KeySurface
     private val listening get() = dictation.listening
-    private var draftInUse = false
+    private val draftInUse get() = service?.draft?.inUse == true
     private lateinit var clipList: ClipList
     /** The list that is open. */
     private val finder get() = screen.open?.let { open -> finders().first { kind(it) == open } }
@@ -117,7 +123,6 @@ class MainActivity : Activity() {
     private var wiredService: TopcaseService? = null
     private var resumed = false
     private var navInset = 0
-    private var yieldingFocus = false
     private var topInset = 0
     private var edgeTouch = false
     private var edgeMoved = false
@@ -180,8 +185,7 @@ class MainActivity : Activity() {
         dictation.cancel()
         disarm()
         endTold.run(); endOffer.run() // or they would still be there on return
-        lent = (lent || yieldingFocus) && !draftInUse // on return, the keys are still for the monitor
-        yieldFocus(false)
+        focus(Needed(Need.ONCE)) // on return, the keys are still for the monitor
         applyKeyboardPolicy()
         closeMenu(); dockPanel.menu.close()
         fan.stop()
@@ -212,7 +216,7 @@ class MainActivity : Activity() {
             if (root.padInView) hide(WindowInsets.Type.navigationBars()) else show(WindowInsets.Type.navigationBars())
         }
         // Only a window that can have input focus gets a "back".
-        if (!root.padInView) borrowFocus() else if (!selecting) giveBack()
+        focus(if (root.padInView) Done(Need.BACK) else Needed(Need.BACK))
         guardTop()
     }
 
@@ -242,51 +246,34 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { service?.takeCopied(); if (!selecting && root.padInView) giveBack() }
+        if (hasFocus) { service?.takeCopied(); focus(Done(Need.ONCE)) }
         // A recent desktop touch tells this apart from losing focus to the notification shade.
-        if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) yieldFocus(true)
+        if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) focus(Taken)
         // So does the monitor having it: a mouse clicked there. Android says so a moment later.
-        else if (!hasFocus) handler.postDelayed({ if (resumed && !hasWindowFocus() && service?.monitorFocused() == true) yieldFocus(true) }, SETTLE_MS)
+        else if (!hasFocus) handler.postDelayed({ if (resumed && !hasWindowFocus() && service?.monitorFocused() == true) focus(Taken) }, SETTLE_MS)
     }
 
-    // Android lets only the app with input focus see what was copied. So as the clipboard opens, Topcase borrows it from
-    // the monitor, looks, and gives it back.
-    private var lent = false
-    private var selecting = false // a finger is at work on a search, and Android's handles and toolbar need the focus to stay
+    private var focus = Focus()
 
-    private fun borrowFocus() {
-        if (!yieldingFocus || state?.monitor == null) return
-        lent = true
-        yieldFocus(false)
+    private fun focus(event: Focus.Event) {
+        val was = focus.yields
+        focus = focus.on(event)
+        if (focus.yields == was) return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        if (was) window.clearFlags(flag) else window.addFlags(flag)
+        if (!was && event != Taken) returnFocus()
     }
 
-    private fun giveBack() {
-        if (!lent) return
-        lent = false
-        if (state?.monitor == null) return
-        yieldFocus(true)
-        returnFocus()
-    }
-
-    private var returning = false
-    private val held = ArrayList<Key>() // typed while the monitor gets input focus back
+    private var held: ArrayList<Key>? = null // typed while the monitor gets input focus back
 
     private fun returnFocus() {
         val svc = service ?: return
-        if (returning || svc.draft.inUse) return
-        returning = true
+        if (held != null || svc.draft.inUse) return
+        held = ArrayList()
         svc.returnFocus {
-            returning = false
-            val keys = held.toList(); held.clear()
+            val keys = held.orEmpty(); held = null
             if (resumed) { keys.forEach(::type); if (keys.isNotEmpty()) autoShift() }
         }
-    }
-
-    private fun yieldFocus(yield: Boolean) {
-        if (yield == yieldingFocus) return
-        yieldingFocus = yield
-        val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        if (yield) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     /** Topcase has its own. Leaving brings the system keyboard back, so other phone apps can use it. */
@@ -376,9 +363,12 @@ class MainActivity : Activity() {
         val typed = keyboardPanel.visibility == View.VISIBLE
         val opens = f.isOpen && finder == null
         morph.finish()
-        if (f === clipList) { if (f.isOpen) { service?.watchClips(clipList::renew); borrowFocus() } }
-        if (finder !== f || !f.isOpen) selecting = false
-        if (!f.isOpen) giveBack()
+        if (f === clipList && f.isOpen) {
+            service?.watchClips(clipList::renew)
+            if (focus.yields) focus(Needed(Need.ONCE)) // Android lets only the app with input focus see what was copied
+        }
+        if (finder !== f || !f.isOpen) focus(Done(Need.SEARCH))
+        if (!f.isOpen) focus(Done(Need.ONCE))
         dockPanel.menu.close()
         val was = finder
         if (was !== f || !f.isOpen || f.typing != screen.searching) turnDictation() // what is said next goes where the keys do
@@ -440,13 +430,13 @@ class MainActivity : Activity() {
             refreshDraft()
         }
         refreshGear() // what had to wait
-        if (yieldingFocus && (svc == null || svc.phoneSystemUiFocused())) { lent = svc != null && !draftInUse; yieldFocus(false) }
+        if (svc == null) focus(Gone) else if (focus.yields && svc.phoneSystemUiFocused()) focus(Needed(Need.ONCE))
         handler.postDelayed(pollRunnable, POLL_MS)
     }
 
     private fun renderState(s: TopcaseService.State) {
         val ready = s.monitor != null
-        if (!ready) yieldFocus(false)
+        if (!ready) focus(Gone)
         state = s
         refreshStatus()
         refreshGear()
@@ -561,9 +551,9 @@ class MainActivity : Activity() {
     private fun buildDraftCard() = DraftCard(
         this,
         onTouch = {
-            yieldFocus(false) // so Android's handles and toolbar stay while a finger works on the text
             word = null
             service?.takeDraft()
+            focus(Needed(Need.DRAFT))
         },
         onTap = { if (panel != Panel.KEYBOARD) show(Panel.KEYBOARD) else autoShift() },
         onChange = { service?.changeDraft(it) },
@@ -621,9 +611,8 @@ class MainActivity : Activity() {
         val offered = offering && panel == Panel.KEYBOARD && finder == null && svc?.writesDraft == true && svc.draft.isEmpty
         draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse || offered, listening && typedIn == null && svc?.writesDraft == true, offered, aside = finder != null)
         refreshStatus()
-        // The keys are the monitor's again, so touching them shouldn't take its focus.
-        if (draftInUse && !inUse && state?.monitor != null && !hasWindowFocus()) yieldFocus(true)
-        draftInUse = inUse
+        // The keys are the monitor's again. Left by a click there, it has them already, and a touch to fetch them would get in its way.
+        if (!inUse && Need.DRAFT in focus.needs) focus(if (svc?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) Taken else Done(Need.DRAFT))
     }
 
     // ---- where keys go ----
@@ -637,7 +626,10 @@ class MainActivity : Activity() {
         }
         dictation.hurry() // an Enter that waits goes first
         if (key is Key.Press && key.code == AndroidKey.ENTER && !key.repeat) svc.settleWords()
-        if (returning && !svc.draft.inUse) { held += key; return }
+        held?.let { waiting ->
+            if (!svc.draft.inUse) { waiting += key; return }
+            waiting.toList().also { waiting.clear() }.forEach(::type) // the draft has come into use since
+        }
         val act = svc.actFor(key)
         val done = act != KeyAct.DRAFT && svc.act(act, key)
         when {
@@ -1169,7 +1161,7 @@ class MainActivity : Activity() {
         f.onServed = { service?.useUpDraft() }
         f.field.copy = { service?.copy(it) }
         f.field.copied = { service?.copied() }
-        f.field.onTouch = { selecting = true; borrowFocus() }
+        f.field.onTouch = { focus(Needed(Need.SEARCH)) }
     }
 
     private fun kind(f: Finder) = if (f === clipList) Find.CLIPS else Find.APPS

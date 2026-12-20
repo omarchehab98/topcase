@@ -370,6 +370,10 @@ class TopcaseService : AccessibilityService() {
     fun returnFocus(then: () -> Unit) {
         if (!hasMonitor || SystemClock.uptimeMillis() - openedMs < RETURN_MS) return then() // an app just opened has it
         ownMs = SystemClock.uptimeMillis()
+        if (dictation?.listening == true) { // until then there is no telling where what is said goes
+            if (saying !is Saying.Waits) dictation?.split()
+            wait(saying.hold(ownMs + FOCUS_MS + RETURN_MS))
+        }
         main.postDelayed({
             val until = SystemClock.uptimeMillis() + if (inputConnection() == null && monitorKeys.reach()) RETURN_MS else EDITOR_MS
             fun look() { ownMs = SystemClock.uptimeMillis(); if (inputConnection() != null || ownMs >= until) then() else main.postDelayed(::look, CALM_LOOK_MS) }
@@ -501,11 +505,11 @@ class TopcaseService : AccessibilityService() {
 
     /** Windows are moving, so the last click no longer says where to type. The focus does. */
     private fun leaveClickedField() {
+        lastDesktopTouchMs = SystemClock.uptimeMillis()
         manualInput()
         leaveDraft()
         draft.stay() // a click before this was for something else
         dropProof()
-        lastDesktopTouchMs = SystemClock.uptimeMillis()
         lastClick = null
         followFocus = true
         stale = true
