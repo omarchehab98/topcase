@@ -73,6 +73,10 @@ class UiCheck {
         // taken away by Android, it goes on from there, or clicks nothing
         val last = ends(n - 1)[1]; sink.movePointer(3, 1690f, 920f); assertEquals(n + 1, shadow.gesturesDispatched.size); assertEquals(last[0], ends(n)[0][0], 2f)
         shadow.gesturesDispatched.last().let { it.callback()!!.onCancelled(it.description()) }; sink.button(3, 1690f, 920f, true, false); assertEquals(n + 1, shadow.gesturesDispatched.size)
+        // the monitor goes in the middle of one: what is still to be heard of it is nothing to the next monitor, where a tap is a tap
+        sink.button(3, 100f, 100f, true, true); sink.movePointer(3, 110f, 100f); val gone = shadow.gesturesDispatched.last(); sink.reset()
+        gone.callback()!!.onCompleted(gone.description()); gone.callback()!!.onCancelled(gone.description()); assertEquals(n + 2, shadow.gesturesDispatched.size); assertEquals(2, cancelled)
+        sink.button(4, 50f, 50f, true, true); sink.button(4, 50f, 50f, true, false); assertEquals(n + 3, shadow.gesturesDispatched.size); assertFalse(shadow.gesturesDispatched.last().description().getStroke(0).willContinue())
     }
     /** Android 16's title bar: two parts offer the same three actions, do them, and answer false. */
     @Test fun windowButtonsActOnce() {
@@ -1047,7 +1051,12 @@ class UiCheck {
         tap(switch); idle(16); frames = 0; val card = all(root).filterIsInstance<DraftCard>().single(); tap(Pair(root.width / 2f, mid(card).second - card.height / 2f - 40)); assertEquals(2, frames)
         var t = android.os.SystemClock.uptimeMillis(); morph.clock = { t }; idle(1500); tap(mid(find("Dock"))); idle(16); frame(); t += 130; shot(root, "$name-morph-draft"); assertTrue(card.isShown); morph.clock = android.os.SystemClock::uptimeMillis; idle(1500); tap(mid(find("Keyboard"))); idle(16); assertTrue(morph.isShown)
         // going away ends it
-        a.onConfigurationChanged(a.resources.configuration); idle(50); assertFalse(morph.isShown); assertTrue(find("Shift").isShown)
+        val turned = android.content.res.Configuration(a.resources.configuration).apply { orientation = 3 - orientation }
+        a.onConfigurationChanged(turned); idle(50); assertFalse(morph.isShown); assertTrue(find("Shift").isShown)
+        // a keyboard that comes or goes leaves everything as it is
+        tap(mid(find("Clipboard"))); idle(1500); val field = all(root).filterIsInstance<android.widget.EditText>().first { it.isShown }; field.setText("hi")
+        a.onConfigurationChanged(android.content.res.Configuration(turned).apply { keyboard = android.content.res.Configuration.KEYBOARD_QWERTY; navigation = android.content.res.Configuration.NAVIGATION_DPAD }); idle(50)
+        assertTrue(field.isShown); assertEquals("hi", field.text.toString())
     }
     /** Without animations the panels change places at once. And while the apps are being read, nothing is drawn as missing. */
     @Test fun morphNone() {

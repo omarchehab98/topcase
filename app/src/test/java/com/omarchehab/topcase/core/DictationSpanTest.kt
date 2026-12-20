@@ -1,5 +1,7 @@
 package com.omarchehab.topcase.core
 
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,5 +37,22 @@ class DictationSpanTest {
         assertEquals(Revision(2, "ir"), Revision.of("over there", "over their"))
         assertEquals(Revision(0, ""), Revision.of("same", "same"))
         assertEquals(Revision(2, "\uD83D\uDE02"), Revision.of("\uD83D\uDE00", "\uD83D\uDE02")) // a pair goes whole
+    }
+
+    @Test fun `a field that shows an earlier guess is only late`() {
+        val s = DictationSpan("Hi", 2)
+        assertFalse(s.isLeft("Hi")); s.wrote("there", "Hi there"); s.wrote("there Sam", "Hi there Sam")
+        assertFalse(s.isLeft("Hi there")); assertFalse(s.isLeft("Hi there Sam"))
+    }
+
+    @Test fun `a field that was typed in or sent is the person's`() {
+        val s = DictationSpan("", 0)
+        s.wrote("there", "there"); assertFalse(s.isLeft("there"))
+        assertTrue(s.isLeft("there,")); assertTrue(s.isLeft("")); assertEquals("there", s.words)
+    }
+
+    @Test fun `a field that never took the words is written again`() {
+        val s = DictationSpan("Hi", 2)
+        s.wrote("there", "Hi there"); assertFalse(s.isLeft("Hi")); assertFalse(s.isLeft("Something else"))
     }
 }

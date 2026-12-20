@@ -40,6 +40,7 @@ class AccessibilityInputSink(
 
     // Live drag state.
     private var dragging = false
+    private var era = 0                // a piece from before the monitor went says nothing about the next one
     private var dragInFlight = false
     private var dragEnd = false        // release requested; the next segment lifts the touch
     private var closing = false        // a willContinue=false (lifting) segment has been dispatched
@@ -128,10 +129,14 @@ class AccessibilityInputSink(
         dragStroke = stroke
         val gesture = GestureDescription.Builder().addStroke(stroke).setDisplayId(displayId).build()
         dragInFlight = true
+        val mine = era
         val started = try {
             service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
-                override fun onCompleted(d: GestureDescription?) { dragInFlight = false; onDragSegmentDone() }
-                override fun onCancelled(d: GestureDescription?) { dragInFlight = false; endDragState(); lost = true; startX = dragLastX; startY = dragLastY; onDragCancelled() }
+                override fun onCompleted(d: GestureDescription?) { if (mine == era) { dragInFlight = false; onDragSegmentDone() } }
+                override fun onCancelled(d: GestureDescription?) {
+                    if (mine != era) return
+                    dragInFlight = false; endDragState(); lost = true; startX = dragLastX; startY = dragLastY; onDragCancelled()
+                }
             }, null)
         } catch (t: Throwable) {
             Log.e(TAG, "drag gesture failed", t); false
@@ -146,6 +151,14 @@ class AccessibilityInputSink(
             dragEnd -> advanceDrag()           // release requested — dispatch the lifting segment
             else -> advanceDrag()              // follow the finger, or hold in place to stay down
         }
+    }
+
+    /** The monitor is gone, and with it whatever was held down there. */
+    fun reset() {
+        era++
+        pressing = false; lost = false; dragInFlight = false
+        endDragState()
+        dropScroll()
     }
 
     private fun endDragState() {

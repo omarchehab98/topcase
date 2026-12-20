@@ -54,6 +54,7 @@ import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.Revision
 import com.omarchehab.topcase.core.ScrollPicker
 import com.omarchehab.topcase.core.TextEdit
+import com.omarchehab.topcase.core.Utterance
 import com.omarchehab.topcase.core.WindowPicker
 
 /**
@@ -205,12 +206,12 @@ class TopcaseService : AccessibilityService() {
     /** Called on the main thread (touch events). Runs the whole pipeline inline. */
     fun submitPadFrame(frame: PadFrame) {
         val displayId = targetDisplayId
+        fingerDown = frame.phase != PadPhase.UP || frame.pointerCount > 1 && !frame.cancelled
+        if (!fingerDown) liftedMs = SystemClock.uptimeMillis()
         if (displayId == INVALID) {
             if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) onRefused?.invoke()
             return
         }
-        fingerDown = frame.phase != PadPhase.UP || frame.pointerCount > 1 && !frame.cancelled
-        if (!fingerDown) liftedMs = SystemClock.uptimeMillis()
         if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting(); landedMs = frame.timeMs }
         perform(displayId, gestures.onFrame(frame), frame.timeMs)
         main.removeCallbacks(rest)
@@ -510,17 +511,22 @@ class TopcaseService : AccessibilityService() {
 
     /** Re-read [n]'s text and selection if they may have changed since our last edit. */
     private fun refreshIfStale(n: AccessibilityNodeInfo) {
-        if (!stale) return
+        // Right after a write the field may still say what it said before. Later on, a real keyboard may have typed in it.
+        if (!stale && SystemClock.uptimeMillis() - wroteMs < WRITE_MS) return
         stale = false
         n.refresh()
         val text = if (n.isPassword) edit.text else currentText(n) // passwords read back as dots
         val a = n.textSelectionStart
         val b = n.textSelectionEnd
+        if (text == edit.text && (a !in 0..text.length || b !in 0..text.length)) return
         edit = if (a in 0..text.length && b in 0..text.length) TextEdit(text, a, b) else TextEdit(text)
     }
 
+    private var wroteMs = 0L
+
     private fun write(n: AccessibilityNodeInfo, next: TextEdit): Boolean {
         edit = next
+        wroteMs = SystemClock.uptimeMillis()
         return setText(n, next.text, next.start)
     }
 
@@ -580,7 +586,9 @@ class TopcaseService : AccessibilityService() {
                     DictationSpan(edit.text, edit.start).also { span = it }
                 }
                 val out = s.render(words)
-                write(n, TextEdit(out.text, out.caret))
+                if (!n.isPassword) n.refresh()
+                if (s.isLeft(currentText(n))) goOn(s.words, words)
+                else { s.wrote(words, out.text); write(n, TextEdit(out.text, out.caret)) }
             } else if (final) {
                 commitText("$words ") // e.g. a terminal, which has no text to revise
             }
@@ -589,8 +597,20 @@ class TopcaseService : AccessibilityService() {
     }
 
     /** What this utterance has put right before the caret so far, and what its field held before. */
-    private class Spoken(val text: String, val was: String?)
+    private class Spoken(val text: String, val was: String?, val seen: Boolean = false)
     private var spoken: Spoken? = null
+
+    /**
+     * A real keyboard typed or sent meanwhile, which Topcase isn't told. What was [written] is the person's now, so only
+     * what they [said] since goes in, where the caret is once they pause.
+     */
+    private fun goOn(written: String, said: String) {
+        val more = Utterance().run { rest(written); split(); rest(said) }
+        manualInput()
+        if (more.isBlank()) return
+        if (holdUntilMs == 0L) holdWords(TYPING_MS)
+        heldWords += more to true // what comes after it is told by itself
+    }
 
     /**
      * Only the end of the last guess that changed is taken back, so mentions and formatting in the rest of the field
@@ -613,18 +633,20 @@ class TopcaseService : AccessibilityService() {
             val lead = so.text.takeWhile(Char::isWhitespace)
             val trail = so.text.takeLastWhile(Char::isWhitespace)
             val next = Revision.of(so.text, lead + said + trail)
-            if (before.toString().replace('\u00A0', ' ') != so.text) { // a web page keeps some spaces as hard ones
+            val there = before.toString().replace('\u00A0', ' ') == so.text
+            if (!there) { // a web page keeps some spaces as hard ones
                 n?.refresh()
-                if (n != null && so.was != null && currentText(n) == so.was) { // nothing ever arrived
+                if (!so.seen && n != null && direct[n.packageName?.toString()] != true && so.was != null && currentText(n) == so.was) { // nothing ever arrived
                     if (!inWebPage(n)) direct[n.packageName?.toString()] = false
                     spoken = null
                     return false
                 }
-                if (next.delete > 0) return true // the app changed it, so there is no telling what to take back
+                goOn(so.text, said)
+                return true
             }
             if (next.delete > 0) ic.deleteSurroundingText(next.delete, 0)
             if (next.insert.isNotEmpty()) ic.commitText(next.insert, 1, null)
-            spoken = Spoken(lead + said + trail, so.was)
+            spoken = Spoken(lead + said + trail, so.was, seen = true)
         }
         stale = true
         return true
@@ -1260,7 +1282,9 @@ class TopcaseService : AccessibilityService() {
 
     private fun refreshDisplays() {
         val monitor = findMonitor()
+        val was = targetDisplayId
         targetDisplayId = monitor?.id ?: INVALID
+        if (was != INVALID && was != targetDisplayId) sink.reset()
         if (monitor != null) {
             pointer.setBounds(monitor.id, Bounds(monitor.width.toFloat(), monitor.height.toFloat()))
             displayManager.getDisplay(monitor.id)?.let {
@@ -1323,6 +1347,7 @@ class TopcaseService : AccessibilityService() {
         private const val CONNECT_MS = 250L
         private const val DRAG_MS = 10_000L // or until it ends
         private const val FIELD_MS = 400L
+        private const val WRITE_MS = 1000L // longer than a field takes to show what was written
         private const val TYPING_MS = 700L // longer than between two keys, so that no word lands inside another
         private const val LOOK_MS = 200L
         private const val OPENS_MS = 3000L

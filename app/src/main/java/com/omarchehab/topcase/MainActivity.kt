@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Insets
@@ -139,6 +140,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Look.follow(resources.configuration)
+        shape.setTo(resources.configuration)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
         root.onPadInView = ::shareEdges
@@ -1113,8 +1115,12 @@ class MainActivity : Activity() {
     }
 
     /** Rotating doesn't recreate the activity, so rebuild the panels at the new size. */
+    private val shape = Configuration()
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // A keyboard or a mouse that comes or goes changes nothing here.
+        if (shape.updateFrom(newConfig) and SHAPE == 0) return
         fan.stop()
         morph.finish()
         endAgain.run()
@@ -1366,6 +1372,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val SHAPE = ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_SIZE or ActivityInfo.CONFIG_SCREEN_LAYOUT
         const val REPO = "https://github.com/omarchehab98/topcase"
         const val POLL_MS = 1500L
         const val FOCUS_MOVE_MS = 1000L

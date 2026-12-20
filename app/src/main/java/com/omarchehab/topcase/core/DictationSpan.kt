@@ -11,6 +11,21 @@ class DictationSpan(text: String, caret: Int) {
     private val before = text.substring(0, caret.coerceIn(0, text.length))
     private val after = text.substring(before.length)
 
+    /** What was said so far, as last written. */
+    var words = ""
+        private set
+    private val written = mutableListOf(text) // the field after each guess, since it may show an earlier one for a while
+    private var arrived = false
+
+    fun wrote(words: String, field: String) { this.words = words; written += field }
+
+    /** Whether the person changed the [field] by other means since, such as a real keyboard. */
+    fun isLeft(field: String): Boolean {
+        val at = written.lastIndexOf(field)
+        if (at > 0) arrived = true
+        return arrived && at <= 0
+    }
+
     fun render(words: String): Rendered {
         val w = words.trim()
         if (w.isEmpty()) return Rendered(before + after, before.length)

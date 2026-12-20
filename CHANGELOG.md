@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.43
+Real keyboards are people too. Plug one in or let it doze off, and Topcase keeps its list open and its ears on. Type or press Enter while you talk, and your words no longer trip over each other. ⌨️
+
 ## 1.42
 Pressing Dock in Applications or the clipboard used to show you the door. Now it just puts the keyboard away, and the list stays for as long as you want it. 🚪
 
