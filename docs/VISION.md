@@ -131,7 +131,9 @@ they head elsewhere. Without one clear aim it does nothing, dragging gets no hel
 
 ## Brand
 
-- **Line:** Topcase. Your phone was always a computer. Sell what the reader already has, not features or wordplay.
+- **Line:** Topcase. Your phone was always a computer. Sell what the reader already has, not wordplay.
+- **Pitch:** the tools a power user misses, in the phone they carry anyway: Dock, tiling, clipboard history, dictation. Show them at work,
+  Slack left and GitHub right; that it is a trackpad and a keyboard is how, not why.
 - **Voice:** name things by where the reader has met them, never by their specification. The cable is the usually thick one
   that connects a MacBook to a monitor. Be honest about what won't work.
 - **Icon:** one bold flat shape, readable at any size.

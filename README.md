@@ -2,18 +2,29 @@
 
 **Your phone was always a computer.**
 
-All it needs is a monitor and one cable. Topcase turns the phone itself into the trackpad and keyboard, so there is no
-mouse to find and no laptop to carry.
+All it needs is a monitor and one cable. The tools are already in your pocket: Topcase is a Dock, a tiling window manager, a
+searchable clipboard and dictation, in the phone you carry anyway.
 
 <p align="center"><img src="docs/screenshot.png" width="280" alt="Topcase: a trackpad with two fingers glowing on it, above the Dock and its window buttons"></p>
 
-- **Trackpad.** Tap to click, two fingers to right-click or scroll, tap and slide to drag.
-- **Keyboard.** Types into the field you clicked, with Escape, Control, arrows and a clipboard.
-- **Dock.** Opens applications on the monitor and puts windows left, right or full screen.
-- **Dictation.** Speak instead of typing.
+Tap Slack in the Dock, press left. Tap GitHub, press right. Two windows side by side, and your hand never left the phone.
 
-Lift your finger after moving the pointer, and four buttons fan out around it: the clipboard, scrolling with one finger for
-reading, the keyboard or the Dock, and the microphone.
+- **Dock.** Pin the applications you live in. The ones you opened last line up next to them.
+- **Tiling.** Left, right or full screen in one press. Press again for a third or two thirds.
+- **Clipboard history.** Up to 20 things you copied, newest first, with reverse search as in a terminal: type a bit of what you
+  remember, and Enter pastes the latest match.
+- **Dictation.** Say it instead of typing it. No field yet? The words wait in a draft for the next one you click.
+- **Trackpad.** Tap to click, two fingers to right-click or scroll, tap and slide to drag. Lift your finger, and the
+  clipboard, reading mode, keyboard and microphone fan out around it.
+
+## Why it has its own keyboard
+
+A phone's usual keyboard is made for typing on the phone. With a monitor it gets in the way: it pops up over your windows or your
+trackpad, the very things you are working with, and most have no Escape, Control or Tab.
+
+Topcase's keyboard is part of the desk. It stays on the phone, under the trackpad, and types into whatever you clicked on the monitor.
+It has the keys a computer needs, and one press turns it into the Dock and back. Leave Topcase and your usual
+keyboard is back, untouched.
 
 ## The cable
 
@@ -22,7 +33,7 @@ them. It's usually a thick one. The thin cable that came with your phone is most
 
 **Not sure? If it can put a laptop on the monitor, it's the right one.**
 
-## Start
+## Installation
 
 You need an Android phone with desktop mode, such as a recent Pixel.
 
