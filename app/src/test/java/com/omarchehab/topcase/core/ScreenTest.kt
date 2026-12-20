@@ -6,7 +6,6 @@ import com.omarchehab.topcase.core.Screen.Event.Read
 import com.omarchehab.topcase.core.Screen.Event.Show
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,8 +41,14 @@ class ScreenTest {
         assertEquals(apps, apps.on(Closed(Find.CLIPS)))
     }
 
-    @Test fun `the switch closes a list`() {
-        for (s in all) for (p in Panel.entries) s.on(Show(p)).let { assertEquals(p, it.panel); assertNull(it.open) }
+    @Test fun `the switch does what it shows, and a list stays`() {
+        for (s in all) for (p in Panel.entries) s.on(Show(p)).let { assertEquals("$s $p", p == Panel.KEYBOARD, it.keys); assertEquals(s.open, it.open) }
+    }
+
+    @Test fun `keys that came for a search go with it`() {
+        val s = Screen(Panel.DOCK).on(Opened(Find.APPS, true))
+        for (way in listOf(listOf(), listOf(Panel.DOCK), listOf(Panel.DOCK, Panel.KEYBOARD))) assertEquals(Screen(Panel.DOCK), way.fold(s) { t, p -> t.on(Show(p)) }.on(Closed(Find.APPS)))
+        assertEquals("the Dock was asked for", Panel.DOCK, Screen(Panel.KEYBOARD).on(Opened(Find.APPS, true)).on(Show(Panel.DOCK)).on(Closed(Find.APPS)).panel)
     }
 
     @Test fun `the keys are up for the keyboard and for a search`() {

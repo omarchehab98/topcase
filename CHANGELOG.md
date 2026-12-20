@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.42
+Pressing Dock in Applications or the clipboard used to show you the door. Now it just puts the keyboard away, and the list stays for as long as you want it. 🚪
+
 ## 1.41
 Your words now travel with you. Type something, open Applications or the clipboard, and it's already in the search. Changed your mind? Close it and your draft is right where you left it. 🧳
 

@@ -325,7 +325,14 @@ class MainActivity : Activity() {
 
     /** In a wave from [x], [y], where the finger is. */
     private fun change(next: Panel, x: Float, y: Float) {
-        finder?.close()
+        val list = finder
+        if (list != null) {
+            if (screen.keys == (next == Panel.KEYBOARD)) return
+            turnDictation() // what is said next goes where the keys do
+            on(Screen.Event.Show(next))
+            if (next == Panel.KEYBOARD) list.type() else { dockPanel.refresh(); list.stopTyping() }
+            return morph.turn(next == Panel.KEYBOARD, x, y)
+        }
         disarm()
         val turns = next != panel
         on(Screen.Event.Show(next))
@@ -1198,7 +1205,7 @@ class MainActivity : Activity() {
             again.layoutParams = FrameLayout.LayoutParams(pressed.width, pressed.height).apply { leftMargin = at[0] - origin[0]; topMargin = at[1] - origin[1] }
         }
         (again.layoutParams as FrameLayout.LayoutParams).let { change(to, it.leftMargin + it.width / 2f, it.topMargin + it.height / 2f) }
-        stay { switchAt(again, panel.other) }
+        stay { switchAt(again, if (screen.keys) Panel.DOCK else Panel.KEYBOARD) }
     }
 
     private var onAgain = {}

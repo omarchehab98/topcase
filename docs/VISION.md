@@ -106,8 +106,8 @@ for the front window. It starts empty, with outlines that invite the first apps.
 that its app is open, as in Android's own taskbar. A dashed outline means
 nothing else: while icons load, their places stay blank. As many can be pinned as leave each 48 dp to press, ten at most; the
 rest of the Dock is filled with recent apps, smaller in a frame. An unpinned app becomes a recent one, and a recent one can be removed. The user arranges them by
-dragging; only recent apps move by themselves. All apps open over the whole screen, and the Dock comes back for one that is held, to drop it
-onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. What gets opened rises; what was typed is never kept.
+dragging; only recent apps move by themselves. All apps open over the whole screen with the keys up to search. The switch there
+puts the keys away for the Dock, or back, and the list stays. The Dock also comes back for an app that is held, to drop it onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. What gets opened rises; what was typed is never kept.
 Holding an icon opens its actions, and moving on
 drags it instead, so one gesture serves both. A window button puts the app just opened, or else the one in front, at that side, in the room
 its neighbor leaves, or half. Pressing it again takes the next width: half, a third, two thirds at the sides; full screen, two thirds, a third in the center. Between two

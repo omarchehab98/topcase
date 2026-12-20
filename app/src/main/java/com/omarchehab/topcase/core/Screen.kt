@@ -16,7 +16,7 @@ data class Screen(
     val searching: Boolean = false,
 ) {
     sealed interface Event {
-        /** The switch. */
+        /** The switch. Over a list it puts the keys away or back, and the list stays. */
         data class Show(val panel: Panel) : Event
         data class Read(val on: Boolean) : Event
         /** A list opened, in place of another if need be, or put its keys away or back. */
@@ -25,7 +25,11 @@ data class Screen(
     }
 
     fun on(event: Event): Screen = when (event) {
-        is Event.Show -> copy(panel = event.panel, open = null, searching = false)
+        is Event.Show -> when {
+            open == null -> copy(panel = event.panel)
+            event.panel == Panel.DOCK -> copy(panel = Panel.DOCK, searching = false)
+            else -> copy(searching = true) // only for the search, so the list still leads back to the Dock
+        }
         is Event.Read -> copy(reader = event.on)
         is Event.Opened -> copy(open = event.list, searching = event.searching)
         is Event.Closed -> if (open == event.list) copy(open = null, searching = false) else this // another has taken its place

@@ -104,11 +104,12 @@ class DockPanel(
     /** All the icons, empty places and window buttons. */
     val tiles get() = row.tiles + List(places.childCount, places::getChildAt)
 
-    private fun open(app: AppCatalog.App, purposes: Set<String> = emptySet()) {
+    /** [purposes]: what the list found it for, if it was taken from there. */
+    private fun open(app: AppCatalog.App, purposes: Set<String>? = null) {
         if (!onOpen(app.id)) return appList.close() // or it would cover the reason
-        appList.served()
+        if (purposes != null) appList.served()
         dock = dock.opened(app.id)
-        use = use.opened(app.id, purposes, System.currentTimeMillis())
+        use = use.opened(app.id, purposes.orEmpty(), System.currentTimeMillis())
         appList.close()
         arrange()
     }

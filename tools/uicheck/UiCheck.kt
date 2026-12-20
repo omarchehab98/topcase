@@ -704,7 +704,8 @@ class UiCheck {
         // the four buttons of the keyboard do what they say
         press("Clipboard"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application"))
         press("Clipboard"); idle(900); read(a, true); idle(900); assertTrue(list.isOpen); assertTrue(root.reader); read(a, false); assertFalse(root.reader); press("Clipboard"); idle(900); assertFalse(list.isOpen)
-        press("Clipboard"); idle(900); press("Dock"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application")); assertFalse(has("q"))
+        press("Clipboard"); idle(900); press("Dock"); idle(900); assertTrue("the list stays", list.isOpen); assertTrue(has("Add an application")); assertFalse(has("q")); shot(root, "clips-over-dock")
+        press("Keyboard"); idle(900); assertTrue(list.isOpen && list.typing); assertTrue(has("q")); press("Dock"); idle(900); press("Back"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application")); assertFalse(has("q"))
         val apps = all(root).filterIsInstance<AppList>().single(); apps.open(); idle(900); press("Clipboard"); idle(900); assertTrue(list.isOpen); assertFalse(apps.isOpen); assertTrue(has("q")); press("Control", "v"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application"))
         svc.clearDraft(); svc.dictate(clips[2], true); idle(50)
         // closing leads back to where it was opened, and the next search starts empty
