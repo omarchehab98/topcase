@@ -421,6 +421,20 @@ class MainActivity : Activity() {
         onClear = { dictation.cancel(); service?.clearDraft(); autoShift() },
     )
 
+    private var draftAt: Float? = null
+
+    /** Right above the Dock or the keyboard, so it grows upwards. Between the halves of a keyboard it is at the bottom. */
+    private fun placeDraft() {
+        if (!draftCard.isShown) { draftAt = null; return }
+        val under = if (gapOpen) navInset else panels().firstOrNull { it.visibility == View.VISIBLE }?.height ?: 0
+        val to = -(under + dp(DRAFT_GAP_DP)).coerceAtMost(root.height - statusBar.bottom - draftCard.height).toFloat()
+        if (to == draftAt) return
+        val glides = draftAt != null && morph.isShown // along with the panels
+        draftAt = to
+        draftCard.animate().cancel()
+        if (glides) draftCard.animate().translationY(to).setDuration(DRAFT_MS).setInterpolator(DockRow.EASE).start() else draftCard.translationY = to
+    }
+
     private fun refreshDraft() {
         val svc = service
         val inUse = svc?.draft?.inUse == true
@@ -851,11 +865,9 @@ class MainActivity : Activity() {
 
         statusBar = buildStatusBar()
         draftCard = buildDraftCard()
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(statusBar, LinearLayout.LayoutParams(MATCH, WRAP))
-            addView(draftCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), 0, dp(12), 0) })
-        }, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
+        root.addView(statusBar, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
+        root.addView(draftCard, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeDraft() }
 
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
@@ -959,11 +971,12 @@ class MainActivity : Activity() {
 
     private fun freePad(): RectF? {
         if (menu.isOpen || dockPanel.appList.isShown) return null
-        val top = statusBar.bottom + if (draftCard.isShown) draftCard.height else 0
-        if (gapOpen) return RectF(keyboardPanel.gapLeft, top.toFloat(), keyboardPanel.gapRight, root.height.toFloat())
-        val bottom = panels().first { it.isShown }.top
+        val top = statusBar.bottom
+        val draftTop = if (draftCard.isShown) root.height + (draftAt ?: 0f).toInt() - draftCard.height else Int.MAX_VALUE
+        if (gapOpen) return RectF(keyboardPanel.gapLeft, top.toFloat(), keyboardPanel.gapRight, minOf(root.height, draftTop).toFloat())
+        val bottom = minOf(panels().first { it.isShown }.top, draftTop)
         // Above a keyboard in one piece on a short screen there is only the top bar. It leaves room between its ends.
-        return RectF(0f, (if (draftCard.isShown || bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat(), root.width.toFloat(), bottom.toFloat())
+        return RectF(0f, (if (bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat(), root.width.toFloat(), bottom.toFloat())
     }
 
     private fun buildDockPanel(header: Header = Header(Panel.DOCK, flat = resources.configuration.screenWidthDp > 600)) = DockPanel(
@@ -1160,6 +1173,8 @@ class MainActivity : Activity() {
         const val KEYS_DP = 5f * KEY_DP + 2 * SMALL_KEY_DP + 7 * KEY_GAP_DP + TOOLBAR_DP
         const val PANEL_DP = KEYS_DP + 20
         const val AGAIN_MS = 700L
+        const val DRAFT_GAP_DP = 8
+        const val DRAFT_MS = 260L
         const val TOLD_MS = 4000L
         const val LOW_PAD_DP = 160
         const val MAX_PANEL_FRACTION = 0.7f

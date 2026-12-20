@@ -96,10 +96,13 @@ when typing fast, automatic capitals, a space bar that moves the caret. The odds
 middle of a key always types that key. Backspace gets more than its share, since fingers fall short of it when something just went wrong. Only typing lives on the keys; editing sits behind the clipboard button, here and on the Dock. Swipe typing, autocorrect and suggestions are out; for anything long there is the
 microphone.
 
+What is typed or said before a field is chosen is a draft, right above the Dock or the keyboard: close to the fingers that write
+it, and growing upwards, so the line being written stays where it is.
+
 ## On its side
 
 Height is scarce and a thumb is at either end. So the Dock is one row, with the icons between what the thumbs press
-most, and the keyboard parts into two halves with trackpad between them, from top to bottom. A draft appears there too.
+most, and the keyboard parts into two halves with trackpad between them, from top to bottom. A draft is at the bottom of it.
 A search has no trackpad to leave free, so its keys stay together.
 
 ## The pointer

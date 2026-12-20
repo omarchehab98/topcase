@@ -33,7 +33,7 @@ import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.TextEdit
 
 /**
- * The draft, under the top bar. A real text field, so a finger can place the caret and select as anywhere else,
+ * The draft, right above the Dock or the keyboard. A real text field, so a finger can place the caret and select as anywhere else,
  * but written by Topcase's own keys: the system keyboard never opens for it. The caret shows while the keys are its.
  */
 @SuppressLint("ViewConstructor")

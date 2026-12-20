@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14
+Your draft moved desks. It now sits right above the Dock or the keyboard, next to the fingers doing the writing, and it only grows upwards. Career goals. 📈
+
 ## 1.13.1
 Backspace got a promotion: it now covers the bottom of L, unless your word is clearly heading for an L. Then L keeps its desk.
 Letters also help each other out between rows, and the numbers stop interrupting mid-word. ⌫

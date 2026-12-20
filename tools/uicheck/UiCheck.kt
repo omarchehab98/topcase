@@ -388,7 +388,8 @@ class UiCheck {
         for (s in find("Space")) { touch(0, mid(s)); touch(1, mid(s)); idle(20) }; assertEquals(2, find("Space").size); assertTrue(svc.draft.text, svc.draft.text.startsWith("He") && svc.draft.text.length > 2)
         // the draft is between them, in sight
         val card = all(root).filterIsInstance<DraftCard>().single(); assertTrue(card.isShown && (card.left >= keys.gapLeft) && (card.right <= keys.gapRight)); shot(root, "$name-side-draft")
-        val place = card.left to card.width; show(a, com.omarchehab.topcase.core.Panel.DOCK); assertEquals(place, card.left to card.width); shot(root, "$name-side-dock-draft"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
+        fun low() = root.height - IntArray(2).also(card::getLocationInWindow)[1] - card.height
+        assertTrue(low() < 80 * a.resources.displayMetrics.density); val place = card.left to card.width; show(a, com.omarchehab.topcase.core.Panel.DOCK); assertEquals(place, card.left to card.width); shot(root, "$name-side-dock-draft"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
         // the clipboard takes the left half; the right one still types, and nothing types under the clips
         find("Clipboard").single().performClick(); idle(50); assertTrue(find("Q").isEmpty() && find("q").isEmpty()); shot(root, "$name-side-clips")
         val before = svc.draft.text; touch(0, mid(keys).copy(first = 200f)); touch(1, mid(keys).copy(first = 200f)); idle(20); assertEquals(before, svc.draft.text)
@@ -450,7 +451,7 @@ class UiCheck {
         for (i in 1..6) { tap(switch); idle(40); frame() }; assertTrue(dock.isShown) // as often as one likes
         idle(1500); assertFalse(morph.isShown); assertEquals(1f, dock.alpha, 0f); assertEquals(1f, keys.alpha, 0f)
         // the trackpad is free meanwhile
-        tap(switch); idle(16); frames = 0; val card = all(root).filterIsInstance<DraftCard>().single(); tap(Pair(root.width / 2f, mid(card).second + card.height / 2f + 40)); assertEquals(2, frames)
+        tap(switch); idle(16); frames = 0; val card = all(root).filterIsInstance<DraftCard>().single(); tap(Pair(root.width / 2f, mid(card).second - card.height / 2f - 40)); assertEquals(2, frames)
         var t = android.os.SystemClock.uptimeMillis(); morph.clock = { t }; idle(1500); tap(mid(find("Dock"))); idle(16); frame(); t += 130; shot(root, "$name-morph-draft"); assertTrue(card.isShown); morph.clock = android.os.SystemClock::uptimeMillis; idle(1500); tap(mid(find("Keyboard"))); idle(16); assertTrue(morph.isShown)
         // going away ends it
         a.onConfigurationChanged(a.resources.configuration); idle(50); assertFalse(morph.isShown); assertTrue(find("Shift").isShown)
@@ -773,10 +774,12 @@ class UiCheck {
         fun at(from: Int, to: Int = from) { assertEquals(from, svc.draft.edit.start); assertEquals(to, svc.draft.edit.end); assertEquals(from, minOf(field.selectionStart, field.selectionEnd)); assertEquals(to, maxOf(field.selectionStart, field.selectionEnd)) }
         // without a draft these have nothing to do here, and say nothing
         tap("Escape", "Page up", "Page down", "Home", "End", "Tab", "↑", "←", "Enter", "Backspace", "Space"); assertFalse(field.isShown); assertNull(org.robolectric.shadows.ShadowToast.getLatestToast())
-        tap("s", "e", "e", "Space", "y", "o", "u"); assertEquals("See you", text()); at(7); assertTrue(field.isShown); assertTrue(field.isFocused); assertFalse(field.showSoftInputOnFocus); val card = all(root).filterIsInstance<DraftCard>().single(); assertTrue(IntArray(2).also(card::getLocationInWindow)[1] + card.height <= (btn("Escape").parent.parent.parent as View).let { IntArray(2).also(it::getLocationInWindow)[1] }); shot(root, "$name-typed")
+        tap("s", "e", "e", "Space", "y", "o", "u"); assertEquals("See you", text()); at(7); assertTrue(field.isShown); assertTrue(field.isFocused); assertFalse(field.showSoftInputOnFocus); val card = all(root).filterIsInstance<DraftCard>().single(); fun foot() = IntArray(2).also(card::getLocationInWindow)[1] + card.height
+        val foot = foot(); assertTrue(name == "landscape-draft" || foot <= (btn("Escape").parent.parent.parent as View).let { IntArray(2).also(it::getLocationInWindow)[1] }); shot(root, "$name-typed")
         tap("Space", "Space", "o"); assertEquals("See you. O", text()); tap("Backspace", "Backspace", "Backspace"); assertEquals("See you", text())
         tap("←", "←", "←", "n", "Space"); assertEquals("See n you", text()); at(6); tap("Backspace", "Backspace"); assertEquals("See you", text()); at(4)
-        tap("End", "Enter", "a"); assertEquals("See you\nA", text()); tap("↑"); assertTrue(svc.draft.edit.start <= 7); tap("Home"); at(0); tap("End"); at(7)
+        val tall = card.height; tap("End", "Enter", "a"); assertEquals("See you\nA", text()); if (name != "landscape-draft") assertTrue(card.height > tall); assertEquals(foot, foot()); // grows upwards
+        tap("↑"); assertTrue(svc.draft.edit.start <= 7); tap("Home"); at(0); tap("End"); at(7)
         // speaking goes over the selection, at the caret
         val shift = byDesc("Shift"); for (i in 1..3) { if (shift.let { (it as KeyButton).currentTextColor } != Look.TEXT) { idle(400); shift.performClick() }; tap("←") }; at(4, 7); shot(root, "$name-selected")
         svc.dictate("them", false); svc.dictate("them all", true); idle(20); assertEquals("See them all\nA", text()); at(12)
