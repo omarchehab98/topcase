@@ -34,8 +34,13 @@ The phone is still until touched. Light is how it answers: light on dark at nigh
 phone's theme and has no setting of its own. `LivingSurface` gives every control this
 behavior, so nothing needs its own.
 
-**Light.** Every finger glows, wherever it is. It shines over everything, the Dock included. On the pad
-it is wide; on a control it gathers, and bursts on release.
+**The plate.** The trackpad is a plate set into the phone: an edge all round, dots on it, lit from above, as a laptop has shown everyone.
+Where the plate is, the finger moves the pointer; where it isn't, it doesn't. So nothing else may look like it. What covers it is of the
+keys' dark, plain material. The edges of the phone still work as trackpad: the plate says what it is, not where it ends.
+
+**Light.** A finger on the pad or on a control glows, over everything, the Dock included. On the pad
+it is wide; on a control it gathers, and bursts on release. In a list that scrolls, or beside a control, there is none: a light that follows
+the finger is how a trackpad looks.
 
 | Color | Means |
 |---|---|

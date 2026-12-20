@@ -5,6 +5,6 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
-    <!-- Look.PAD_BG, for the moment before Topcase draws. -->
-    <color name="window">#0B0F15</color>
+    <!-- Look.PANEL_BG, for the moment before Topcase draws. -->
+    <color name="window">#090D12</color>
 </resources>

@@ -41,7 +41,6 @@ import com.omarchehab.topcase.Look.APP_BG
 import com.omarchehab.topcase.Look.ENGAGED
 import com.omarchehab.topcase.Look.KEY_BG
 import com.omarchehab.topcase.Look.MUTED
-import com.omarchehab.topcase.Look.PAD_BG
 import com.omarchehab.topcase.Look.PANEL_BG
 import com.omarchehab.topcase.Look.RECORDING
 import com.omarchehab.topcase.Look.SPECIAL_BG
@@ -74,6 +73,7 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
 
     private lateinit var trackpad: TrackpadView
+    private lateinit var plate: Plate
     private lateinit var statusText: TextView
     private lateinit var statusDot: StatusDot // only while recording
     private lateinit var statusIcon: ImageView
@@ -513,6 +513,22 @@ class MainActivity : Activity() {
         if (glides) draftCard.animate().translationY(to).setDuration(DRAFT_MS).setInterpolator(DockRow.EASE).start() else draftCard.translationY = to
     }
 
+    /** What is free of panels, the line at the top included: its words are printed on it. */
+    private fun plateAbove(panel: View): RectF? {
+        val inset = dp(PLATE_INSET_DP).toFloat()
+        val at = if (panel === keyboardPanel && split) RectF(keyboardPanel.gapLeft + inset, statusBar.bottom.toFloat(), keyboardPanel.gapRight - inset, root.height - navInset - inset)
+            else RectF(statusBar.paddingLeft - dp(14) + inset, topInset + inset / 2, root.width - (statusBar.paddingRight - dp(14)) - inset, panel.top - inset)
+        return at.takeIf { it.height() >= dp(PLATE_LEAST_DP) }
+    }
+
+    private fun placeOfPlate(): Pair<RectF?, Boolean> {
+        val t = morph.openness ?: return panels().firstOrNull { it.visibility == View.VISIBLE }?.let(::plateAbove) to false
+        val a = plateAbove(dockPanel); val b = plateAbove(keyboardPanel)
+        if (a == null || b == null) return (a ?: b) to true
+        fun mid(x: Float, y: Float) = x + (y - x) * t
+        return RectF(mid(a.left, b.left), mid(a.top, b.top), mid(a.right, b.right), mid(a.bottom, b.bottom)) to true
+    }
+
     private fun refreshDraft() {
         val svc = service
         val inUse = svc?.draft?.inUse == true
@@ -910,9 +926,11 @@ class MainActivity : Activity() {
     private fun buildUi(): View {
         root = LivingSurface(this).apply { setBackgroundColor(APP_BG) }
 
-        trackpad = TrackpadView(this).apply { setBackgroundColor(PAD_BG); onRawTouch = { usage.touch(it) } }
+        trackpad = TrackpadView(this).apply { setBackgroundColor(PANEL_BG); onRawTouch = { usage.touch(it) } }
         root.addView(trackpad, FrameLayout.LayoutParams(MATCH, MATCH))
         root.pad = trackpad
+        plate = Plate(this).apply { place = ::placeOfPlate }
+        root.addView(plate, FrameLayout.LayoutParams(MATCH, MATCH))
         fan = Fan(this, ::fanButtons, ::freePad) { usage.note(it) }
         root.addView(fan, FrameLayout.LayoutParams(MATCH, MATCH))
         root.onControl = { fan.stop() }
@@ -922,7 +940,7 @@ class MainActivity : Activity() {
         draftCard = buildDraftCard()
         root.addView(statusBar, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
         root.addView(draftCard, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeDraft() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeDraft(); plate.invalidate() }
 
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
@@ -1239,7 +1257,9 @@ class MainActivity : Activity() {
         const val PANEL_DP = KEYS_DP + 20
         const val AGAIN_MS = 350L // a second press comes sooner; later ones are for the key that is there now
         const val CONNECT_MS = 400L
-        const val DRAFT_GAP_DP = 8
+        const val DRAFT_GAP_DP = 14 // inside the plate
+        const val PLATE_INSET_DP = 8
+        const val PLATE_LEAST_DP = 48
         const val DRAFT_MS = 260L
         const val TOLD_MS = 4000L
         const val LOW_PAD_DP = 160

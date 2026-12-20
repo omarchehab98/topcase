@@ -7,6 +7,10 @@ seen on a phone, it says so.
 The hand rests in the middle of the trackpad. The Dock is 5 cm below it, the row of four just above the Dock. Every trip down
 costs a glance, and every wrong guess costs two trips. Most work is in two or three apps at once, so moving between them weighs the most.
 
+**Critical: know what is under the finger.** A list in the trackpad's place once had its color, and the light followed the finger there too, so strokes
+went to a list when they were meant for the pointer. The trackpad is now a plate with an edge and dots, and nothing else looks like it.
+Check this first for anything new that covers it.
+
 ## Several apps at once
 
 **Set the desk.** Chat on the left, code review on the right. Icon, window button, icon, window button, without waiting.

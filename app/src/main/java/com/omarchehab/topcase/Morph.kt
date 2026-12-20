@@ -85,6 +85,9 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
         }
     }
 
+    /** How far it is from the Dock, 0, to the keyboard, 1. Null when nothing is turning. */
+    val openness get() = scene?.openness(clock())
+
     /** To the end, at once. */
     fun finish() {
         val p = parts()
@@ -136,6 +139,11 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
         val resting get() = springs.resting
 
         fun send(w: Wave) = springs.send(if (w.toKeys) 1f else 0f, w.x, w.y, w.ms)
+
+        fun openness(now: Long): Float {
+            springs.moveTo(now)
+            return grounds[0].let { g -> g.xs.indices.sumOf { springs[g.first + it].toDouble() } / g.xs.size }.toFloat().coerceIn(0f, 1f)
+        }
 
         fun draw(canvas: Canvas, now: Long) {
             springs.moveTo(now)

@@ -28,6 +28,7 @@ import kotlin.math.hypot
  *    a second finger, and there is one soft tick on reaching them, for someone not looking.
  *  - a control: it gives under the finger and gathers the light. Sliding off lets it go. In a list there is
  *    no tap to feel, since the finger may only be scrolling.
+ *  - neither, or a list as it scrolls: no light. A light that follows the finger is how a trackpad looks.
  */
 @SuppressLint("ViewConstructor")
 class LivingSurface(context: Context) : FrameLayout(context) {
@@ -181,7 +182,8 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         val held = control
         val scrolled = inList && hypot(x - downX, y - downY) > slop
         val on = held != null && !letGo && !scrolled && e.actionMasked != MotionEvent.ACTION_CANCEL && within(held, x, y)
-        glow.touch(e, PadFrame(phase, e.pointerCount, x, y, e.eventTime), if (held == null) null else on)
+        // The light goes out as a list begins to scroll, and then there is none to move.
+        if (onPad || held != null) glow.touch(e, PadFrame(if (scrolled) PadPhase.UP else phase, e.pointerCount, x, y, e.eventTime), if (held == null) null else on)
         if (held != null && !letGo && (!on || e.actionMasked == MotionEvent.ACTION_UP)) release(held)
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) control = null
         invalidate()

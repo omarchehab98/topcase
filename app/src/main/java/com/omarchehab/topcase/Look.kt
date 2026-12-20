@@ -9,23 +9,26 @@ import android.graphics.drawable.GradientDrawable
  */
 object Look {
     class Palette(
-        val appBg: Long, val padBg: Long, val panelBg: Long, val keyBg: Long, val specialBg: Long, val engaged: Long,
+        val appBg: Long, val panelBg: Long, val keyBg: Long, val specialBg: Long, val engaged: Long,
         val previewBg: Long, val previewEdge: Long, val text: Long, val muted: Long,
         val warn: Long, val recording: Long,
         val moving: Long, val clicking: Long, val rightClicking: Long, val scrolling: Long, val dragging: Long,
+        val plateTop: Long, val plateBottom: Long, val plateEdgeTop: Long, val plateEdge: Long, val plateDots: Long,
     )
 
     private val night = Palette(
-        appBg = 0xFF0D1117, padBg = 0xFF0B0F15, panelBg = 0xFF090D12, keyBg = 0xFF1B2531, specialBg = 0xFF141B24, engaged = 0xFF2D3B4E,
+        appBg = 0xFF0D1117, panelBg = 0xFF090D12, keyBg = 0xFF1B2531, specialBg = 0xFF141B24, engaged = 0xFF2D3B4E,
         previewBg = 0xFF2A3646, previewEdge = 0xFF3D4C5E, text = 0xFFD7DEE7, muted = 0xFF7D8894,
         warn = 0xFFD29922, recording = 0xFFF85149,
         moving = 0xFF8B98A8, clicking = 0xFF58A6FF, rightClicking = 0xFFBC8CFF, scrolling = 0xFF39C5CF, dragging = 0xFFE3A03A,
+        plateTop = 0xFF171D26, plateBottom = 0xFF11161D, plateEdgeTop = 0xFF46566A, plateEdge = 0xFF2B3644, plateDots = 0x2CB9C8DA,
     )
     private val day = Palette(
-        appBg = 0xFFE9EDF2, padBg = 0xFFE9EDF2, panelBg = 0xFFDCE2EA, keyBg = 0xFFFFFFFF, specialBg = 0xFFCBD3DE, engaged = 0xFFA9B8CB,
+        appBg = 0xFFE9EDF2, panelBg = 0xFFDCE2EA, keyBg = 0xFFFFFFFF, specialBg = 0xFFCBD3DE, engaged = 0xFFA9B8CB,
         previewBg = 0xFFFFFFFF, previewEdge = 0xFFB4C0CE, text = 0xFF1A222D, muted = 0xFF4B5664,
         warn = 0xFF9A6700, recording = 0xFFCF222E,
         moving = 0xFF8B98A8, clicking = 0xFF4C9BFF, rightClicking = 0xFFA475F9, scrolling = 0xFF2FB9C4, dragging = 0xFFE3A03A,
+        plateTop = 0xFFF8FAFC, plateBottom = 0xFFEEF2F6, plateEdgeTop = 0xFFC3CDD9, plateEdge = 0xFFA6B3C3, plateDots = 0x2C5B6B7E,
     )
     private var now = night
 
@@ -42,10 +45,15 @@ object Look {
     }
 
     val APP_BG get() = now.appBg.toInt()
-    val PAD_BG get() = now.padBg.toInt()
     val PANEL_BG get() = now.panelBg.toInt()
     val KEY_BG get() = now.keyBg.toInt()
     val SPECIAL_BG get() = now.specialBg.toInt()
+    /** The trackpad, and nothing else. */
+    val PLATE_TOP get() = now.plateTop.toInt()
+    val PLATE_BOTTOM get() = now.plateBottom.toInt()
+    val PLATE_EDGE_TOP get() = now.plateEdgeTop.toInt()
+    val PLATE_EDGE get() = now.plateEdge.toInt()
+    val PLATE_DOTS get() = now.plateDots.toInt()
     val ENGAGED get() = now.engaged.toInt() // something that is on
     val PREVIEW_BG get() = now.previewBg.toInt()
     val PREVIEW_EDGE get() = now.previewEdge.toInt()

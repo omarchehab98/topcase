@@ -60,7 +60,7 @@ abstract class Finder(
         orientation = VERTICAL
         visibility = GONE
         isClickable = true
-        setBackgroundColor(Look.PAD_BG)
+        setBackgroundColor(Look.PANEL_BG) // of the keys' material, not the trackpad's
         addView(LinearLayout(context).apply {
             setPadding(dp(14), dp(8), dp(14), dp(10)) // the back arrow is where the menu icon was
             addView(ImageButton(context).apply {

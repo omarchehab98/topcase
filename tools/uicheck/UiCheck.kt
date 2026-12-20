@@ -15,6 +15,39 @@ import java.io.File
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UiCheck {
+    /** Only the trackpad looks like one: the plate is where the finger moves the pointer, and a list has neither it nor the light. */
+    private fun onlyThePadIsAPad(gap: Boolean) {
+        sixApps()
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        repeat(8) { Thread.sleep(40); idle(40) }
+        val plate = all(root).filterIsInstance<Plate>().single()
+        fun drawn() = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }
+        fun at() = drawn().let { Plate::class.java.getDeclaredField("at").apply { isAccessible = true }.get(plate) as RectF }
+        /** Whether a finger moving here leaves light behind. */
+        fun lights(x: Float, y: Float): Boolean {
+            val t = android.os.SystemClock.uptimeMillis(); val before = drawn()
+            root.dispatchTouchEvent(MotionEvent.obtain(t, t, 0, x, y, 0)); for (i in 1..5) root.dispatchTouchEvent(MotionEvent.obtain(t, t + i * 16, 2, x, y - i * 20, 0)); idle(120)
+            root.dispatchTouchEvent(MotionEvent.obtain(t, t + 96, 2, x, y - 101, 0)); idle(400)
+            val lit = !before.sameAs(drawn()); root.dispatchTouchEvent(MotionEvent.obtain(t, t + 120, 3, x, y - 101, 0)); idle(900); return lit
+        }
+        for (p in com.omarchehab.topcase.core.Panel.entries) {
+            show(a, p); idle(900); val r = at(); val panel = all(root).first { it.isShown && it.javaClass.simpleName == if (p.name == "DOCK") "DockPanel" else "KeyboardPanel" }
+            assertTrue("$p $r", r.height() > 100 && r.left > 0 && r.right < root.width)
+            if (p.name == "DOCK" || !gap) assertTrue("$p $r over ${panel.top}", r.bottom < panel.top) else assertTrue(r.left > root.width / 5 && r.right < root.width * 4 / 5)
+        }
+        val mid = at().let { it.centerX() to it.centerY() + 60 }
+        svc.clearDraft(); idle(5000); assertTrue(lights(mid.first, mid.second))
+        for (list in all(root).filterIsInstance<Finder>()) {
+            if (list is ClipList) svc.clips.add("lemon cake")
+            list.open(); idle(900); if (list is ClipList) { list.type('l'); idle(50) }
+            assertFalse(list.javaClass.simpleName, lights(mid.first, mid.second)); list.close(); idle(900)
+        }
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun padPortrait() = onlyThePadIsAPad(gap = false)
+    @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun padLandscape() = onlyThePadIsAPad(gap = true)
     /** A finger creeping along during a drag moves the held touch in whole px, each piece starting where the last one ended. */
     @Test fun dragCreepsInWholePixels() {
         val svc = Robolectric.buildService(TopcaseService::class.java).get(); val shadow = Shadows.shadowOf(svc); var cancelled = 0

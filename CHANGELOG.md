@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.25
+The trackpad got its own office. It has an edge, a nice dotted finish and a little light from above, so you always know when you're in it and when you've wandered into a list. The glow stays behind when you leave. 🚪
+
 ## 1.24
 Enter sent a message that was still looking for its recipient. We've had the conversation. On web pages it's now a real Enter key, so when a list of names is open, it picks the name. 🏷️
 Dragging slowly got steadier hands, too. Great things take time, and now they can. 🐢
