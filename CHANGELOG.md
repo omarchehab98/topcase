@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.55
+Icon, left, icon, right. Tap it like a drum solo, and your whole desk lands exactly as played. 🥁
+
 ## 1.54
 New monitor, who dis? Swap screens and Topcase starts fresh, no baggage from the old one. And a touch stays with whatever you put your finger on. 🖥️
 

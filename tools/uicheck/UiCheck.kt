@@ -167,7 +167,7 @@ class UiCheck {
         assertEquals(listOf(1280 to 2560, 1707 to 2560, 854 to 2560, 1280 to 2560), List(4) { go("RIGHT") })
         assertEquals(listOf(0 to 2560, 427 to 2133, 853 to 1707, 0 to 2560), List(4) { go("CENTER") })
         // two quick presses are two steps
-        press("LEFT"); press("LEFT"); repeat(80) { idle(60) }; assertEquals(0 to 853, mail.left to mail.right)
+        assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.LEFT, 2)); repeat(80) { idle(60) }; assertEquals(0 to 853, mail.left to mail.right)
         // an app that can't get narrower goes on to the next width, in the same press
         min = 1280; mail = Rect(504, 335, 2347, 1705); show(); assertEquals(0 to 1280, go("LEFT")); assertEquals(0 to 1706, go("LEFT")); min = 600
         // beside another window its edge just moves, without a jump over the full screen
@@ -226,6 +226,32 @@ class UiCheck {
         // alone it is in the middle, where each edge goes by the other: by where that is, not by where it was said to be
         min = 600; desk.clear(); open.clear(); open("terminal"); assertEquals(listOf(427, 2133, 0, 2), go("CENTER")); assertEquals(listOf(853, 1707, 0, 2), go("CENTER"))
     }
+    /** Icon, window button, icon, window button, without waiting: each window button is for the icon before it. */
+    @Test fun theDeskIsSetInOrder() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get(); plug(svc); monitor(svc, 3)
+        val desk = LinkedHashMap<String, Rect>(); val did = mutableListOf<String>(); val said = mutableListOf<Boolean>()
+        fun show() {
+            fun window(id: Int, app: String, r: Rect, of: String? = null) = android.view.accessibility.AccessibilityWindowInfo.obtain().also {
+                val root = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = app }
+                if (of != null) {
+                    listOf("Resize app window left", "Resize app window right", "Maximize or restore window size").forEachIndexed { i, n -> root.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x7f0a0001 + i, n)) }
+                    Shadows.shadowOf(root).setOnPerformActionListener { a, _ -> if (a == 0x7f0a0001) { desk[of] = Rect(0, 38, 1280, 1400); did += "$of left" } else { desk[of] = Rect(1280, 38, 2560, 1400); did += "$of right" }; show(); false }
+                }
+                Shadows.shadowOf(it).apply { setId(id); setRoot(root); setBoundsInScreen(r) }
+            }
+            Shadows.shadowOf(svc).setWindowsOnDisplay(3, desk.entries.reversed().flatMap { (app, r) -> val id = app.hashCode() * 2; listOf(window(id + 1, "com.android.systemui", Rect(r.left, r.top, r.right, r.top + 75), app), window(id, app, r)) })
+        }
+        fun opens() = Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity?.component?.packageName?.also { did += "$it opens" }
+        fun pass(n: Int) = repeat(n) { Thread.sleep(3); idle(60) }
+        assertTrue(svc.openApp("app.chat/.Main")); svc.placeWindow(com.omarchehab.topcase.core.Place.LEFT) { said += it }
+        assertTrue(svc.openApp("app.code/.Main")); svc.placeWindow(com.omarchehab.topcase.core.Place.RIGHT) { said += it }
+        assertEquals("app.chat", opens()); pass(5); assertNull(opens()); assertEquals(emptyList<Boolean>(), said)
+        desk["app.chat"] = Rect(0, 38, 2560, 1400); show(); pass(30); assertEquals("app.code", opens())
+        desk["app.code"] = Rect(0, 38, 2560, 1400); show(); pass(30)
+        assertEquals(listOf("app.chat opens", "app.chat left", "app.code opens", "app.code right"), did); assertEquals(listOf(true, true), said)
+        // the monitor goes while a press waits: it is answered, and nothing is left for the next one
+        said.clear(); svc.openApp("app.mail/.Main"); svc.placeWindow(com.omarchehab.topcase.core.Place.LEFT) { said += it }; opens(); monitor(svc, -1); pass(5); assertEquals(listOf(false), said); assertFalse(svc.openApp("app.chat/.Main"))
+    }
     /**
      * Android 16 as its source has it: what it puts at a side itself it keeps beside the other one, with a bar between them. The
      * bar takes a drag only from where it has passed the slop. A corner dragged parts them.
@@ -281,7 +307,7 @@ class UiCheck {
         }
         // pressed again while it is at its half on the way to a third, that is the third asked for
         desk.clear(); kept.clear(); open.clear(); open("chat"); desk["chat"] = Rect(500, 300, 1900, 1500); show(); assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.LEFT, 2)); var n = 0
-        while (desk["chat"]!!.right > 1300 && n++ < 50) idle(20); at("chat", 0, 1280); assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.LEFT)); repeat(120) { idle(60) }; at("chat", 0, 853)
+        while (desk["chat"]!!.right > 1300 && n++ < 50) idle(20); at("chat", 0, 1280); assertTrue(windows.isOnItsWay(com.omarchehab.topcase.core.Place.LEFT)); assertFalse("once", windows.isOnItsWay(com.omarchehab.topcase.core.Place.LEFT)); repeat(120) { idle(60) }; at("chat", 0, 853)
         desk.clear(); kept.clear(); open.clear(); open("chat"); go("LEFT"); go("LEFT"); open("code"); go("RIGHT"); go("RIGHT"); go("RIGHT"); go("RIGHT")
         // a touch that ends a pull doesn't end the move, but two in a row do
         lost = 1; go("RIGHT"); at("code", 1280, 2560); at("chat", 0, 1280); lost = 2; go("RIGHT"); at("code", 1280, 2560); assertEquals(0, lost); go("RIGHT"); go("RIGHT"); at("code", 853, 2560)

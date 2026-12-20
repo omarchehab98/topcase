@@ -54,6 +54,7 @@ import com.omarchehab.topcase.core.KeyMapper
 import com.omarchehab.topcase.core.KeyRoute
 import com.omarchehab.topcase.core.KeysGoTo
 import com.omarchehab.topcase.core.Modifier
+import com.omarchehab.topcase.core.Orders
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.Revision
@@ -210,7 +211,7 @@ class TopcaseService : AccessibilityService() {
     fun submitPadFrame(frame: PadFrame) {
         val touch = fingers.touch(targetDisplayId, spread.isOpen)
         fingers = if (frame.leavesFingers) touch else Fingers.Up(SystemClock.uptimeMillis())
-        if (hasMonitor && frame.phase == PadPhase.DOWN) { monitorKeys.touched(); stopWaiting(); overlay.show(); landedMs = frame.timeMs }
+        if (hasMonitor && frame.phase == PadPhase.DOWN) { monitorKeys.touched(); orders = orders.on(Orders.Event.Touched); overlay.show(); landedMs = frame.timeMs }
         val actions = gestures.onFrame(frame)
         if (!hasMonitor && actions.any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) front?.refused()
         if (!hasMonitor || touch.monitor != targetDisplayId) return // it began on another one, or on none
@@ -345,6 +346,7 @@ class TopcaseService : AccessibilityService() {
             behind = { openApps.behind(it) },
             onStep = { place, asked, got -> usage.note(place.name.lowercase(), asked, got) },
             calm = ::whenCalm,
+            onEnd = { main.post(nextOrder) },
         )
     }
 
@@ -377,18 +379,46 @@ class TopcaseService : AccessibilityService() {
         }, FOCUS_MS)
     }
 
-    // An app takes a moment to come to the front. A window button pressed in that moment is for it.
-    private var opened: String? = null
+    private var orders = Orders()
     private var openedMs = 0L
-    private var waiting: Runnable? = null
-    private val pressed = ArrayList<Place>()
+    private var heldMs = 0L // since when the first order waits for a window to arrive
+    private val answers = HashMap<Place, (Boolean) -> Unit>()
+    private val nextOrder: Runnable = Runnable { carryOut() }
 
-    /** A touch on the trackpad is about what is there now. */
-    private fun stopWaiting() {
-        waiting?.let(main::removeCallbacks)
-        waiting = null
-        pressed.clear()
-        opened = null
+    /** Does what can be done now. An app takes a moment to come to the front, and a window to get where it goes. */
+    private fun carryOut() {
+        main.removeCallbacks(nextOrder)
+        val display = monitor ?: return dropOrders()
+        while (true) {
+            val first = orders.todo.firstOrNull() ?: return
+            val now = SystemClock.uptimeMillis()
+            if (heldMs == 0L) heldMs = now
+            val ready = when (first) {
+                is Orders.Order.Open -> !windows.moving || now - heldMs > CALM_WAIT_MS
+                is Orders.Order.Put -> !windows.moving && (orders.opened == null || now - openedMs > OPENS_MS || windows.meant(display.id, orders.opened) != null)
+            }
+            if (!ready) { main.postDelayed(nextOrder, OPENS_LOOK_MS); return }
+            heldMs = 0L
+            val app = orders.opened
+            when (first) {
+                is Orders.Order.Open -> {
+                    val opens = launch(first.id)
+                    orders = orders.on(if (opens == null) Orders.Event.Done else Orders.Event.Opened(opens))
+                    if (opens == null) front?.refused()
+                }
+                is Orders.Order.Put -> {
+                    orders = orders.on(Orders.Event.Done)
+                    val there = windows.meant(display.id, app) != null && windows.place(display, first.place, first.presses)
+                    answers.remove(first.place)?.invoke(there)
+                }
+            }
+        }
+    }
+
+    private fun dropOrders() {
+        orders = Orders(); heldMs = 0L
+        val unanswered = answers.values.toList(); answers.clear()
+        for (a in unanswered) a(false)
     }
 
     /** Moves the monitor's front window, or takes it to its next width there. [done] gets whether there was one. */
@@ -396,25 +426,13 @@ class TopcaseService : AccessibilityService() {
         if (!hasMonitor) return done(false)
         spread.close()
         leaveClickedField()
-        pressed += place
-        if (waiting != null) return
-        if (SystemClock.uptimeMillis() - openedMs > OPENS_MS) opened = null // it never came
-        fun look() {
-            waiting = null
-            val late = SystemClock.uptimeMillis() - openedMs > OPENS_MS
-            val display = monitor
-            val there = display != null && windows.meant(display.id, opened) != null
-            if (display != null && !there && opened != null && !late) {
-                waiting = Runnable { look() }.also { main.postDelayed(it, OPENS_LOOK_MS) }
-                return
-            }
-            val last = pressed.last()
-            val presses = pressed.takeLastWhile { it == last }.size
-            val app = opened
-            stopWaiting()
-            done(display != null && there && windows.place(display, last, presses, app))
+        if (orders.todo.isEmpty()) {
+            if (windows.isOnItsWay(place)) return done(true)
+            if (SystemClock.uptimeMillis() - openedMs > OPENS_MS) orders = Orders() // it never came
         }
-        look()
+        answers[place] = done
+        orders = orders.on(Orders.Event.Press(place))
+        carryOut()
     }
 
     private val openApps = OpenApps()
@@ -449,14 +467,14 @@ class TopcaseService : AccessibilityService() {
         val app = ComponentName.unflattenFromString(id)?.packageName
         if (app == null || !hasMonitor) return done(false)
         leaveClickedField()
-        if (windows.close(targetDisplayId, app)) { if (opened == app) opened = null; return done(true) } // a window button pressed next is for what is left
+        if (windows.close(targetDisplayId, app)) { orders = orders.on(Orders.Event.Quit(app)); return done(true) } // a window button pressed next is for what is left
         // Behind other windows: bring it to the front first.
-        if (!openApp(id)) return done(false)
+        if (launch(id) == null) return done(false)
         var tries = CLOSE_TRIES
         fun retry() {
             main.postDelayed({
                 if (!hasMonitor) done(false)
-                else if (windows.close(targetDisplayId, app)) { if (opened == app) opened = null; done(true) }
+                else if (windows.close(targetDisplayId, app)) { orders = orders.on(Orders.Event.Quit(app)); done(true) }
                 else if (--tries > 0) retry() else done(false)
             }, CLOSE_RETRY_MS)
         }
@@ -465,23 +483,29 @@ class TopcaseService : AccessibilityService() {
 
     /** Opens an app on the monitor, or brings its window to the front there. */
     fun openApp(id: String): Boolean {
-        val component = ComponentName.unflattenFromString(id) ?: return false
-        if (!hasMonitor) return false
+        if (!hasMonitor || ComponentName.unflattenFromString(id) == null) return false
         spread.close()
+        if (orders.todo.isEmpty() && !windows.moving) return launch(id)?.also { orders = Orders(opened = it) } != null
+        orders = orders.on(Orders.Event.Open(id)) // what was asked of the one before comes first, or it would be lost
+        carryOut()
+        return true
+    }
+
+    /** Returns the package that is opening. */
+    private fun launch(id: String): String? {
+        val component = ComponentName.unflattenFromString(id) ?: return null
         looker.post(look) // where the others are, before it covers them
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         return try {
             startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle())
+            openedMs = SystemClock.uptimeMillis()
             leaveClickedField()
             pipeline.settled()
-            stopWaiting()
-            opened = component.packageName
-            openedMs = SystemClock.uptimeMillis()
-            true
+            component.packageName
         } catch (e: RuntimeException) { // uninstalled, or not allowed on that display
             Log.e("TopcaseDock", "can't open an app: ${e.javaClass.simpleName}")
-            false
+            null
         }
     }
 
@@ -1325,6 +1349,7 @@ class TopcaseService : AccessibilityService() {
             sink.reset()
             pipeline.settled()
             windows.forget()
+            dropOrders()
             spread.remove()
             lastClick = null
             openApps.clear()

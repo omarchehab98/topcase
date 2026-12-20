@@ -36,6 +36,8 @@ class DesktopWindows(
     private val behind: (sight: List<DeskWindow>) -> List<DeskWindow>,
     /** Runs its argument once no finger is on the trackpad: Android carries out one touch at a time, so either would end the other. */
     private val calm: (() -> Unit) -> Unit = { it() },
+    /** The window stands, or its move was given up. */
+    private val onEnd: () -> Unit = {},
     /** After each step: the width gone for and the one it has, in percent of the monitor. 0 if that can't be told. */
     private val onStep: (place: Place, asked: Int, got: Int) -> Unit = { _, _, _ -> },
 ) {
@@ -55,10 +57,14 @@ class DesktopWindows(
     /** What was learned and under way is of the last monitor. */
     fun forget() { move = null; unpaired = 0; narrowest = null }
 
-    /** Goes straight to where this many [presses] lead, for the app just [opened] if any. Returns whether there was a window to move. */
-    fun place(monitor: DisplayInfo, place: Place, presses: Int = 1, opened: String? = null): Boolean {
-        val now = move?.takeIf { opened == null || it.app == opened }
-        if (now != null && SystemClock.uptimeMillis() - now.startedMs < STALE_MS) { now.press(place, presses); return true }
+    /** A window is on its way. */
+    val moving get() = move?.let { SystemClock.uptimeMillis() - it.startedMs < STALE_MS } == true
+
+    /** Pressed at the sight of the half, a button asks for the third that is coming already. Once, so more presses lead on. */
+    fun isOnItsWay(place: Place) = moving && move?.comesTo(place) == true
+
+    /** Takes the window in front straight to where this many [presses] lead. Returns whether there was one. */
+    fun place(monitor: DisplayInfo, place: Place, presses: Int = 1): Boolean {
         val windows = WindowPicker.titled(on(monitor.id))
         val front = windows.firstOrNull() ?: return false
         val sight = windows.map { it.window }
@@ -70,20 +76,13 @@ class DesktopWindows(
     private inner class Move(private val monitor: DisplayInfo, private val place: Place, private val from: DeskWindow) {
         val startedMs = SystemClock.uptimeMillis()
         val app get() = from.app
-        private var then: Place? = null // pressed meanwhile
-        private var presses = 0
         private val tiling = tiling(monitor)
         private var asked = 0
         private var retried = false
 
         private var toThird = false // by way of the half
 
-        fun press(place: Place, times: Int) {
-            // Pressed at the sight of the half, the button asks for what is coming already. Once, so more presses lead on.
-            if (toThird && place == this.place && then == null && isAtHalf()) { toThird = false; return }
-            presses = if (place == then) presses + times else times
-            then = place
-        }
+        fun comesTo(place: Place) = (toThird && place == this.place && isAtHalf()).also { if (it) toThird = false }
 
         private fun isAtHalf() = WindowPicker.front(on(monitor.id))?.window?.let { tiling.isThere(it, tiling.goal(place, Width.HALF)) } == true
 
@@ -243,7 +242,7 @@ class DesktopWindows(
         private fun end() {
             if (move !== this) return
             move = null
-            then?.let { place(monitor, it, presses) }
+            onEnd()
         }
     }
 
