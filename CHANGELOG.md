@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.26
+The clipboard learned to share a desk. It opens as a slim strip up top with your latest copy, and the trackpad keeps working right below. Flip back through time with the arrow keys, or start typing and it rolls out the full list. 📋
+
 ## 1.25
 The trackpad got its own office. It has an edge, a nice dotted finish and a little light from above, so you always know when you're in it and when you've wandered into a list. The glow stays behind when you leave. 🚪
 

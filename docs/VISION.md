@@ -65,7 +65,7 @@ icon or a word, muted until it is on.
 **One meaning each.** An icon does the same thing everywhere, and a thing looks the same everywhere:
 - The X clears text, and nothing else. The arrow leads back to where one was. The bin deletes. Plus and minus pin and unpin.
 - Text is always written in a `TextBox`: the icon of what it is for, the words or else its name, X. A search has the magnifier, the draft TT.
-- Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight, and already searching, so
+- Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight (the clipboard once something is typed), and already searching, so
   the keys are up. What Enter takes is lit, and the arrow keys move it. Tap takes, hold offers more. The back arrow or Escape leads
   back to where it was opened. Backspace only ever erases: held a little too long, it must not take the view away.
 - There is one keyboard. Whatever it types into, every key and button of it is there, in its place, and does there what it means everywhere.
@@ -86,8 +86,9 @@ expects of any app: that is the default for a new view, not something to add to 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Scrolling" in place
 of "Moving the pointer", and the pointer itself is teal. A mode lasts until the person ends it: never by itself, whatever else they open, close or unplug. A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 
-**The clipboard** is a list, the one used last on top, each with its number, which it keeps in a search. Nothing is hidden behind
-anything: a person finds by looking, and has to know how far there is to look. Copy, cut and paste are Control with C, X and V, as anywhere.
+**The clipboard** opens as a strip at the top with one clip, the one used last, and the trackpad goes on below: what was just copied is mostly
+what is wanted, and pasting it shouldn't take the pointer away. The arrow keys go through the others, and "1 / 7" says how far there is to go.
+Type, and what is found takes the trackpad's place as a list, each with its number. Erase it all, and the strip is back. Copy, cut and paste are Control with C, X and V, as anywhere.
 Things and actions never look alike, so what was copied is small, plain type.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never

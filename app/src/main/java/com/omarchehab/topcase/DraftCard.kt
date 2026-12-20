@@ -67,8 +67,9 @@ class DraftCard(
         if (e.actionMasked == MotionEvent.ACTION_DOWN && untouchable) false else super.dispatchTouchEvent(e)
 
     /** [offered]: it shows with nothing in it yet, as the place where typing goes. */
-    fun show(draft: TextEdit, inUse: Boolean, listening: Boolean, offered: Boolean) {
-        val shown = draft.text.isNotEmpty() || listening || offered
+    /** [aside]: kept, but out of sight while the keys type elsewhere. */
+    fun show(draft: TextEdit, inUse: Boolean, listening: Boolean, offered: Boolean, aside: Boolean) {
+        val shown = !aside && (draft.text.isNotEmpty() || listening || offered)
         if (shown && visibility == GONE) { alpha = 0f; ObjectAnimator.ofFloat(this, View.ALPHA, 1f).setDuration(APPEAR_MS).start() }
         visibility = if (shown) VISIBLE else GONE
         untouchable = draft.text.isEmpty() && !listening

@@ -13,6 +13,7 @@ import com.omarchehab.topcase.core.AndroidKey
 /**
  * Everything of one kind over the whole screen, to take one from. It opens ready to search, with the keys up. What Enter
  * takes is lit, and the arrows move it. Backspace only ever erases. Apps and clips differ only in what an item is.
+ * While it is [compact] it is a strip at the top with the lit one alone, and the trackpad goes on below.
  */
 @SuppressLint("ViewConstructor")
 abstract class Finder(
@@ -88,6 +89,9 @@ abstract class Finder(
     /** Whether one is lit before anything is asked for. */
     protected open val offers = true
 
+    /** One at a time, at the top, instead of all of them over the trackpad. */
+    open val compact get() = false
+
     open fun open() {
         isOpen = true; typing = true; query = ""; said = null
         visibility = VISIBLE
@@ -120,14 +124,25 @@ abstract class Finder(
         refreshField()
     }
 
+    private var under = 0
+
+    /** A strip, or the whole screen. */
+    private fun shape() {
+        layoutParams = layoutParams.apply { height = if (compact) LayoutParams.WRAP_CONTENT else LayoutParams.MATCH_PARENT }
+        scroll.layoutParams = if (compact) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT) else LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        scroll.setPadding(scroll.paddingLeft, 0, scroll.paddingRight, if (compact) dp(4) else under + dp(8))
+        nothing.setPadding(nothing.paddingLeft, dp(if (compact) 8 else 24), nothing.paddingRight, dp(if (compact) 20 else 0))
+    }
+
     /** Width left for a row, in pixels. */
     protected var room = 0
         private set
 
     /** Keeps the rows clear of what lies over this: [height] at the bottom, and as much at the left and right. */
     fun cover(width: Int, left: Int, right: Int, height: Int) {
-        scroll.setPadding(left + dp(14), 0, right + dp(14), height + dp(8))
-        nothing.setPadding(left, dp(24), right, 0)
+        under = height
+        scroll.setPadding(left + dp(14), 0, right + dp(14), if (compact) dp(4) else height + dp(8))
+        nothing.setPadding(left, nothing.paddingTop, right, nothing.paddingBottom)
         room = width - left - right - 2 * dp(14)
     }
 
@@ -152,8 +167,8 @@ abstract class Finder(
             AndroidKey.ESCAPE -> close()
             AndroidKey.DPAD_DOWN -> move(across)
             AndroidKey.DPAD_UP -> move(-across)
-            AndroidKey.DPAD_RIGHT -> if (across > 1) move(1)
-            AndroidKey.DPAD_LEFT -> if (across > 1) move(-1)
+            AndroidKey.DPAD_RIGHT -> if (across > 1 || compact) move(1)
+            AndroidKey.DPAD_LEFT -> if (across > 1 || compact) move(-1)
             AndroidKey.TAB -> move(1)
             AndroidKey.PAGE_DOWN -> move(page())
             AndroidKey.PAGE_UP -> move(-page())
@@ -182,6 +197,7 @@ abstract class Finder(
     /** Lights it, in sight. */
     private fun reach(at: Int) {
         light(at)
+        if (compact) return
         var row = items.getOrNull(at) ?: return
         while (row.parent !== list) row = row.parent as? View ?: return
         scroll.show(row)
@@ -191,6 +207,7 @@ abstract class Finder(
         items.getOrNull(lit)?.let { look(it, false) }
         lit = at
         items.getOrNull(at)?.let { look(it, true) }
+        for ((i, item) in items.withIndex()) item.visibility = if (compact && i != at) GONE else VISIBLE
     }
 
     private fun changeTo(q: String) {
@@ -203,6 +220,7 @@ abstract class Finder(
     }
 
     fun fill() {
+        shape()
         some = show(query.trim())
         light(if (offers || query.isNotBlank()) 0 else -1)
         nothing.text = if (query.isBlank()) none else "Nothing like it"

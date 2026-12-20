@@ -89,6 +89,8 @@ class MainActivity : Activity() {
     private lateinit var clipList: ClipList
     /** The list that is open. */
     private val finder get() = screen.open?.let { open -> finders().first { kind(it) == open } }
+    /** The one open, while there is trackpad below it. */
+    private val strip get() = finder?.takeIf { it.compact }
     private val typedIn get() = finder?.takeIf { it.typing }
     private var toFinder = false // where the special key held now goes
     private val split get() = Look.onSide(resources.configuration) // the keys are in two halves
@@ -516,8 +518,9 @@ class MainActivity : Activity() {
     /** What is free of panels, the line at the top included: its words are printed on it. */
     private fun plateAbove(panel: View): RectF? {
         val inset = dp(PLATE_INSET_DP).toFloat()
-        val at = if (panel === keyboardPanel && split) RectF(keyboardPanel.gapLeft + inset, statusBar.bottom.toFloat(), keyboardPanel.gapRight - inset, root.height - navInset - inset)
-            else RectF(statusBar.paddingLeft - dp(14) + inset, topInset + inset / 2, root.width - (statusBar.paddingRight - dp(14)) - inset, panel.top - inset)
+        val strip = strip?.let { it.bottom + inset / 2 }
+        val at = if (panel === keyboardPanel && split) RectF(keyboardPanel.gapLeft + inset, strip ?: statusBar.bottom.toFloat(), keyboardPanel.gapRight - inset, root.height - navInset - inset)
+            else RectF(statusBar.paddingLeft - dp(14) + inset, strip ?: (topInset + inset / 2), root.width - (statusBar.paddingRight - dp(14)) - inset, panel.top - inset)
         return at.takeIf { it.height() >= dp(PLATE_LEAST_DP) }
     }
 
@@ -534,7 +537,7 @@ class MainActivity : Activity() {
         val inUse = svc?.draft?.inUse == true
         draftCard.between = if (split) keyboardPanel.reach.let { (l, r) -> l.toInt() to r.toInt() } else null
         val offered = offering && panel == Panel.KEYBOARD && finder == null && svc?.writesDraft == true && svc.draft.isEmpty
-        draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse || offered, listening && typedIn == null && svc?.writesDraft == true, offered)
+        draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse || offered, listening && typedIn == null && svc?.writesDraft == true, offered, aside = finder != null)
         refreshStatus()
         // The keys are the monitor's again, so touching them shouldn't take its focus.
         if (draftInUse && !inUse && state?.monitor != null && !hasWindowFocus()) yieldFocus(true)
@@ -1049,13 +1052,13 @@ class MainActivity : Activity() {
     private val gapOpen get() = keyboardPanel.visibility == View.VISIBLE && split
 
     private fun freePad(): RectF? {
-        if (menu.isOpen || finder != null) return null
-        val top = statusBar.bottom
+        if (menu.isOpen || finder != strip) return null
+        val top = strip?.bottom ?: statusBar.bottom
         val draftTop = if (draftCard.isShown) root.height + (draftAt ?: 0f).toInt() - draftCard.height else Int.MAX_VALUE
         if (gapOpen) return RectF(keyboardPanel.gapLeft, top.toFloat(), keyboardPanel.gapRight, minOf(root.height, draftTop).toFloat())
         val bottom = minOf(panels().first { it.isShown }.top, draftTop)
         // Above a keyboard in one piece on a short screen there is only the top bar. It leaves room between its ends.
-        return RectF(0f, (if (bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat(), root.width.toFloat(), bottom.toFloat())
+        return RectF(0f, (if (strip != null || bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat(), root.width.toFloat(), bottom.toFloat())
     }
 
     private fun buildDockPanel(header: Header = Header(Panel.DOCK)) = DockPanel(

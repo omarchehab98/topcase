@@ -42,7 +42,10 @@ class UiCheck {
         svc.clearDraft(); idle(5000); assertTrue(lights(mid.first, mid.second))
         for (list in all(root).filterIsInstance<Finder>()) {
             if (list is ClipList) svc.clips.add("lemon cake")
-            list.open(); idle(900); if (list is ClipList) { list.type('l'); idle(50) }
+            list.open(); idle(900)
+            if (list is ClipList) { // a strip, with trackpad below it
+                assertTrue("${at()}", at().top >= list.bottom && at().height() > 100); assertTrue(lights(at().centerX(), at().centerY() + 60)); list.type('l'); idle(50)
+            }
             assertFalse(list.javaClass.simpleName, lights(mid.first, mid.second)); list.close(); idle(900)
         }
     }
@@ -285,7 +288,7 @@ class UiCheck {
         byDesc("Clear").single { it.isShown }.performClick(); idle(50)
         assertEquals("", svc.draft.text); assertFalse(says("Click a text field"))
         all(root).first{it.contentDescription=="Clipboard"}.performClick(); idle(50); shot(root, "$name-clip")
-        for (c in svc.clips.items) assertTrue(c, all(root).first{it is TextView && it.text.toString()==c}.let { (it.parent as View).height > 120 })
+        for (c in svc.clips.items.take(1)) assertTrue(c, all(root).first{it is TextView && it.text.toString()==c}.let { (it.parent as View).height > 120 })
         all(root).first{it is ImageButton && it.contentDescription=="Menu"}.let { assertTrue(it.left < 60) }
         for (t in listOf("c", "x", "a")) { btn("Control").performClick(); btn(t).performClick(); idle(20); assertTrue(shown("Escape")); assertTrue(all(root).filterIsInstance<ClipList>().single().isOpen) } // for the monitor: stays open
         assertTrue(shown("q")); assertTrue(shown("Escape")); assertTrue(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
@@ -406,9 +409,15 @@ class UiCheck {
         val clips = listOf("Flight 22 to Rome, gate 4", "lemon cake", "Flight 117, seat 14C", "See you at seven, by the fountain. Bring the blue umbrella and the two tickets, and call when you are at the bridge.", "https://example.com/recipes/lemon-cake?serves=8", "def greet(name):\n    print(f\"Hello, {name}\")\n\ngreet(\"you\")", "Gate B12")
         clips.forEach(svc.clips::add)
         press("Clipboard"); idle(900); shot(root, "$name-clips")
-        assertEquals(clips.reversed().mapIndexed { i, c -> listOf(c, "${i + 1}") }, rows()) // newest first, each with its number
+        assertEquals(clips.reversed().mapIndexed { i, c -> listOf(c, "${i + 1} / ${clips.size}") }, rows()) // newest first, each with its number
         assertTrue(has("q")); for (k in listOf("Escape", "Control", "Page down", "Reader", "Dock", "Dictate")) assertTrue(k, has(k)); for (k in listOf("Copy", "Select all")) assertFalse(k, has(k))
-        for (r in (scroll.getChildAt(0) as ViewGroup).let { l -> (0 until l.childCount).map(l::getChildAt) }) { assertTrue(all(r).any { it is ImageView }); assertTrue(r.height >= 46 * a.resources.displayMetrics.density) }
+        for (r in (scroll.getChildAt(0) as ViewGroup).let { l -> (0 until l.childCount).map(l::getChildAt).filter { it.isShown } }) { assertTrue(all(r).any { it is ImageView }); assertTrue(r.height >= 46 * a.resources.displayMetrics.density) }
+        // one of them, above the trackpad, until something is typed
+        fun seen() = (scroll.getChildAt(0) as ViewGroup).let { l -> (0 until l.childCount).filter { l.getChildAt(it).isShown } }
+        val strip = list.height; assertTrue("$strip", strip < root.height / 2 && root.padInView); assertEquals(listOf(0), seen())
+        press("→", "↓"); idle(50); assertEquals(listOf(2), seen()); assertEquals(strip, list.height); shot(root, "$name-clips-third"); press("←", "↑"); assertEquals(listOf(0), seen())
+        press("f"); idle(50); assertEquals(root.height, list.height); assertFalse(root.padInView); assertTrue(seen().size > 1)
+        press("Backspace"); idle(50); assertEquals(strip, list.height); assertTrue(root.padInView); assertEquals(listOf(0), seen())
         press("f", "l", "i"); assertEquals(listOf(listOf(clips[2], "5"), listOf(clips[0], "7")), rows()); assertTrue(svc.draft.isEmpty); shot(root, "$name-clips-found")
         press("Space", "r"); assertEquals(1, rows().size); press("z"); assertTrue(rows().isEmpty()); assertTrue(has("Nothing like it")); press("Enter"); assertTrue(svc.draft.isEmpty)
         press("Backspace", "Backspace", "Enter"); idle(900)
@@ -518,6 +527,7 @@ class UiCheck {
         idle(3000); assertTrue(card.isShown); idle(1000); assertFalse(card.isShown); assertEquals(R.drawable.ic_pointer, icon())
         svc.clips.add("Gate B12"); press("Clipboard"); assertFalse(card.isShown)
         press("Back"); assertTrue(card.isShown); press("H"); idle(4500); assertEquals("H", svc.draft.text); assertTrue(card.isShown) // typed in, so it stays
+        press("Clipboard"); assertFalse(card.isShown); press("Back"); assertTrue(card.isShown); idle(4500) // one place to type at a time
         press("Backspace"); idle(50); assertFalse(card.isShown)
         press("Dock"); idle(50); assertFalse(card.isShown); press("Keyboard"); assertTrue(card.isShown)
         // a shortcut with nowhere to go says so, and Control doesn't outlive a change of panel
@@ -602,7 +612,6 @@ class UiCheck {
         fun has(d: String) = named(d).isNotEmpty()
         fun press(d: String) { named(d).single().let { if (it.hasOnClickListeners()) it else it.parent as View }.performClick(); idle(900) }
         fun middle(d: String) = named(d).single().let { v -> IntArray(2).also(v::getLocationInWindow)[0] + v.width / 2 }
-        fun top(d: String) = IntArray(2).also(named(d).single()::getLocationInWindow)[1]
         val dock = all(root).filterIsInstance<DockPanel>().single()
         val at = middle("Clipboard")
         press("Clipboard"); shot(root, "$name-dock-clips-none"); assertTrue(has("Text you copy or cut here is kept here")); assertTrue(has("Escape")); assertFalse(has("Add an application"))
@@ -611,11 +620,11 @@ class UiCheck {
         listOf("Flight 117, seat 14C", "https://example.com/recipes/lemon-cake?serves=8", clip).forEach(svc.clips::add)
         press("Clipboard"); shot(root, "$name-dock-clips"); assertEquals(middle("Menu"), middle("Back")); assertFalse(dock.isShown)
         // it is live: one copied now comes first, whoever copied it
-        svc.clips.add("Gate B12"); idle(400); assertTrue(top("Gate B12") < top(clip)); svc.clips.remove("Gate B12"); idle(50); assertFalse(has("Gate B12"))
+        svc.clips.add("Gate B12"); idle(400); assertTrue(has("Gate B12")); assertFalse(has(clip)); svc.clips.remove("Gate B12"); idle(50); assertFalse(has("Gate B12")); assertTrue(has(clip))
         (a.getSystemService("clipboard") as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(null, "From an app")); idle(400); assertTrue(has("From an app"))
         svc.clips.remove("From an app"); svc.takeCopied(); idle(50); assertFalse(has("From an app")) // and stays removed
         press(clip); assertTrue(has("Add an application")); assertEquals(clip, svc.draft.text)
-        val kept = svc.clips.items.size; press("Clipboard"); press("Flight 117, seat 14C"); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertEquals(kept, svc.clips.items.size) // used last, so first
+        val kept = svc.clips.items.size; press("Clipboard"); press("End"); press("Flight 117, seat 14C"); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertEquals(kept, svc.clips.items.size) // used last, so first
         press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
         press("Clipboard"); shot(root, "$name-clips"); press("Back"); assertTrue(has("Shift"))

@@ -13,7 +13,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** What was copied, the one used last first. Tap to paste, hold for more. Each keeps its number in a search. */
+/**
+ * What was copied, the one used last first. Tap to paste, hold for more. The arrows go through them one by one, above the
+ * trackpad, and a search lists what it finds. Each keeps its number there.
+ */
 @SuppressLint("ViewConstructor")
 class ClipList(
     context: Context,
@@ -26,6 +29,8 @@ class ClipList(
 
     private var found = emptyList<String>()
 
+    override val compact get() = query.isBlank()
+
     override fun take(at: Int) { found.getOrNull(at)?.let(onPaste) }
 
     override fun look(item: View, lit: Boolean) {
@@ -37,21 +42,22 @@ class ClipList(
         found = if (query.isEmpty()) all else clips(query)
         list.removeAllViews(); items.clear()
         val words = query.split(' ').filter { it.isNotEmpty() }
-        for (clip in found) row(clip, all.indexOf(clip) + 1, words).let { list.addView(it); items += it }
+        for (clip in found) row(clip, (all.indexOf(clip) + 1).let { if (compact) "$it / ${all.size}" else "$it" }, words).let { list.addView(it); items += it }
         return found.isNotEmpty()
     }
 
-    private fun row(clip: String, number: Int, words: List<String>) = LinearLayout(context).apply {
+    private fun row(clip: String, number: String, words: List<String>) = LinearLayout(context).apply {
         gravity = Gravity.TOP
         setPadding(dp(12), dp(14), dp(12), dp(14))
         look(this, lit = false)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_clipboard); setColorFilter(Look.MUTED) }, LayoutParams(dp(20), dp(20)))
         addView(small(excerpt(clip, words), Look.TEXT).apply {
-            maxLines = LINES; ellipsize = TextUtils.TruncateAt.END
+            if (compact) setLines(STRIP_LINES) else maxLines = LINES // the trackpad below stays where it is
+            ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.MONOSPACE // so it isn't taken for one of Topcase's own words
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(12), dp(2), dp(12), 0) })
-        addView(small(number.toString(), Look.MUTED), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        addView(small(number, Look.MUTED), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
         setOnClickListener { onPaste(clip) }
         isHapticFeedbackEnabled = false // the menu has its own
         setOnLongClickListener { onHold(clip, it); true }
@@ -72,6 +78,7 @@ class ClipList(
 
     private companion object {
         const val LINES = 4
+        const val STRIP_LINES = 2
         const val LONGEST = 600
         const val BEFORE = 60
     }
