@@ -193,14 +193,7 @@ class MainActivity : Activity() {
         endAgain.run()
         guardTop()
         usage.flushNow()
-        wiredService?.onState = null
-        wiredService?.onOpenApps = null
-        wiredService?.onElsewhere = null
-        wiredService?.dictation = null
-        wiredService?.onNoWindow = null
-            wiredService?.onDraft = null
-        wiredService?.onFieldChange = null
-        wiredService = null
+        wire(null)
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -396,35 +389,37 @@ class MainActivity : Activity() {
         else f.cover(width, 0, 0, under.measuredHeight)
     }
 
+    private val front = object : TopcaseService.Front {
+        override val dictation get() = this@MainActivity.dictation
+        override fun state(now: TopcaseService.State) = renderState(now)
+        override fun draftChanged() = refreshDraft()
+        override fun fieldChanged() { word = null; shift.used(); autoShift(); refreshDraft() }
+        override fun elsewhere() = disarm()
+        override fun clicked(left: Boolean) { root.clicked(left); disarm() }
+        override fun pickedUp() = root.pickedUp()
+        override fun refused() = refuse()
+        override fun noWindow() = tell(R.drawable.ic_window_full, "No window")
+        override fun openAppsChanged() = dockPanel.mark()
+    }
+
+    /** Takes [svc] in place of the one there was. */
+    private fun wire(svc: TopcaseService?) {
+        if (svc === wiredService) return
+        wiredService?.front = null
+        wiredService = svc
+        if (svc == null) return
+        if (clipList.isOpen) { svc.watchClips(clipList::renew); clipList.renew() } // opened before this one was there
+        refreshDraft()
+        applyReader()
+        applyKeyboardPolicy()
+        guardTop()
+        svc.front = front // last, as it is told the state at once
+        dockPanel.mark()
+    }
+
     private fun pollForService() {
         val svc = service
-        if (svc !== wiredService) {
-            wiredService?.onState = null
-            wiredService?.onOpenApps = null
-            wiredService?.onElsewhere = null
-            wiredService?.dictation = null
-            wiredService?.onNoWindow = null
-            wiredService?.onDraft = null
-            wiredService?.onFieldChange = null
-            wiredService = svc
-            if (svc != null) {
-                svc.dictation = dictation
-                svc.onDraft = { refreshDraft() }
-                svc.onNoWindow = { tell(R.drawable.ic_window_full, "No window") }
-                svc.onFieldChange = { word = null; shift.used(); autoShift(); refreshDraft() }
-                refreshDraft()
-                applyReader()
-                applyKeyboardPolicy()
-                guardTop()
-                svc.onClick = { root.clicked(it); disarm() }
-                svc.onDrag = { root.pickedUp() }
-                svc.onRefused = { refuse() }
-                svc.onState = { renderState(it) }
-                svc.onOpenApps = { dockPanel.mark() }
-                svc.onElsewhere = { disarm() }
-                dockPanel.mark()
-            }
-        }
+        wire(svc)
         if (svc == null) {
             state = null
             refreshDraft()

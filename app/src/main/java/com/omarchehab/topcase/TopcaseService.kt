@@ -77,8 +77,30 @@ class TopcaseService : AccessibilityService() {
 
     data class State(val monitor: DisplayInfo?, val gear: Gear = Gear.NONE)
 
-    var onState: ((State) -> Unit)? = null
-        set(value) { field = value; value?.invoke(currentState()) }
+    /** The phone's screen, while Topcase is in front. */
+    interface Front {
+        val dictation: Dictation
+        fun state(now: State)
+        /** [draft] changed. */
+        fun draftChanged()
+        /** A click on the monitor has had time to focus a field. */
+        fun fieldChanged()
+        /** The person went to a field on the monitor by other means than Topcase. */
+        fun elsewhere()
+        /** A click reached the monitor. */
+        fun clicked(left: Boolean)
+        /** Something on the monitor was picked up. */
+        fun pickedUp()
+        /** Something was asked for that couldn't be done. */
+        fun refused()
+        /** There was no window to show. */
+        fun noWindow()
+        /** [isOpen] may answer differently now. */
+        fun openAppsChanged()
+    }
+
+    var front: Front? = null
+        set(value) { field = value; value?.state(currentState()) }
 
     private val pointer = PointerController()
     private val gestures = GestureRecognizer()
@@ -92,17 +114,7 @@ class TopcaseService : AccessibilityService() {
     private lateinit var displayManager: DisplayManager
     private val main = Handler(Looper.getMainLooper())
 
-    /** Set while Topcase's screen is in front. */
-    var dictation: Dictation? = null
-
-    /** Called once a click on the monitor has had time to focus a field. */
-    var onFieldChange: (() -> Unit)? = null
-
-    /** Called when [draft] changes. */
-    var onDraft: (() -> Unit)? = null
-
-    /** Called when the person went to a field on the monitor by other means than Topcase. */
-    var onElsewhere: (() -> Unit)? = null
+    private val dictation get() = front?.dictation
 
     val draft = Draft()
     private val delivery = Runnable { tryDeliver() }
@@ -134,8 +146,8 @@ class TopcaseService : AccessibilityService() {
         overlay = PointerOverlay(this) { fingerDown || spread.isOpen }
         sink = AccessibilityInputSink(this, overlay) { usage.note("dragcancel") }
         pipeline = InputPipeline(sink, pointer)
-        pipeline.onClick = { onClick?.invoke(it) }
-        pipeline.onDrag = { onDrag?.invoke() }
+        pipeline.onClick = { front?.clicked(it) }
+        pipeline.onDrag = { front?.pickedUp() }
         gestures.swipePx = SWIPE_DP * resources.displayMetrics.density
         gestures.dragReachPx = GestureRecognizer.DRAG_REACH_DP * resources.displayMetrics.density
         pipeline.scrollFrom = { p -> page?.takeIf { reader && it.first == p }?.second ?: p }
@@ -168,18 +180,6 @@ class TopcaseService : AccessibilityService() {
         spread.remove()
     }
 
-    /** A click reached the monitor: left if true, right if false. */
-    var onClick: ((Boolean) -> Unit)? = null
-
-    /** Something on the monitor was picked up. */
-    var onDrag: (() -> Unit)? = null
-
-    /** Something was asked for that couldn't be done. */
-    var onRefused: (() -> Unit)? = null
-
-    /** [isOpen] may answer differently now. */
-    var onOpenApps: (() -> Unit)? = null
-
     /** One finger scrolls and two move the pointer. */
     var reader: Boolean
         get() = gestures.reader
@@ -209,7 +209,7 @@ class TopcaseService : AccessibilityService() {
         fingerDown = frame.phase != PadPhase.UP || frame.pointerCount > 1 && !frame.cancelled
         if (!fingerDown) liftedMs = SystemClock.uptimeMillis()
         if (displayId == INVALID) {
-            if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) onRefused?.invoke()
+            if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) front?.refused()
             return
         }
         if (frame.phase == PadPhase.DOWN) { monitorKeys.touched(); stopWaiting(); overlay.show(); landedMs = frame.timeMs }
@@ -249,7 +249,7 @@ class TopcaseService : AccessibilityService() {
                 clickedMs = SystemClock.uptimeMillis()
                 dropProof()
                 syncBuffer()
-                main.postDelayed({ settleFocus(); onFieldChange?.invoke() }, FIELD_MS)
+                main.postDelayed({ settleFocus(); front?.fieldChanged() }, FIELD_MS)
                 findPageSoon()
             }
             pipeline.dispatch(displayId, action, timeMs)
@@ -273,8 +273,8 @@ class TopcaseService : AccessibilityService() {
         if (listens) holdWords(FIELD_MS) else if (!says) manualInput()
         dropProof()
         lastClick = null; followFocus = true; stale = true
-        onElsewhere?.invoke()
-        main.postDelayed({ onFieldChange?.invoke() }, FIELD_MS)
+        front?.elsewhere()
+        main.postDelayed({ front?.fieldChanged() }, FIELD_MS)
         deliverSoon()
     }
 
@@ -295,7 +295,7 @@ class TopcaseService : AccessibilityService() {
             is GestureAction.Spread -> if (!action.open) spread.close() else if (!spread.isOpen) spreadWindows()
             is GestureAction.Move, is GestureAction.DragMove -> { pipeline.dispatch(displayId, action, timeMs); spread.hover(pointer.positionFor(displayId)) }
             GestureAction.LeftClick -> {
-                onClick?.invoke(true)
+                front?.clicked(true)
                 pickWindow(pointer.positionFor(displayId))
             }
             GestureAction.DragEnd, GestureAction.ScrollEnd -> pipeline.dispatch(displayId, action, timeMs) // of what began before they came
@@ -316,15 +316,12 @@ class TopcaseService : AccessibilityService() {
                 val cards = openApps.windows.mapNotNull { w ->
                     apps[w.app]?.first()?.let { Spread.Card(it, Pane(w.left.toFloat(), w.top.toFloat(), w.right.toFloat(), w.bottom.toFloat())) }
                 }
-                if (cards.isEmpty()) return@post onNoWindow?.invoke() ?: Unit
+                if (cards.isEmpty()) return@post front?.noWindow() ?: Unit
                 spread.open(displayManager.getDisplay(monitor.id) ?: return@post, monitor.width.toFloat(), monitor.height.toFloat(), pipeline.density, cards) { overlay.raise() }
                 spread.hover(pointer.positionFor(monitor.id))
             }
         }
     }
-
-    /** There was none to show. */
-    var onNoWindow: (() -> Unit)? = null
 
     private val topEdge by lazy { TopEdgeGuard(this) }
 
@@ -440,7 +437,7 @@ class TopcaseService : AccessibilityService() {
         val display = targetDisplayId
         if (display == INVALID) return
         val found = runCatching { windows.on(display).filter { it.app !in homes } }.getOrNull() ?: return
-        main.post { if (display == targetDisplayId) { openApps.see(found); onOpenApps?.invoke() } }
+        main.post { if (display == targetDisplayId) { openApps.see(found); front?.openAppsChanged() } }
     }
 
     private fun lookSoon() {
@@ -622,7 +619,7 @@ class TopcaseService : AccessibilityService() {
     private fun say(words: String, final: Boolean) {
         val n = targetField()
         when (val at = saying) {
-            Saying.InDraft -> { draft.say(words, final); onDraft?.invoke() }
+            Saying.InDraft -> { draft.say(words, final); front?.draftChanged() }
             is Saying.Typed -> typeOn(at, n, words, final)
             is Saying.Written -> if (n != null) rewrite(at.span, n, words) else if (final) goOn(at.span.words, words) // else a later guess may find it again
             else -> when {
@@ -717,20 +714,20 @@ class TopcaseService : AccessibilityService() {
     fun useDraft() {
         manualInput()
         draft.use()
-        onDraft?.invoke()
+        front?.draftChanged()
     }
 
     private fun leaveDraft() {
         if (!draft.inUse) return
         draft.leave()
-        onDraft?.invoke()
+        front?.draftChanged()
     }
 
     /** The person edited it on the phone. */
     fun changeDraft(next: TextEdit) {
         if (next.text != draft.text || next.start != draft.edit.start || next.end != draft.edit.end) manualInput() // a caret moved by hand, too
         draft.change(next)
-        onDraft?.invoke()
+        front?.draftChanged()
     }
 
     /** The draft, for a search that opens. It stays the draft until it has served there. */
@@ -748,7 +745,7 @@ class TopcaseService : AccessibilityService() {
 
     fun clearDraft() {
         draft.clear()
-        onDraft?.invoke()
+        front?.draftChanged()
     }
 
     private fun deliverSoon() {
@@ -1065,7 +1062,7 @@ class TopcaseService : AccessibilityService() {
             if (edit != null && targetField() != null) editAction(edit)
             else {
                 val instead = KeyRoute.of(key, KeysGoTo.NOTHING, draftWaits = false)
-                if (instead == KeyAct.NOTHING && key is Key.Shortcut || !act(instead, key)) onRefused?.invoke()
+                if (instead == KeyAct.NOTHING && key is Key.Shortcut || !act(instead, key)) front?.refused()
             }
         }, IME_ENTER_RETRY_MS)
     }
@@ -1343,7 +1340,7 @@ class TopcaseService : AccessibilityService() {
             spread.remove()
             lastClick = null
             openApps.clear()
-            onOpenApps?.invoke()
+            front?.openAppsChanged()
         }
         lookSoon()
         notifyState()
@@ -1392,7 +1389,7 @@ class TopcaseService : AccessibilityService() {
 
     private fun notifyState() {
         val s = currentState()
-        main.post { onState?.invoke(s) }
+        main.post { front?.state(s) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

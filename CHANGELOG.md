@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.52
+Thirteen little wires between the screen and the engine are now one plug. Turn Topcase on with your clipboard already open, and new copies show up right away. 🔌
+
 ## 1.51
 One touch at a time, please. Drop something and click right away, and both happen, in that order. Nothing stays stuck to your pointer, and nothing gets clicked that you didn't click. 🎯
 

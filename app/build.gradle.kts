@@ -22,8 +22,8 @@ android {
         applicationId = "com.omarchehab.topcase"
         minSdk = 30
         targetSdk = 35
-        versionCode = 90
-        versionName = "1.51"
+        versionCode = 91
+        versionName = "1.52"
     }
 
     buildFeatures {

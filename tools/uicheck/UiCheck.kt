@@ -78,6 +78,16 @@ class UiCheck {
         gone.callback()!!.onCompleted(gone.description()); gone.callback()!!.onCancelled(gone.description()); assertEquals(n + 2, shadow.gesturesDispatched.size); assertEquals(2, cancelled)
         sink.grab(4, 50f, 50f); sink.drop(50f, 50f); assertEquals(n + 3, shadow.gesturesDispatched.size); assertFalse(shadow.gesturesDispatched.last().description().getStroke(0).willContinue())
     }
+    /** Turned on with the clipboard open, it shows what was copied before and what is copied next. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun clipsOpenBeforeTheService() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val list = all(a.findViewById<ViewGroup>(android.R.id.content)).filterIsInstance<ClipList>().single(); list.open(); idle(900)
+        fun has(s: String) = all(list).any { it.isShown && (it as? TextView)?.text?.toString() == s }
+        val svc = Robolectric.buildService(TopcaseService::class.java).get(); svc.clips.add("Gate B12"); assertFalse(has("Gate B12"))
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600); assertTrue(has("Gate B12"))
+        svc.clips.add("Gate C3"); idle(50); assertTrue(has("Gate C3"))
+        MainActivity::class.java.getDeclaredMethod("onPause").apply { isAccessible = true }.invoke(a); assertNull(svc.front)
+    }
     /** A click right after a drop comes when that is over, and what ended without having begun touches nothing. */
     @Test fun aDropIsNotCutShort() {
         val svc = Robolectric.buildService(TopcaseService::class.java).get(); val shadow = Shadows.shadowOf(svc); val sent = shadow.gesturesDispatched
@@ -473,32 +483,32 @@ class UiCheck {
         assertEquals("One thought and another one and more", svc.draft.text); heard("and more still"); assertEquals("One thought and another one and more still\n", svc.draft.text)
         // or after a moment without them
         // and it goes on listening
-        assertTrue(svc.dictation!!.listening); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
-        assertTrue(svc.dictation!!.listening); mic("Stop dictation"); idle(2000)
+        assertTrue(svc.front!!.dictation.listening); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
+        assertTrue(svc.front!!.dictation.listening); mic("Stop dictation"); idle(2000)
         // what plays is asked to pause while it listens, and no longer
         val audio = Shadows.shadowOf(a.getSystemService(android.media.AudioManager::class.java)); fun asked() = audio.lastAudioFocusRequest?.audioFocusRequest
         fun given() = audio.lastAbandonedAudioFocusRequest
         svc.clearDraft(); mic("Dictate"); assertEquals(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, asked()!!.focusGain)
         // silence, as while looking for a field, doesn't end it, and neither does a click: what was said stays, the rest comes after
         hear("buy milk"); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_NO_MATCH); idle(200); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200)
-        assertTrue(all(root).any { it.isShown && it.contentDescription == "Stop dictation" }); hear("and call"); svc.dictation!!.split(); assertTrue(svc.dictation!!.listening)
+        assertTrue(all(root).any { it.isShown && it.contentDescription == "Stop dictation" }); hear("and call"); svc.front!!.dictation.split(); assertTrue(svc.front!!.dictation.listening)
         val before = svc.draft.text; svc.changeDraft(com.omarchehab.topcase.core.TextEdit("")); hear("and call Sam"); idle(800); assertEquals("buy milk and call", before); assertEquals("Sam", svc.draft.text); heard("and call Sam today"); assertEquals("Sam today", svc.draft.text)
         hear("at noon"); assertEquals("Sam today at noon", svc.draft.text)
         // nobody there for long
         idle(61_000); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200); assertTrue(all(root).any { it.isShown && it.contentDescription == "Dictate" }); assertTrue(asked() === given()); assertEquals("Sam today at noon", svc.draft.text)
         // just after a click, words wait for the field
         mic("Dictate"); TopcaseService::class.java.getDeclaredMethod("holdWords", Long::class.java).apply { isAccessible = true }.invoke(svc, 400L); svc.clearDraft()
-        hear("one"); hear("one two"); svc.dictation!!.split(); hear("one two three"); assertEquals("", svc.draft.text); idle(500); assertEquals("one two three", svc.draft.text)
+        hear("one"); hear("one two"); svc.front!!.dictation.split(); hear("one two three"); assertEquals("", svc.draft.text); idle(500); assertEquals("one two three", svc.draft.text)
         // typing doesn't end it: what was said stays, and what is said meanwhile comes after what is typed, whole
         fun key(s: String) { all(root).first { it.isShown && it is KeyButton && (it.contentDescription == s || it.text.toString().equals(s, true)) }.performClick(); idle(20) }
         idle(800); svc.clearDraft(); heard("one two three"); svc.clearDraft(); hear("call"); key("Space"); key("m"); hear("call them"); key("e"); hear("call them now"); assertEquals("call me", svc.draft.text)
-        assertTrue(svc.dictation!!.listening); idle(800); assertEquals("call me them now", svc.draft.text)
+        assertTrue(svc.front!!.dictation.listening); idle(800); assertEquals("call me them now", svc.draft.text)
         key("Backspace"); heard("call them now please"); idle(800); assertEquals("call me them no please", svc.draft.text)
         // Enter right after a typed letter has what was said meanwhile before it, and a letter right after Enter comes after it
-        key("x"); hear("yes"); key("Enter"); key("y"); assertEquals("call me them no pleasex yes\ny", svc.draft.text); assertTrue(svc.dictation!!.listening)
+        key("x"); hear("yes"); key("Enter"); key("y"); assertEquals("call me them no pleasex yes\ny", svc.draft.text); assertTrue(svc.front!!.dictation.listening)
         // into a search and out again
-        val list = all(root).filterIsInstance<AppList>().single(); idle(800); list.open(); idle(900); hear("app"); list.type('s'); assertTrue(svc.dictation!!.listening); hear("app store"); assertTrue(list.isOpen)
-        list.close(); idle(900); assertTrue(svc.dictation!!.listening); val kept = svc.draft.text; hear("app store bye"); assertEquals("$kept bye", svc.draft.text)
+        val list = all(root).filterIsInstance<AppList>().single(); idle(800); list.open(); idle(900); hear("app"); list.type('s'); assertTrue(svc.front!!.dictation.listening); hear("app store"); assertTrue(list.isOpen)
+        list.close(); idle(900); assertTrue(svc.front!!.dictation.listening); val kept = svc.draft.text; hear("app store bye"); assertEquals("$kept bye", svc.draft.text)
         // an icon picked up from the list takes the keys away from the search, and what was said there stays there
         heard(""); list.open(); idle(900); hear("clock"); list.stopTyping(); idle(20); val there = svc.draft.text; hear("clock too"); idle(800); assertFalse(svc.draft.text, svc.draft.text.drop(there.length).contains("clock")); heard("clock too"); list.close(); idle(900)
         // a caret moved by hand while speaking doesn't say it all again
@@ -513,7 +523,7 @@ class UiCheck {
         val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); field("targetDisplayId").setInt(svc, 3)
         field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val perform = TopcaseService::class.java.declaredMethods.first { it.name == "perform" }.apply { isAccessible = true }
         for (acts in with(com.omarchehab.topcase.core.GestureAction.LeftClick) { listOf(listOf(this), listOf(com.omarchehab.topcase.core.GestureAction.RightClick), listOf(com.omarchehab.topcase.core.GestureAction.DragStart, com.omarchehab.topcase.core.GestureAction.DragEnd), listOf(this, this)) }) {
-            perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.dictation!!.listening); idle(3500); assertTrue("$acts", svc.dictation!!.listening)
+            perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.front!!.dictation.listening); idle(3500); assertTrue("$acts", svc.front!!.dictation.listening)
         }
         assertTrue(sent.contains("click") && sent.contains("grab") && sent.contains("drop")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
         // what was heard while typing isn't lost by stopping and typing on
@@ -522,7 +532,7 @@ class UiCheck {
         svc.clearDraft(); svc.useDraft(); svc.changeDraft(com.omarchehab.topcase.core.TextEdit(mine)); mic("Dictate"); idle(100)
         // a Stop that was still in sight doesn't start it
         val late = (Fan::class.java.getDeclaredField("buttons").apply { isAccessible = true }.get(all(root).filterIsInstance<Fan>().single()) as () -> List<Fan.Button>)().single { it.label == "Stop dictation" }
-        mic("Stop dictation"); idle(2000); assertFalse(svc.dictation!!.listening); late.run(); idle(100); assertFalse(svc.dictation!!.listening)
+        mic("Stop dictation"); idle(2000); assertFalse(svc.front!!.dictation.listening); late.run(); idle(100); assertFalse(svc.front!!.dictation.listening)
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
@@ -878,7 +888,7 @@ class UiCheck {
         // a shortcut with nowhere to go says so, and Control doesn't outlive a change of panel
         idle(4500); press("Control"); press("W"); assertTrue(says("Click a text field first")); assertEquals("", svc.draft.text); idle(4100)
         press("Control"); press("Dock"); press("Keyboard"); idle(400); press("W"); assertEquals("W", svc.draft.text); press("Backspace"); idle(50)
-        press("Control"); svc.onClick!!(true); press("W"); assertEquals("W", svc.draft.text); press("Backspace"); idle(50)
+        press("Control"); svc.front!!.clicked(true); press("W"); assertEquals("W", svc.draft.text); press("Backspace"); idle(50)
         // what was said before leaving isn't there on return, and neither is an empty draft
         fun call(m: String, vararg v: Any) = MainActivity::class.java.declaredMethods.first { it.name == m && it.parameterCount == v.size }.apply { isAccessible = true }.invoke(a, *v)
         press("Dock"); press("Right"); assertTrue(says("No window")); call("onPause"); call("onResume"); idle(50); assertFalse(says("No window"))
@@ -909,7 +919,7 @@ class UiCheck {
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java))
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
-        fun beside(g: com.omarchehab.topcase.core.Gear) { svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false), g)); idle(1500) }
+        fun beside(g: com.omarchehab.topcase.core.Gear) { svc.front!!.state(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false), g)); idle(1500) }
         fun shown(d: String) = all(root).any { it.isShown && it.contentDescription == d }
         fun press(d: String) { all(root).first { it.isShown && it.contentDescription == d }.performClick(); idle(1500) }
         fun panel() = com.omarchehab.topcase.core.Panel.entries.single { shown(it.other.label) }
@@ -1003,11 +1013,11 @@ class UiCheck {
         press("Clipboard"); shot(root, "$name-clips-back"); press("Back"); assertTrue(has("Shift"))
         val fan = all(root).filterIsInstance<Fan>().single()
         // it lasts until it is turned off, in every view, however often it is looked for a monitor that isn't there
-        fun row(is_: String, not: String) { svc.onState!!.invoke(TopcaseService.State(null)); idle(3000); assertEquals(is_ == "Pointer", fan.reader); assertFalse(has(is_)); assertFalse(has(not)) }
+        fun row(is_: String, not: String) { svc.front!!.state(TopcaseService.State(null)); idle(3000); assertEquals(is_ == "Pointer", fan.reader); assertFalse(has(is_)); assertFalse(has(not)) }
         read(a, true); row("Pointer", "Reader"); read(a, false); row("Reader", "Pointer"); read(a, true); row("Pointer", "Reader")
         press("Clipboard"); row("Pointer", "Reader"); press("Back"); row("Pointer", "Reader"); press("Dock"); row("Pointer", "Reader"); press("Clipboard"); row("Pointer", "Reader"); read(a, false); row("Reader", "Pointer")
         assertTrue(has("Back")); press("Back"); row("Reader", "Pointer"); press("Keyboard"); row("Reader", "Pointer") // the list stayed, as it is another matter
-        read(a, true); svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.onState!!.invoke(TopcaseService.State(null)); assertTrue(fan.reader) // only the person ends it: not unplugging
+        read(a, true); svc.front!!.state(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.front!!.state(TopcaseService.State(null)); assertTrue(fan.reader) // only the person ends it: not unplugging
         val again = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); idle(1600); assertTrue(svc.reader); assertTrue(all(again.findViewById<ViewGroup>(android.R.id.content)).filterIsInstance<Fan>().single().reader) // nor starting anew
     }
     /** The arrow on the monitor, on light and dark, moving and scrolling. */
@@ -1352,7 +1362,7 @@ class UiCheck {
         mid(icon("Camera")).let { touch(0, it); idle(700); assertNotNull(item("Unpin")); assertNull(item("Quit")); touch(1, it) }; idle(400); a.onBackPressed(); idle(50) // not open: nothing to quit
         (field("openApps").get(svc) as com.omarchehab.topcase.core.OpenApps).see(listOf("camera", "chrome").map { com.omarchehab.topcase.core.DeskWindow(1, "app.$it", 0, 0, 900, 900) })
         // and has a bar under its icon, as in Android's taskbar
-        svc.onOpenApps!!.invoke(); idle(400); shot(root, "$name-dock-open")
+        svc.front!!.openAppsChanged(); idle(400); shot(root, "$name-dock-open")
         fun bar(n: String) = (icon(n) as ViewGroup).getChildAt(1)
         for (n in listOf("Camera", "Chrome")) { val b = bar(n); val i = icon(n); assertEquals(n, 1f, b.alpha); assertEquals("Open", i.stateDescription); assertTrue("$n: under its icon, in its row", b.y >= i.height / 2f + DockRow.ICON_DP / 2f * all(i).first { it is FrameLayout && it !== i }.scaleX * b.resources.displayMetrics.density && b.y + b.height <= i.height) }
         for (i in icons().filter { it != "Camera" && it != "Chrome" }) assertEquals(i, 0f, bar(i).alpha)
@@ -1562,7 +1572,7 @@ class UiCheck {
         svc.changeDraft(com.omarchehab.topcase.core.TextEdit("hi")); rest(); assertFalse(delivers())
         for (g in com.omarchehab.topcase.core.Gear.entries) { set("gear", g); rest(); assertEquals("$g", g.clicks, delivers()) }
         for (n in listOf("lastDesktopTouchMs", "ownMs", "openedMs")) { rest(); set(n, android.os.SystemClock.uptimeMillis()); assertFalse(n, delivers()) }
-        rest(); var armed = 1; svc.onElsewhere = { armed = 0 }; assertTrue(delivers()); assertEquals(0, armed)
+        rest(); var armed = 1; set("front", java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(TopcaseService.Front::class.java)) { _, m, _ -> if (m.name == "elsewhere") armed = 0; null }); assertTrue(delivers()); assertEquals(0, armed)
     }
 
     /** Keys on the monitor with no field there: what they act on, and how. */
