@@ -15,9 +15,10 @@ object AndroidKey {
     const val ESCAPE = 111; const val MOVE_HOME = 122; const val MOVE_END = 123
     const val PAGE_UP = 92; const val PAGE_DOWN = 93
 
-    const val META_SHIFT_ON = 0x1
-    const val META_ALT_ON = 0x2
-    const val META_CTRL_ON = 0x1000
+    // With the bit for the left key, as a keyboard sends it: a terminal looks for that one.
+    const val META_SHIFT_ON = 0x1 or 0x40
+    const val META_ALT_ON = 0x2 or 0x10
+    const val META_CTRL_ON = 0x1000 or 0x2000
 }
 
 enum class Modifier { CTRL, ALT, SHIFT }

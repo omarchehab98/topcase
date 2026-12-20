@@ -33,6 +33,10 @@ class PointerView(context: Context) : View(context) {
         setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
 
+    /** The color of scrolling, where the eyes are. */
+    var reader = false
+        set(on) { field = on; invalidate() }
+
     private var alphaLevel = 1f
     fun setDimmed(dimmed: Boolean) {
         alphaLevel = if (dimmed) 0.35f else 1f
@@ -55,9 +59,12 @@ class PointerView(context: Context) : View(context) {
         path.lineTo(w * 0.41f, h * 0.55f)
         path.lineTo(w * 0.70f, h * 0.55f)
         path.close()
+        fill.color = if (reader) READER else Color.WHITE
         fill.alpha = (255 * alphaLevel).toInt()
         outline.alpha = (255 * alphaLevel).toInt()
         canvas.drawPath(path, fill)
         canvas.drawPath(path, outline)
     }
+
+    private companion object { const val READER = 0xFF39C5CF.toInt() }
 }

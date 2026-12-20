@@ -12,10 +12,11 @@ data class Page(val window: Area, val focused: Boolean, val scrolls: List<Area>)
 
 /** Where one finger scrolls in reader mode. Pure. */
 object ScrollPicker {
-    /** The pointer's place if something there scrolls, else the middle of the page in front. [pages] go from front to back. */
+    /** The pointer's place if something there scrolls, else the middle of the largest part that scrolls: in the window it is on, or else in the one in front. [pages] go from front to back. */
     fun at(pointer: Point, pages: List<Page>): Point {
         val under = pages.firstOrNull { pointer in it.window }
         if (under != null && under.scrolls.any { pointer in it }) return pointer
+        if (under != null && under.scrolls.isNotEmpty()) return under.scrolls.maxBy { it.size }.middle
         val able = pages.filter { it.scrolls.isNotEmpty() }
         val front = able.firstOrNull { it.focused } ?: able.firstOrNull() ?: return pointer
         return front.scrolls.maxBy { it.size }.middle

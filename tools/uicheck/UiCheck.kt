@@ -427,6 +427,25 @@ class UiCheck {
         press("Back"); assertTrue(card.isShown); press("H"); idle(4500); assertEquals("H", svc.draft.text); assertTrue(card.isShown) // typed in, so it stays
         press("Backspace"); idle(50); assertFalse(card.isShown)
         press("Dock"); idle(50); assertFalse(card.isShown); press("Keyboard"); assertTrue(card.isShown)
+        // a shortcut with nowhere to go says so, and Control doesn't outlive a change of panel
+        idle(4500); press("Control"); press("W"); assertTrue(says("Click a text field first")); assertEquals("", svc.draft.text); idle(4100)
+        press("Control"); press("Dock"); press("Keyboard"); idle(400); press("W"); assertEquals("W", svc.draft.text); press("Backspace"); idle(50)
+        press("Control"); svc.onClick!!(true); press("W"); assertEquals("W", svc.draft.text); press("Backspace"); idle(50)
+        // what was said before leaving isn't there on return, and neither is an empty draft
+        fun call(m: String, vararg v: Any) = MainActivity::class.java.declaredMethods.first { it.name == m && it.parameterCount == v.size }.apply { isAccessible = true }.invoke(a, *v)
+        press("Dock"); press("Right"); assertTrue(says("No window")); call("onPause"); call("onResume"); idle(50); assertFalse(says("No window"))
+        // the clipboard borrows input focus from the monitor to see what was copied, and gives it back
+        idle(1600); call("renderState", TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false)))
+        fun takes() = a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
+        for (arrives in listOf(true, false)) {
+            call("yieldFocus", true); assertFalse(takes()); press("Clipboard"); assertTrue(takes())
+            if (arrives) { a.onWindowFocusChanged(true); assertFalse(takes()) }
+            press("Back"); assertFalse(takes())
+        }
+        call("yieldFocus", false); press("Clipboard"); a.onWindowFocusChanged(true); assertTrue(takes()); press("Back"); assertTrue(takes())
+        // without a monitor there is one answer, already at the top
+        call("renderState", TopcaseService.State(null)); press("Right"); assertTrue(says("Connect a monitor")); assertFalse(says("No window"))
+        call("renderState", TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); press("Keyboard"); idle(700)
         // empty, it is in nobody's way
         var frames = 0; val pad = root.pad as TrackpadView; val real = pad.onPadFrame; pad.onPadFrame = { frames++; real?.invoke(it) }
         val at = IntArray(2).also(card::getLocationInWindow); val t = android.os.SystemClock.uptimeMillis()
@@ -515,6 +534,18 @@ class UiCheck {
         assertTrue(has("Back")); press("Back"); row("Reader", "Pointer"); press("Keyboard"); row("Reader", "Pointer") // the list stayed, as it is another matter
         press("Reader"); svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.onState!!.invoke(TopcaseService.State(null)); assertTrue(fan.reader) // only the person ends it: not unplugging
         val again = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); idle(1600); assertTrue(svc.reader); assertTrue(all(again.findViewById<ViewGroup>(android.R.id.content)).any { it.isShown && it.contentDescription == "Pointer" }) // nor starting anew
+    }
+    /** The arrow on the monitor, on light and dark, moving and scrolling. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun pointer() {
+        val b = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888); val c = Canvas(b)
+        val colors = listOf(Color.WHITE, Color.parseColor("#0D1117")).flatMapIndexed { row, ground -> listOf(false, true).mapIndexed { column, reads ->
+            c.drawRect(column * 200f, row * 200f, column * 200f + 200, row * 200f + 200, Paint().apply { color = ground })
+            val v = PointerView(RuntimeEnvironment.getApplication()).apply { reader = reads; measure(0, 0); layout(0, 0, measuredWidth, measuredHeight) }
+            c.save(); c.translate(column * 200f + 40, row * 200f + 40); c.scale(2.5f, 2.5f); v.draw(c); c.restore()
+            b.getPixel(column * 200 + 40 + (v.width * 2.5f * 0.2f).toInt(), row * 200 + 40 + (v.height * 2.5f * 0.4f).toInt())
+        } }
+        File(System.getenv("UICHECK_OUT"), "pointer.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertEquals(colors[0], colors[2]); assertEquals(colors[1], colors[3]); assertTrue(colors[0] != colors[1])
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockWhileReading() {
         val app = RuntimeEnvironment.getApplication(); val pm = Shadows.shadowOf(app.packageManager)

@@ -56,7 +56,7 @@ tools/uicheck/run.sh                                  # draws every screen, no p
 ```
 
 [Feedback and ideas](https://github.com/omarchehab98/topcase/issues) are as welcome as code. Start with the [vision](docs/VISION.md), which
-decides what belongs, then [architecture](ARCHITECTURE.md), [language](docs/LANGUAGE.md) and [usage data](docs/USAGE_DATA.md).
+decides what belongs, and the [scenarios](docs/SCENARIOS.md) it is tested on, then [architecture](ARCHITECTURE.md), [language](docs/LANGUAGE.md) and [usage data](docs/USAGE_DATA.md).
 [AGENTS.md](AGENTS.md) is for coding agents, and not bad for people.
 
 ## Credits

@@ -19,7 +19,7 @@ anything anywhere.** Nor does it hand what you say to anything that can.
 |---|---|---|
 | Dock and settings | The app's private storage, left out of backups | You uninstall |
 | How often you open each app from Topcase, and for what kind of thing you searched, e.g. mail. Never what you typed | The same | It fades by half each month, and goes with the app when you uninstall that |
-| Text you copied, with Topcase or while its clipboard is open, and what you type or say before choosing a text field | Memory only: the last 20 texts, up to 20 MB together. Password fields are skipped | Topcase stops |
+| Text you copied with Topcase, whatever was copied last when you open its clipboard or while that is open, and what you type or say before choosing a text field | Memory only: the last 20 texts, up to 20 MB together. Password fields are skipped | Topcase stops |
 | A trace of use, **off unless you turn it on** | The app's private storage | You delete it in the menu |
 
 A trace holds where your fingers went on the trackpad and what Topcase made of it, down to how wide a window got when you pressed its button. It holds nothing from the screen: no text,

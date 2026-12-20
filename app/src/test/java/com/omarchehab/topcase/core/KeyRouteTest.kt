@@ -54,4 +54,11 @@ class KeyRouteTest {
         expect(KeyAct.PRESS, press(AndroidKey.ENTER), NOTHING, waits = true)
         expect(KeyAct.FIELD, letter, FIELD, waits = true)
     }
+
+    @Test fun `in Termux, Control and V paste, and with Alt it is the plain key`() {
+        val both = setOf(Modifier.CTRL, Modifier.ALT)
+        assertEquals(Key.Shortcut('v', both), Key.Shortcut('v', control).inTermux)
+        assertEquals(Key.Shortcut('v', control), Key.Shortcut('v', both).inTermux)
+        for (k in listOf(Key.Shortcut('c', control), Key.Shortcut('v', setOf(Modifier.ALT)))) assertEquals(k, k.inTermux)
+    }
 }

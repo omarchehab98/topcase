@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.21
+We shadowed a finger for a day. It had feedback. 🕵️
+Window buttons now wait for the app you just opened, and the second window takes the room the first one left. Enter no longer presses "Send" in the app next door. Shift+Enter starts a new line. Dictation leaves the rest of your page alone. In reader mode the pointer turns teal, so you know. And when something can't be done, your phone says so instead of hoping you won't notice.
+Growth is listening. Mostly to one finger.
+
 ## 1.20
 Reader mode has accepted a permanent position. It used to wander off whenever you opened the clipboard, changed views or simply waited a few seconds. Now it stays until you, personally, let it go. Same four buttons, one shared brain, every view. 📖
 

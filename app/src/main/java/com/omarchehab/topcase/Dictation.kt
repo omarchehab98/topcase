@@ -35,7 +35,7 @@ class Dictation(
     fun start() {
         if (active) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            onProblem("This phone can't dictate without the internet")
+            onProblem("This phone can't dictate offline")
             return
         }
         val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -106,12 +106,12 @@ class Dictation(
             cancel()
             if (wasStopping) return
             when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> Unit // silence
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> onProblem("Stopped listening") // silence
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) download()
-                    onProblem("Getting your language ready. Try again in a minute")
+                    onProblem("Getting your language. Try in a minute")
                 }
-                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> onProblem("This phone can't dictate your language without the internet")
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> onProblem("Can't dictate your language offline")
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onProblem("Microphone permission is off")
                 else -> onProblem("Dictation stopped")
             }

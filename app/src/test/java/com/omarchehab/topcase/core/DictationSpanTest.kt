@@ -29,4 +29,11 @@ class DictationSpanTest {
         assertEquals(r("abc", 3), DictationSpan("abc", 99).render(" "))
         assertEquals(r("x abc", 1), DictationSpan("abc", -1).render("x"))
     }
+
+    @Test fun aRevisionTouchesOnlyWhatChanged() {
+        assertEquals(Revision(0, " world"), Revision.of("hello", "hello world"))
+        assertEquals(Revision(2, "ir"), Revision.of("over there", "over their"))
+        assertEquals(Revision(0, ""), Revision.of("same", "same"))
+        assertEquals(Revision(2, "\uD83D\uDE02"), Revision.of("\uD83D\uDE00", "\uD83D\uDE02")) // a pair goes whole
+    }
 }

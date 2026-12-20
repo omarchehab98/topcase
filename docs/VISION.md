@@ -52,7 +52,7 @@ it is wide; on a control it gathers, and bursts on release.
 - Started on a control: the control gives a little and presses on release. Sliding off lets it go for good.
 
 **Haptics.** A buzz marks a moment that matters, and different actions feel different: one tap for a click, two for a
-right click. Anything continuous is silent.
+right click. What can't be done is refused the same way everywhere, so silence never has to be read as an answer. Anything continuous is silent.
 
 **Parts.** Colors live in `Look.kt`. Words on the pad are printed on it and don't take touches. A new control is an
 icon or a word, muted until it is on.
@@ -79,7 +79,7 @@ a tap or stroke that comes at once is the trackpad's, as if they weren't there (
 expects of any app: that is the default for a new view, not something to add to it.
 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Scrolling" in place
-of "Moving the pointer". A mode lasts until the person ends it: never by itself, whatever else they open, close or unplug. A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
+of "Moving the pointer", and the pointer itself is teal. A mode lasts until the person ends it: never by itself, whatever else they open, close or unplug. A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 
 **The clipboard** is a list, the one used last on top, each with its number, which it keeps in a search. Nothing is hidden behind
 anything: a person finds by looking, and has to know how far there is to look. Copy, cut and paste are Control with C, X and V, as anywhere.
@@ -100,8 +100,8 @@ rest of the Dock is filled with recent apps, smaller in a frame. An unpinned app
 dragging; only recent apps move by themselves. All apps open over the whole screen, and the Dock comes back for one that is held, to drop it
 onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. What gets opened rises; what was typed is never kept.
 Holding an icon opens its actions, and moving on
-drags it instead, so one gesture serves both. Pressing a window button again takes the next width: half, a third, two
-thirds at the sides; full screen, two thirds, a third in the center. Window lists stay out until daily use asks for them.
+drags it instead, so one gesture serves both. A window button puts the app just opened, or else the one in front, at that side, in the room
+its neighbor leaves, or half. Pressing it again takes the next width: half, a third, two thirds at the sides; full screen, two thirds, a third in the center. Window lists stay out until daily use asks for them.
 
 The two are one material. Pressing the switch sends a wave from the finger: icons and buttons come apart into keys, or
 gather again, lit as it passes. It takes a third of a second, never makes anyone wait, and turns round when pressed again.

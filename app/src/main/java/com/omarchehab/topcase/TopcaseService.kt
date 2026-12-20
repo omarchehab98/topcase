@@ -48,6 +48,7 @@ import com.omarchehab.topcase.core.KeysGoTo
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.Place
+import com.omarchehab.topcase.core.Revision
 import com.omarchehab.topcase.core.ScrollPicker
 import com.omarchehab.topcase.core.TextEdit
 import com.omarchehab.topcase.core.WindowPicker
@@ -124,6 +125,8 @@ class TopcaseService : AccessibilityService() {
         sink = AccessibilityInputSink(this, overlay)
         pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { onClick?.invoke(it) }
+        pipeline.onDrag = { onDrag?.invoke() }
+        gestures.dragReachPx = DRAG_REACH_DP * resources.displayMetrics.density
         pipeline.scrollFrom = { p -> page?.takeIf { reader && it.first == p }?.second ?: p }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
@@ -153,8 +156,16 @@ class TopcaseService : AccessibilityService() {
     /** A click reached the monitor: left if true, right if false. */
     var onClick: ((Boolean) -> Unit)? = null
 
+    /** Something on the monitor was picked up. */
+    var onDrag: (() -> Unit)? = null
+
+    /** Something was asked for that couldn't be done. */
+    var onRefused: (() -> Unit)? = null
+
     /** One finger scrolls and two move the pointer. */
-    var reader by gestures::reader
+    var reader: Boolean
+        get() = gestures.reader
+        set(on) { gestures.reader = on; if (::overlay.isInitialized) overlay.setReader(on) }
 
     /** For a place of the pointer, where to scroll from there. */
     private var page: Pair<com.omarchehab.topcase.core.Point, com.omarchehab.topcase.core.Point>? = null
@@ -177,8 +188,11 @@ class TopcaseService : AccessibilityService() {
     /** Called on the main thread (touch events). Runs the whole pipeline inline. */
     fun submitPadFrame(frame: PadFrame) {
         val displayId = targetDisplayId
-        if (displayId == INVALID) return
-        if (frame.phase == PadPhase.DOWN) monitorKeys.stop()
+        if (displayId == INVALID) {
+            if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) onRefused?.invoke()
+            return
+        }
+        if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting() }
         for (action in gestures.onFrame(frame)) {
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
@@ -187,7 +201,6 @@ class TopcaseService : AccessibilityService() {
             if (clicks || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
             if (clicks) {
                 manualInput()
-                if (watching) runCatching { takeSelection(pointer.positionFor(displayId)) }
                 followFocus = false
                 lastClick = pointer.positionFor(displayId)
                 clickedMs = SystemClock.uptimeMillis()
@@ -218,11 +231,42 @@ class TopcaseService : AccessibilityService() {
 
     private val windows by lazy { DesktopWindows(this, { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) }, { looker.post(it) }) { place, asked, got -> usage.note(place.name.lowercase(), asked, got) } }
 
-    /** Moves the monitor's front window, or takes it to its next width there. Returns whether there was one. */
-    fun placeWindow(place: Place): Boolean {
-        val display = findMonitor() ?: return false
+    // An app takes a moment to come to the front. A window button pressed in that moment is for it.
+    private var opened: String? = null
+    private var openedMs = 0L
+    private var waiting: Runnable? = null
+    private val pressed = ArrayList<Place>()
+
+    /** A touch on the trackpad is about what is there now. */
+    private fun stopWaiting() {
+        waiting?.let(main::removeCallbacks)
+        waiting = null
+        pressed.clear()
+        opened = null
+    }
+
+    /** Moves the monitor's front window, or takes it to its next width there. [done] gets whether there was one. */
+    fun placeWindow(place: Place, done: (Boolean) -> Unit) {
+        if (findMonitor() == null) return done(false)
         leaveClickedField()
-        return windows.place(display, place)
+        pressed += place
+        if (waiting != null) return
+        if (SystemClock.uptimeMillis() - openedMs > OPENS_MS) opened = null // it never came
+        fun look() {
+            waiting = null
+            val late = SystemClock.uptimeMillis() - openedMs > OPENS_MS
+            val display = findMonitor()
+            val there = display != null && windows.meant(display.id, opened) != null
+            if (display != null && !there && opened != null && !late) {
+                waiting = Runnable { look() }.also { main.postDelayed(it, OPENS_LOOK_MS) }
+                return
+            }
+            val last = pressed.last()
+            val presses = pressed.takeLastWhile { it == last }.size
+            stopWaiting()
+            done(display != null && there && windows.place(display, last, presses))
+        }
+        look()
     }
 
     private val openApps = OpenApps()
@@ -280,6 +324,9 @@ class TopcaseService : AccessibilityService() {
         return try {
             startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle())
             leaveClickedField()
+            stopWaiting()
+            opened = component.packageName
+            openedMs = SystemClock.uptimeMillis()
             true
         } catch (e: RuntimeException) { // uninstalled, or not allowed on that display
             Log.e("TopcaseDock", "can't open an app: ${e.javaClass.simpleName}")
@@ -382,6 +429,8 @@ class TopcaseService : AccessibilityService() {
             if (writesDraft) {
                 draft.say(words, final)
                 onDraft?.invoke()
+            } else if (span == null && speakDirectly(n, words)) {
+                // written
             } else if (n != null) {
                 val s = span ?: run {
                     refreshIfStale(n)
@@ -395,7 +444,49 @@ class TopcaseService : AccessibilityService() {
                 commitText("$words ") // e.g. a terminal, which has no text to revise
             }
         }
-        if (final) { span = null; draft.endUtterance() }
+        if (final) { span = null; spoken = null; draft.endUtterance() }
+    }
+
+    /** What this utterance has put right before the caret so far, and what its field held before. */
+    private class Spoken(val text: String, val was: String?)
+    private var spoken: Spoken? = null
+
+    /**
+     * Only the end of the last guess that changed is taken back, so mentions and formatting in the rest of the field
+     * stay. Returns false where that isn't possible.
+     */
+    private fun speakDirectly(n: AccessibilityNodeInfo?, words: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || inputType() == InputType.TYPE_NULL) return false
+        val so = spoken
+        if (so == null && !canTypeDirectly(n)) return false
+        val ic = inputConnection() ?: return so != null
+        val around = ic.getSurroundingText(maxOf(so?.text?.length ?: 0, 1), 1, 0) ?: return so != null
+        val before = around.text.take(around.selectionStart)
+        val said = words.trim()
+        if (so == null) {
+            val text = DictationSpan.lead(before, said) + said + DictationSpan.trail(said, around.text.drop(around.selectionEnd))
+            n?.refresh()
+            spoken = Spoken(text, n?.takeUnless { it.isPassword }?.let(::currentText))
+            ic.commitText(text, 1, null)
+        } else {
+            val lead = so.text.takeWhile(Char::isWhitespace)
+            val trail = so.text.takeLastWhile(Char::isWhitespace)
+            val next = Revision.of(so.text, lead + said + trail)
+            if (before.toString().replace('\u00A0', ' ') != so.text) { // a web page keeps some spaces as hard ones
+                n?.refresh()
+                if (n != null && so.was != null && currentText(n) == so.was) { // nothing ever arrived
+                    direct[n.packageName?.toString()] = false
+                    spoken = null
+                    return false
+                }
+                if (next.delete > 0) return true // the app changed it, so there is no telling what to take back
+            }
+            if (next.delete > 0) ic.deleteSurroundingText(next.delete, 0)
+            if (next.insert.isNotEmpty()) ic.commitText(next.insert, 1, null)
+            spoken = Spoken(lead + said + trail, so.was)
+        }
+        stale = true
+        return true
     }
 
     // ---- the draft ----
@@ -481,6 +572,7 @@ class TopcaseService : AccessibilityService() {
 
     private fun manualInput() {
         span = null
+        spoken = null
         draft.endUtterance()
         onManualInput?.invoke()
     }
@@ -575,12 +667,12 @@ class TopcaseService : AccessibilityService() {
         else -> KeysGoTo.NOTHING
     }
 
-    /** Returns false if a field should have taken the text and didn't. */
+    /** Returns false if it didn't work: a field should have taken the text, or nothing is selected to copy. */
     fun act(act: KeyAct, key: Key): Boolean {
         when (act) {
             KeyAct.FIELD -> return toField(key)
             KeyAct.LEAVE_DRAFT -> { manualInput(); leaveDraft() }
-            KeyAct.COPY -> selection()?.let { rememberSelection(it); it.performAction(AccessibilityNodeInfo.ACTION_COPY) }
+            KeyAct.COPY -> return copySelection()
             KeyAct.DRAFT, KeyAct.NOTHING -> Unit
             else -> {
                 manualInput()
@@ -696,12 +788,32 @@ class TopcaseService : AccessibilityService() {
             if (sendKey(keyCode, modifiers)) return@postDelayed
             val edit = (key as? Key.Shortcut)?.edit
             if (edit != null && targetField() != null) editAction(edit)
-            else act(KeyRoute.of(key, KeysGoTo.NOTHING, draftWaits = false), key)
+            else {
+                val instead = KeyRoute.of(key, KeysGoTo.NOTHING, draftWaits = false)
+                if (instead == KeyAct.NOTHING && key is Key.Shortcut || !act(instead, key)) onRefused?.invoke()
+            }
         }, IME_ENTER_RETRY_MS)
     }
 
+    /** Copies what is selected outside a field. Returns false if nothing is. */
+    private fun copySelection(): Boolean {
+        val n = selection() ?: return false
+        rememberSelection(n)
+        return n.performAction(AccessibilityNodeInfo.ACTION_COPY)
+    }
+
+    private fun hasSelection(n: AccessibilityNodeInfo?): Boolean {
+        n?.refresh()
+        return n != null && n.textSelectionStart >= 0 && n.textSelectionStart != n.textSelectionEnd
+    }
+
     /** Press the key that types the character, e.g. for CTRL+C. */
-    private fun pressChar(key: Key.Shortcut) {
+    private fun pressChar(asked: Key.Shortcut) {
+        val terminal = inputConnection() != null && inputType() == InputType.TYPE_NULL
+        val key = if (terminal && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            inputMethod?.currentInputEditorInfo?.packageName == TERMUX) asked.inTermux else asked
+        // The field clicked last still has the keys, but the selection may since be somewhere else.
+        if (!terminal && key.edit == Edit.COPY && !hasSelection(targetField()) && copySelection()) return
         if (key.modifiers == setOf(Modifier.CTRL) && key.char.lowercaseChar() in "cx") targetField()?.let(::rememberSelection)
         val press = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(charArrayOf(key.char))
             ?.firstOrNull { it.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(it.keyCode) } ?: return
@@ -739,23 +851,15 @@ class TopcaseService : AccessibilityService() {
 
     /** Click a send/submit button sitting on the same row as [field] (a chat composer / search bar). */
     private fun clickSubmitNear(field: AccessibilityNodeInfo): Boolean {
-        val displayId = targetDisplayId
-        if (displayId == INVALID) return false
         val fieldRect = Rect().also { field.getBoundsInScreen(it) }
-        val all = windowsOnAllDisplays
-        for (i in 0 until all.size()) {
-            if (all.keyAt(i) != displayId) continue
-            for (w in all.valueAt(i)) {
-                val hit = w.root?.let { findSubmitNear(it, fieldRect) }
-                if (hit != null) return hit.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            }
-        }
-        return false
+        // In its own window only: the app beside it may have a "Send" on the same row.
+        val window = windowsOnAllDisplays.get(targetDisplayId).orEmpty().firstOrNull { it.id == field.windowId }
+        return window?.root?.let { findSubmitNear(it, fieldRect) }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
     /** A visible, clickable Send/Search/Go control that overlaps [fieldRect]'s row and sits right of it. */
     private fun findSubmitNear(node: AccessibilityNodeInfo, fieldRect: Rect): AccessibilityNodeInfo? {
-        if (node.isClickable && node.isVisibleToUser) {
+        if (node.isClickable && node.isEnabled && node.isVisibleToUser) {
             val label = (node.contentDescription ?: node.text)?.toString()?.trim()?.lowercase()
             if (label != null && label.length <= 14 &&
                 SUBMIT_HINTS.any { label == it || label.startsWith("$it ") }
@@ -832,7 +936,7 @@ class TopcaseService : AccessibilityService() {
     }
 
     private var watching = false
-    private var taken: String? = null
+    private var taken: Pair<String, Long>? = null
     private val takeClip = ClipboardManager.OnPrimaryClipChangedListener(::takeCopied)
 
     /** What the phone's clipboard holds, if Android lets Topcase see it now: it has to have input focus. Once, so it can be removed. */
@@ -841,20 +945,8 @@ class TopcaseService : AccessibilityService() {
         val about = clipboard.primaryClipDescription ?: return
         if (about.extras?.getBoolean(SENSITIVE) == true) return
         val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: return
-        if (text != taken) { taken = text; clips.add(text) }
-    }
-
-    /** A click on an app's own "Copy" or "Cut" at [p] takes what is selected there, since Android won't tell what was copied. */
-    private fun takeSelection(p: com.omarchehab.topcase.core.Point) {
-        val words = listOf(getString(android.R.string.copy), getString(android.R.string.cut))
-        val at = Rect()
-        fun isOn(n: AccessibilityNodeInfo, word: String) = (n.text ?: n.contentDescription)?.toString().equals(word, ignoreCase = true) &&
-            at.also(n::getBoundsInScreen).contains(p.x.toInt(), p.y.toInt())
-        val hit = windowsOnAllDisplays.get(targetDisplayId).orEmpty().any { w ->
-            val root = w.root
-            root != null && words.any { word -> root.findAccessibilityNodeInfosByText(word).any { isOn(it, word) } }
-        }
-        if (hit) (selection() ?: targetField())?.let(::rememberSelection)
+        val copy = text to about.timestamp // the same words copied again are the latest again
+        if (copy != taken) { taken = copy; clips.add(text) }
     }
 
     /** The last text copied. Android tells only while Topcase has input focus; otherwise, the last through Topcase. */
@@ -904,8 +996,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Whatever has input focus on the monitor, editable or not. */
     private fun focusedNode(): AccessibilityNodeInfo? =
-        windowsOnAllDisplays.get(targetDisplayId).orEmpty()
-            .firstNotNullOfOrNull { it.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+        windowsOnAllDisplays.get(targetDisplayId).orEmpty().focusInUse()
 
     /** Deepest editable node whose on-screen bounds contain (x, y). */
     private fun editableAtPoint(node: AccessibilityNodeInfo, x: Int, y: Int): AccessibilityNodeInfo? {
@@ -979,6 +1070,10 @@ class TopcaseService : AccessibilityService() {
         private const val CONNECT_MS = 250L
         private const val FIELD_MS = 400L
         private const val LOOK_MS = 200L
+        private const val DRAG_REACH_DP = 48
+        private const val OPENS_MS = 3000L
+        private const val OPENS_LOOK_MS = 100L
+        private const val TERMUX = "com.termux"
         private const val CLOSE_RETRY_MS = 200L
         private const val CLOSE_TRIES = 15
         private const val PROVE_MS = 600L

@@ -109,4 +109,22 @@ class TilingTest {
         assertFalse(tiling.isJoined(left, listOf(left), LEFT))
         assertTrue(tiling.isJoined(at(1280, w), listOf(left.copy(id = 2)), RIGHT))
     }
+
+    @Test fun `a side takes the room its neighbor leaves`() {
+        val here = at(0, w)
+        fun beside(left: Int, right: Int, place: Place) = tiling.next(here, place, listOf(here, at(left, right).copy(id = 2)))
+        assertEquals(THIRD, beside(0, 1706, RIGHT)); assertEquals(THIRD, beside(853, w, LEFT))
+        assertEquals(TWO_THIRDS, beside(0, 853, RIGHT)); assertEquals(HALF, beside(0, 1280, RIGHT))
+        assertEquals(HALF, beside(0, 1706, LEFT)) // it is at this side itself
+        assertEquals(TWO_THIRDS, beside(0, 1706, CENTER)) // the center goes on as ever
+        assertEquals(HALF, tiling.next(here, RIGHT, listOf(here, at(0, 1706, 300, 900).copy(id = 2)))) // it floats
+        assertEquals(HALF, tiling.next(here, RIGHT, listOf(here, at(0, w).copy(id = 2), at(0, 1706).copy(id = 3)))) // out of sight
+    }
+
+    @Test fun `every press counts`() {
+        val beside = listOf(at(0, 1706).copy(id = 2))
+        assertEquals(listOf(HALF, THIRD, TWO_THIRDS, HALF), (1..4).map { tiling.next(at(500, 1900, 300, 1500), LEFT, presses = it) })
+        assertEquals(listOf(THIRD, TWO_THIRDS, HALF), (1..3).map { tiling.next(at(0, w), RIGHT, beside, it) })
+        assertEquals(TWO_THIRDS, tiling.next(at(0, 1280), LEFT, presses = 2))
+    }
 }

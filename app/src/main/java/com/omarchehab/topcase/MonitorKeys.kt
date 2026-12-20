@@ -64,7 +64,7 @@ class MonitorKeys(
 
     private fun windows(d: Desk) = service.windowsOnAllDisplays.get(d.displayId).orEmpty()
 
-    private fun focusedNode(d: Desk) = windows(d).firstNotNullOfOrNull { it.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+    private fun focusedNode(d: Desk) = windows(d).focusInUse()
 
     /** Runs [then] with input focus on the monitor. Only a touch moves it there, so this makes one that clicks nothing. */
     private fun focused(d: Desk, then: () -> Unit) {
@@ -96,8 +96,7 @@ class MonitorKeys(
 
     /** Tab. Android has no action for it, so this goes through what can take focus in the order it is laid out. */
     private fun moveFocus(d: Desk, forward: Boolean) {
-        val all = windows(d)
-        val root = (all.firstOrNull { it.isFocused } ?: all.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION })?.root ?: return
+        val root = windows(d).inUse()?.root ?: return
         val stops = ArrayList<AccessibilityNodeInfo>()
         each(root) { if (it.isFocusable && it.isEnabled && it.isVisibleToUser && it.className != WEB_VIEW) stops += it }
         if (stops.isEmpty()) return

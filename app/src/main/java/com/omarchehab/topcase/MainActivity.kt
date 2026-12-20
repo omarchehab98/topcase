@@ -165,6 +165,9 @@ class MainActivity : Activity() {
         super.onPause()
         resumed = false
         dictation.cancel()
+        disarm()
+        endTold.run(); endOffer.run() // or they would still be there on return
+        lent = false
         yieldFocus(false)
         applyKeyboardPolicy()
         closeMenu()
@@ -216,9 +219,28 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) service?.takeCopied()
+        if (hasFocus) { service?.takeCopied(); giveBack() }
         // A recent desktop touch tells this apart from losing focus to the notification shade.
         if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) yieldFocus(true)
+    }
+
+    // Android lets only the app with input focus see what was copied. So as the clipboard opens, Topcase borrows it from
+    // the monitor, looks, and gives it back.
+    private var lent = false
+    private var gaveBackMs = 0L
+
+    private fun borrowFocus() {
+        if (!yieldingFocus || state?.monitor == null) return
+        lent = true
+        yieldFocus(false)
+    }
+
+    private fun giveBack() {
+        if (!lent) return
+        lent = false
+        if (state?.monitor == null) return
+        yieldFocus(true)
+        gaveBackMs = SystemClock.uptimeMillis()
     }
 
     private fun yieldFocus(yield: Boolean) {
@@ -269,6 +291,7 @@ class MainActivity : Activity() {
     /** In a wave from [x], [y], where the finger is. */
     private fun change(next: Panel, x: Float, y: Float) {
         finder?.close()
+        disarm()
         val turns = next != panel
         on(Screen.Event.Show(next))
         refreshPanel()
@@ -294,13 +317,13 @@ class MainActivity : Activity() {
         val typed = keyboardPanel.visibility == View.VISIBLE
         val opens = f.isOpen && finder == null
         morph.finish()
-        if (f === clipList) { if (f.isOpen) service?.watchClips { clipList.fill() } else service?.watchClips(null) }
+        if (f === clipList) { if (f.isOpen) { service?.watchClips { clipList.fill() }; borrowFocus() } else { service?.watchClips(null); giveBack() } }
         dockPanel.menu.close()
         val was = finder
         if (was !== f || !f.isOpen) endDictation() // what is said next is for somewhere else
         on(if (f.isOpen) Screen.Event.Opened(kind(f), f.typing) else Screen.Event.Closed(kind(f)))
         if (was !== f) was?.close()
-        word = null; armed.clear(); refreshModifiers()
+        word = null; disarm()
         if (page != LETTERS && (f.isOpen || panel == Panel.KEYBOARD)) { page = LETTERS; populateRows() } // the Dock is made of the keys there are
         if (f.typing) { shift.reset(); refreshShift() } else autoShift()
         keyboardPanel.visibility = if (screen.keys) View.VISIBLE else View.GONE
@@ -336,7 +359,9 @@ class MainActivity : Activity() {
                 applyReader()
                 applyKeyboardPolicy()
                 guardTop()
-                svc.onClick = { root.clicked(it) }
+                svc.onClick = { root.clicked(it); disarm() }
+                svc.onDrag = { root.clicked(left = true) }
+                svc.onRefused = { refuse() }
                 svc.onState = { renderState(it) }
             }
         }
@@ -506,10 +531,16 @@ class MainActivity : Activity() {
             return
         }
         val act = svc.actFor(key)
-        if (act == KeyAct.DRAFT || (!svc.act(act, key) && key is Key.Text)) {
-            svc.useDraft()
-            draftCard.type(key)
-            if (svc.draft.isEmpty) svc.clearDraft() // e.g. nothing to paste
+        val done = act != KeyAct.DRAFT && svc.act(act, key)
+        when {
+            act == KeyAct.DRAFT || !done && key is Key.Text -> {
+                svc.useDraft()
+                draftCard.type(key)
+                if (svc.draft.isEmpty) svc.clearDraft() // e.g. nothing to paste
+            }
+            act == KeyAct.COPY && !done -> tell(R.drawable.ic_text, "Nothing selected")
+            act == KeyAct.NOTHING && key is Key.Shortcut -> tell(R.drawable.ic_text, "Click a text field first")
+            act == KeyAct.NOTHING && key is Key.Press && !key.repeat -> refuse()
         }
     }
 
@@ -561,8 +592,8 @@ class MainActivity : Activity() {
         if (toFinder) { typedIn?.press(keyCode, repeat); return }
         if (!repeat) {
             heldModifiers = takeModifiers()
-            if (shift.chosen && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
-                heldModifiers = heldModifiers + Modifier.SHIFT // e.g. shift+arrow selects
+            if (shift.chosen && keyCode != AndroidKey.DEL && !(keyCode == AndroidKey.ENTER && shift.locked)) {
+                heldModifiers = heldModifiers + Modifier.SHIFT // e.g. shift+arrow selects, and shift+enter starts a line
                 shift.used(); refreshShift()
             }
             word = word?.takeIf { keyCode == AndroidKey.DEL && heldModifiers.isEmpty() && it.any(Char::isLetter) }?.dropLast(1)
@@ -579,6 +610,9 @@ class MainActivity : Activity() {
 
     /** CTRL and ALT apply to one key, then switch off. */
     private fun takeModifiers(): Set<Modifier> = armed.toSet().also { armed.clear(); refreshModifiers() }
+
+    /** The work has moved on, so a letter typed later is a letter: with Control still on, a W would close a tab. */
+    private fun disarm() { if (armed.isNotEmpty()) takeModifiers() }
 
     private fun toggleModifier(m: Modifier) {
         if (!armed.remove(m)) armed.add(m)
@@ -626,8 +660,10 @@ class MainActivity : Activity() {
 
     private fun paste(clip: String) {
         clipList.close()
-        type(Key.Text(clip))
-        autoShift()
+        // The field has only just got the keys back if the clipboard was open for a moment.
+        val wait = gaveBackMs + CONNECT_MS - SystemClock.uptimeMillis()
+        val put = { type(Key.Text(clip)); autoShift() }
+        if (wait > 0) handler.postDelayed(put, wait) else put()
         service?.clips?.add(clip) // used last, so first
     }
 
@@ -1003,17 +1039,21 @@ class MainActivity : Activity() {
     private fun buildDockPanel(header: Header = Header(Panel.DOCK)) = DockPanel(
         this, root, catalog, prefs,
         onOpen = { id ->
-            val opened = service?.openApp(id) == true
-            if (!opened) { if (service?.hasMonitor == true) tell(R.drawable.ic_apps, "Couldn't open") else tell(R.drawable.ic_monitor, "Connect a monitor") }
+            disarm()
+            val opened = !nowhere() && service?.openApp(id) == true
+            if (!opened && service?.hasMonitor == true) tell(R.drawable.ic_apps, "Couldn't open")
             opened
         },
         isOpen = { service?.isOpen(it) == true },
-        onQuit = { id -> service?.quitApp(id) { if (!it) tell(R.drawable.ic_apps, "Couldn't quit") } },
-        onPlace = { place, icon -> if (service?.placeWindow(place) == true) say(icon, "Again for another width") else tell(icon, "No window") },
+        onQuit = { id -> if (!nowhere()) service?.quitApp(id) { if (!it) tell(R.drawable.ic_apps, "Couldn't quit") } },
+        onPlace = { place, icon -> if (!nowhere()) service?.placeWindow(place) { if (it) say(icon, "Again for another width") else tell(icon, "No window") } ?: tell(icon, "No window") },
         onFinder = ::finderChanged,
         onFull = ::refuse,
         header = header,
     )
+
+    /** Without a monitor every press gets the same answer. Why is already said at the top, and stays there. */
+    private fun nowhere() = (state?.monitor == null && service?.hasMonitor != true).also { if (it) refuse() }
 
     /** The panels differ in height, so the switch moves away as it is pressed. For a moment its old place still works. */
     private fun switchAt(pressed: View, to: Panel) {
@@ -1193,7 +1233,8 @@ class MainActivity : Activity() {
         const val TOOLBAR_DP = 40
         const val KEYS_DP = 5f * KEY_DP + 2 * SMALL_KEY_DP + 7 * KEY_GAP_DP + TOOLBAR_DP
         const val PANEL_DP = KEYS_DP + 20
-        const val AGAIN_MS = 700L
+        const val AGAIN_MS = 350L // a second press comes sooner; later ones are for the key that is there now
+        const val CONNECT_MS = 400L
         const val DRAFT_GAP_DP = 8
         const val DRAFT_MS = 260L
         const val TOLD_MS = 4000L

@@ -26,4 +26,10 @@ class ScrollPickerTest {
         assertEquals(Point(5f, 5f), at(5f, 5f))
         assertEquals(Point(5f, 5f), at(5f, 5f, bar))
     }
+
+    @Test fun `on a header, the window under it scrolls and not the one in use`() {
+        val beside = Page(Area(1000, 0, 2000, 900), focused = false, listOf(Area(1000, 100, 2000, 900)))
+        assertEquals(Point(1500f, 500f), at(1200f, 30f, front, beside))
+        assertEquals(Point(650f, 500f), at(500f, 30f, beside, front))
+    }
 }

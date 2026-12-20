@@ -60,7 +60,8 @@ class DraftCard(
     var between: Pair<Int, Int>? = null
 
     /** There is nothing in it to touch, so a finger there is on what is behind it. */
-    val untouchable get() = !clearable
+    var untouchable = true
+        private set
 
     override fun dispatchTouchEvent(e: MotionEvent) =
         if (e.actionMasked == MotionEvent.ACTION_DOWN && untouchable) false else super.dispatchTouchEvent(e)
@@ -70,7 +71,8 @@ class DraftCard(
         val shown = draft.text.isNotEmpty() || listening || offered
         if (shown && visibility == GONE) { alpha = 0f; ObjectAnimator.ofFloat(this, View.ALPHA, 1f).setDuration(APPEAR_MS).start() }
         visibility = if (shown) VISIBLE else GONE
-        clearable = draft.text.isNotEmpty() || listening
+        untouchable = draft.text.isEmpty() && !listening
+        clearable = draft.text.isNotEmpty() && !listening // it is next to the button that stops, and can't be undone
         showing = true
         field.isEnabled = draft.text.isNotEmpty()
         if (inUse != field.isFocused) if (inUse) field.requestFocus() else field.clearFocus()

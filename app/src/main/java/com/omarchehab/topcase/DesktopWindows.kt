@@ -33,27 +33,45 @@ class DesktopWindows(
     private val main = Handler(Looper.getMainLooper())
     private var move: Move? = null
 
-    /** Returns whether there was a window to move. */
-    fun place(monitor: DisplayInfo, place: Place): Boolean {
+    /** The window in front, or of the app just [opened] once it is. */
+    fun meant(displayId: Int, opened: String?) = WindowPicker.meant(on(displayId), opened)
+
+    /** Goes straight to where this many [presses] lead. Returns whether there was a window to move. */
+    fun place(monitor: DisplayInfo, place: Place, presses: Int = 1): Boolean {
         val now = move
-        if (now != null && SystemClock.uptimeMillis() - now.startedMs < STALE_MS) { now.then = place; return true }
+        if (now != null && SystemClock.uptimeMillis() - now.startedMs < STALE_MS) { now.press(place, presses); return true }
         val windows = WindowPicker.titled(on(monitor.id))
         val front = windows.firstOrNull() ?: return false
-        return Move(monitor, place, front.window).also { move = it }.go(windows, Tiling(monitor.width, monitor.height).next(front.window, place))
+        val to = Tiling(monitor.width, monitor.height).next(front.window, place, windows.map { it.window }, presses)
+        return Move(monitor, place, front.window).also { move = it }.go(windows, to)
     }
 
     /** One press of a window button, carried through. It ends early if its window is no longer in front. */
     private inner class Move(private val monitor: DisplayInfo, private val place: Place, private val from: DeskWindow) {
         val startedMs = SystemClock.uptimeMillis()
-        var then: Place? = null // pressed meanwhile
+        private var then: Place? = null // pressed meanwhile
+        private var presses = 0
         private val tiling = Tiling(monitor.width, monitor.height)
         private var asked = 0
+
+        fun press(place: Place, times: Int) {
+            presses = if (place == then) presses + times else times
+            then = place
+        }
 
         /** [windows] are those with a title bar, the one to move first. */
         fun go(windows: List<WindowPicker.Titled>, to: Width): Boolean {
             val w = windows[0].window
             val snaps = to == place.steps[0]
             asked = (to.part * 100).roundToInt()
+            if (!snaps && tiling.stepOf(w, place) == null) { // it has to be there before it can be sized
+                if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
+                settle(w) { now ->
+                    if (tiling.same(now[0].window, w)) end() // it won't go there
+                    else dragEdges(now, to, 0, tiling.isJoined(now[0].window, now.map { it.window }, place))
+                }
+                return true
+            }
             if (!snaps) { dragEdges(windows, to, 0, tiling.isJoined(w, windows.map { it.window }, place)); return true }
             if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
             settle(w) { arrived(it, to) }
@@ -124,7 +142,7 @@ class DesktopWindows(
         private fun end() {
             if (move !== this) return
             move = null
-            then?.let { place(monitor, it) }
+            then?.let { place(monitor, it, presses) }
         }
     }
 

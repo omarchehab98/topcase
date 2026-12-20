@@ -57,7 +57,7 @@ data class GestureConfig(
  *  - 2-finger down→up (little movement) → RightClick
  *  - a second tap that stays put → another LeftClick, so a double tap is a double click
  *  - 2-finger move → Scroll deltas, then Flick if the fingers lift while moving, else ScrollEnd
- *  - a down arriving within doubleTapWindow of a tap, then moving → DragStart/DragMove/DragEnd
+ *  - a down arriving within doubleTapWindow of a tap and near it, then moving → DragStart/DragMove/DragEnd
  *
  * In reader mode one finger and two change places: one scrolls, two move. Taps stay as they are, and nothing drags.
  */
@@ -65,6 +65,9 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
 
     /** Reader mode, from the next touch on. */
     var reader = false
+
+    /** How far from a tap a finger may land to drag, about a fingertip. Farther off, it is on its way elsewhere. */
+    var dragReachPx = 140f
 
     private var reading = false // this touch is in reader mode
     private var held = false    // content was caught and not let go yet
@@ -81,6 +84,8 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private var dragArmed = false
     private var dragging = false
     private var lastTapUpTime = NO_TAP
+    private var lastTapX = 0f
+    private var lastTapY = 0f
     private val scrollSpeed = ScrollSpeed()
     private var travel = 0f
 
@@ -110,7 +115,8 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             twoFinger = frame.pointerCount >= 2
             dragging = false
             dragArmed = !reading && lastTapUpTime != NO_TAP &&
-                (frame.timeMs - lastTapUpTime) <= config.doubleTapWindowMs
+                (frame.timeMs - lastTapUpTime) <= config.doubleTapWindowMs &&
+                hypot(frame.x - lastTapX, frame.y - lastTapY) <= dragReachPx
         } else {
             // Additional finger touched down during the gesture.
             maxPointers = maxOf(maxPointers, frame.pointerCount)
@@ -182,6 +188,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
         if (two) { out += GestureAction.RightClick; return }
         out += GestureAction.LeftClick
         lastTapUpTime = frame.timeMs
+        lastTapX = frame.x; lastTapY = frame.y
     }
 
     private fun letGo(out: MutableList<GestureAction>) {

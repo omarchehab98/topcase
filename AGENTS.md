@@ -1,6 +1,6 @@
 # Topcase
 
-Read `docs/VISION.md` before changing behavior, UI or copy, `docs/LANGUAGE.md` before naming anything, `docs/PRIVACY.md`
+Read `docs/VISION.md` and `docs/SCENARIOS.md` before changing behavior, UI or copy, `docs/LANGUAGE.md` before naming anything, `docs/PRIVACY.md`
 before touching permissions, storage or anything read from the screen, and `docs/USAGE_DATA.md` before touching recording or
 feel. `AGENTS.local.md`, if there is one, holds this machine's own instructions.
 

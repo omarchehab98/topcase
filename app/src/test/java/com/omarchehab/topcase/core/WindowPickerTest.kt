@@ -34,4 +34,11 @@ class WindowPickerTest {
 
     @Test fun `a window with no title bar is passed over`() =
         assertEquals(1208, WindowPicker.front(listOf(DeskWindow(9, "popup", 100, 100, 300, 300)) + base + chrome)!!.window.id)
+
+    @Test fun `a press waits for the app just opened`() {
+        assertEquals(1208, WindowPicker.meant(base + chrome, null)!!.window.id)
+        assertNull(WindowPicker.meant(base + chrome, "chat"))
+        val chat = listOf(DeskWindow(1179, ui, 504, 335, 2347, 412), DeskWindow(1218, "chat", 504, 335, 2347, 1705))
+        assertEquals(1218, WindowPicker.meant(base + chat + chrome, "chat")!!.window.id)
+    }
 }

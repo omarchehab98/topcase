@@ -32,3 +32,14 @@ class DictationSpan(text: String, caret: Int) {
             if (after.isNotEmpty() && after.first().isLetterOrDigit() && !words.last().isWhitespace()) " " else ""
     }
 }
+
+/** Turns one guess into the next where it stands, right before the caret: so many characters off its end, then [insert]. */
+data class Revision(val delete: Int, val insert: String) {
+    companion object {
+        fun of(from: String, to: String): Revision {
+            var same = from.commonPrefixWith(to).length
+            if (same > 0 && from[same - 1].isHighSurrogate()) same--
+            return Revision(from.length - same, to.substring(same))
+        }
+    }
+}

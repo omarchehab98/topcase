@@ -124,4 +124,10 @@ class GestureRecognizerTest {
         assertTrue(out.any { it is GestureAction.DragMove })
         assertTrue(out.contains(GestureAction.DragEnd))
     }
+
+    @Test fun aStrokeAwayFromTheLastTapMovesThePointer() {
+        val out = feed(GestureRecognizer(), PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.UP, 1, 100f, 100f, 62),
+            PadFrame(PadPhase.DOWN, 1, 450f, 100f, 250), PadFrame(PadPhase.MOVE, 1, 490f, 100f, 270))
+        assertEquals(listOf(GestureAction.LeftClick, GestureAction.Move(40f, 0f)), out)
+    }
 }

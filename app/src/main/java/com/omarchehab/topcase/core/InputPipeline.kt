@@ -22,6 +22,9 @@ class InputPipeline(
     /** Called on each click that reaches the monitor, so it can be felt. */
     var onClick: (primary: Boolean) -> Unit = {}
 
+    /** Called as something is picked up there, which is felt too. */
+    var onDrag: () -> Unit = {}
+
     /** Of the monitor, to tell how long a flick coasts there. */
     var density = 1f
 
@@ -61,6 +64,7 @@ class InputPipeline(
             GestureAction.DragStart -> {
                 val p = pointer.positionFor(displayId)
                 sink.button(displayId, p.x, p.y, primary = true, down = true)
+                onDrag()
             }
             is GestureAction.DragMove -> {
                 val p = move(displayId, action.dx, action.dy, timeMs)

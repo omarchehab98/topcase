@@ -23,13 +23,17 @@ class PointerOverlay(private val serviceContext: Context) {
     private var params: WindowManager.LayoutParams? = null
     private var attachedDisplayId = -1
 
+    private var reader = false
+
+    fun setReader(on: Boolean) = main.post { reader = on; view?.reader = on }
+
     fun attach(display: Display) = main.post {
         if (attachedDisplayId == display.displayId && view != null) return@post
         detachNow()
         try {
             val ctx = serviceContext.createDisplayContext(display)
             val wm = ctx.getSystemService(WindowManager::class.java)
-            val v = PointerView(ctx)
+            val v = PointerView(ctx).also { it.reader = reader }
             val p = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,

@@ -72,6 +72,7 @@ com.omarchehab.topcase
     ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
     ├── DraftCard.kt          the draft, as a text field only Topcase's keys write in
+    ├── WindowInUse.kt        the window the keys belong to, and what has focus in it
     ├── MonitorKeys.kt        what keys do on the monitor without a field: scroll, go back, move focus
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── KeyboardPanel.kt       the ground under the keys, in two halves when the phone is on its side

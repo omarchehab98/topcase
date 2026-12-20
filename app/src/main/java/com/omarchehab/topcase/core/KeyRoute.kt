@@ -14,6 +14,10 @@ sealed interface Key {
             'v' -> Edit.PASTE
             else -> null
         }
+
+        /** Termux keeps Control+V for programs and pastes with Alt as well. Here Control+V pastes, as everywhere, so the two trade places. */
+        val inTermux get() = if (char.lowercaseChar() != 'v' || Modifier.CTRL !in modifiers || Modifier.SHIFT in modifiers) this
+            else copy(modifiers = if (Modifier.ALT in modifiers) modifiers - Modifier.ALT else modifiers + Modifier.ALT)
     }
     /** Sliding along the space bar. */
     data class Caret(val right: Boolean) : Key

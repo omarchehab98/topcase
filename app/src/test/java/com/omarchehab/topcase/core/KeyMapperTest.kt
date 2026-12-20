@@ -64,4 +64,9 @@ class KeyMapperTest {
             m.forCombo(setOf(Modifier.CTRL), AndroidKey.C),
         )
     }
+
+    @Test fun modifiersCarryTheBitOfTheLeftKey() { // Android's META_ALT_LEFT_ON, which a terminal looks for
+        assertEquals(0x12, m.forCombo(setOf(Modifier.ALT), AndroidKey.B)[1].metaState)
+        assertEquals(0x3000, m.forCombo(setOf(Modifier.CTRL), AndroidKey.C)[1].metaState)
+    }
 }

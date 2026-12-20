@@ -20,9 +20,22 @@ class Tiling(private val width: Int, private val height: Int) {
     /** One side of a window to move, and where to. */
     data class Edge(val left: Boolean, val to: Int)
 
-    fun next(w: DeskWindow, place: Place): Width {
-        val at = stepOf(w, place) ?: return place.steps[0]
-        return place.steps[(place.steps.indexOf(at) + 1) % place.steps.size]
+    /**
+     * The width after this many [presses]. A window that comes from elsewhere starts with the room its neighbor at the
+     * other side leaves, so that two presses set up two windows; with no neighbor, at the first step.
+     */
+    fun next(w: DeskWindow, place: Place, others: List<DeskWindow> = emptyList(), presses: Int = 1): Width {
+        val at = stepOf(w, place)
+        val first = if (at != null) place.steps.indexOf(at) + 1 else place.steps.indexOf(left(w, place, others) ?: place.steps[0])
+        return place.steps[(first + presses - 1) % place.steps.size]
+    }
+
+    /** What the window in sight at the other side leaves of the width. [others] go from front to back. */
+    private fun left(w: DeskWindow, place: Place, others: List<DeskWindow>): Width? {
+        val across = when (place) { Place.LEFT -> Place.RIGHT; Place.RIGHT -> Place.LEFT; Place.CENTER -> return null }
+        val neighbor = others.firstOrNull { it.id != w.id && isAt(it, across) } ?: return null
+        val room = 1 - part(neighbor) // none beside one over the whole screen, which hides the rest
+        return place.steps.firstOrNull { abs(room - it.part) <= NEAR }
     }
 
     /** Null if the window isn't at one of [place]'s steps. */
