@@ -222,7 +222,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { service?.takeCopied(); giveBack() }
+        if (hasFocus) { service?.takeCopied(); if (!selecting) giveBack() }
         // A recent desktop touch tells this apart from losing focus to the notification shade.
         if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) yieldFocus(true)
     }
@@ -231,6 +231,7 @@ class MainActivity : Activity() {
     // the monitor, looks, and gives it back.
     private var lent = false
     private var gaveBackMs = 0L
+    private var selecting = false // a finger is at work on a search, and Android's handles and toolbar need the focus to stay
 
     private fun borrowFocus() {
         if (!yieldingFocus || state?.monitor == null) return
@@ -320,7 +321,9 @@ class MainActivity : Activity() {
         val typed = keyboardPanel.visibility == View.VISIBLE
         val opens = f.isOpen && finder == null
         morph.finish()
-        if (f === clipList) { if (f.isOpen) { service?.watchClips { clipList.fill() }; borrowFocus() } else { service?.watchClips(null); giveBack() } }
+        if (f === clipList) { if (f.isOpen) { service?.watchClips { clipList.fill() }; borrowFocus() } else service?.watchClips(null) }
+        if (finder !== f || !f.isOpen) selecting = false
+        if (!f.isOpen) giveBack()
         dockPanel.menu.close()
         val was = finder
         if (was !== f || !f.isOpen) endDictation() // what is said next is for somewhere else
@@ -568,8 +571,12 @@ class MainActivity : Activity() {
     }
 
     private fun onKey(c: Char) {
-        // With Control or Alt it is for the monitor, as ever: what is copied there joins the clips in sight.
-        typedIn?.takeIf { armed.isEmpty() }?.let { it.type(c); shift.used(); return refreshShift() }
+        // With Control or Alt it is for the monitor, unless the search has a use for it: what is copied there joins the clips in sight.
+        typedIn?.let { f ->
+            if (armed.isEmpty()) f.type(c) else if (f.shortcut(Key.Shortcut(c, armed.toSet()))) disarm() else return@let
+            shift.used()
+            return refreshShift()
+        }
         val mods = takeModifiers()
         val capital = if (mods.isEmpty()) shift.on else shift.chosen
         val ch = if (capital && c in 'a'..'z') c.uppercaseChar() else c
@@ -658,7 +665,7 @@ class MainActivity : Activity() {
 
         keysArea = KeySurface(this, odds = ::odds, moveCaret = { right ->
             word = null
-            if (typedIn == null) type(Key.Caret(right))
+            typedIn?.moveCaret(right) ?: type(Key.Caret(right))
         })
         root.keys = keysArea
         for (r in extraKeyRows()) keysArea.addView(r)
@@ -947,7 +954,7 @@ class MainActivity : Activity() {
 
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
-        for (f in finders()) { f.onEdit = { dictation.cancel() }; root.addView(f, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        for (f in finders()) { connect(f); root.addView(f, FrameLayout.LayoutParams(MATCH, MATCH)) }
         for (p in panels()) root.addView(p, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         root.addView(dockPanel.menu, FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
@@ -1014,7 +1021,7 @@ class MainActivity : Activity() {
         for (p in panels() + finders() + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
-        for (f in finders()) { f.onEdit = { dictation.cancel() }; root.addView(f, index, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        for (f in finders()) { connect(f); root.addView(f, index, FrameLayout.LayoutParams(MATCH, MATCH)) }
         for (p in panels()) root.addView(p, index + finders().size, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         root.addView(dockPanel.menu, root.indexOfChild(keyPreview), FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
@@ -1028,6 +1035,14 @@ class MainActivity : Activity() {
     private fun panels() = listOf(keyboardPanel, dockPanel)
 
     private fun finders() = listOf(dockPanel.appList, clipList)
+
+    private fun connect(f: Finder) {
+        f.onEdit = { dictation.cancel() }
+        f.field.copy = { service?.copy(it) }
+        f.field.copied = { service?.copied() }
+        f.field.onTouch = { selecting = true; borrowFocus() }
+    }
+
     private fun kind(f: Finder) = if (f === clipList) Find.CLIPS else Find.APPS
 
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */

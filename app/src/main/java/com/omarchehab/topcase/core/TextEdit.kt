@@ -8,6 +8,13 @@ class TextEdit(val text: String = "", selA: Int = text.length, selB: Int = selA)
     /** Insert [s] at the caret, replacing any selection. */
     fun insert(s: CharSequence) = TextEdit(text.replaceRange(start, end, s), start + s.length)
 
+    /** To the next character, or to that end of the selection. */
+    fun step(right: Boolean) = TextEdit(text, when {
+        start != end -> if (right) end else start
+        right -> if (end == text.length) end else text.offsetByCodePoints(end, 1)
+        else -> if (start == 0) 0 else text.offsetByCodePoints(start, -1)
+    })
+
     /** Delete the selection, or the character (a whole emoji, not half of one) before the caret. */
     fun backspace(): TextEdit {
         if (start != end) return insert("")

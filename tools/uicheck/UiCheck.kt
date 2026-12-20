@@ -45,8 +45,11 @@ class UiCheck {
             list.open(); idle(900)
             if (list is ClipList) { // a strip, with trackpad below it
                 assertTrue("${at()}", at().top >= list.bottom && at().height() > 100); assertTrue(lights(at().centerX(), at().centerY() + 60)); list.type('l'); idle(50)
+                var i = 0; while (list.compact && i < 20) { svc.clips.add("lemon cake ${++i}"); idle(50) }; assertFalse(list.compact) // too many for a strip, too few to scroll
             }
-            assertFalse(list.javaClass.simpleName, lights(mid.first, mid.second)); list.close(); idle(900)
+            // the ground beside its rows, which light up themselves
+            val last = all(list).lastOrNull { it is TextView && it.isShown && it.text.toString() == "lemon cake" }?.let { IntArray(2).also(it::getLocationInWindow)[1] + it.height + 160f }
+            assertFalse(list.javaClass.simpleName, lights(mid.first, last ?: mid.second)); list.close(); idle(900)
         }
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun padPortrait() = onlyThePadIsAPad(gap = false)
@@ -249,6 +252,30 @@ class UiCheck {
         // where Android joins none, it is tried twice and then left
         joins = false; desk.clear(); kept.clear(); open.clear(); open("chat"); go("LEFT"); go("LEFT"); open("code")
         repeat(2) { go("RIGHT") }; go("RIGHT"); at("code", 1707, 2560)
+    }
+    /** A search is a text field like any other: Control with A, C, X, V and Z, a caret to move, and a finger to select with. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun searchesAreTextFields() {
+        sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600); repeat(8) { Thread.sleep(40); idle(40) }
+        fun press(vararg ds: String) { for (d in ds) { all(root).first { it.isShown && it is KeyButton && (it.contentDescription == d || it.text.toString().equals(d, true)) }.performClick(); idle(50) } }
+        for (f in all(root).filterIsInstance<Finder>()) {
+            val which = f.javaClass.simpleName; svc.clips.add("from before"); f.open(); idle(900)
+            val words = all(f).filterIsInstance<EditText>().single(); fun says() = words.text.toString()
+            press("a", "b", "c", "Control", "a"); assertEquals(which, 0 to 3, words.selectionStart to words.selectionEnd)
+            press("Control", "c"); assertEquals(which, "abc", svc.clips.items.first()); assertEquals("abc", says()); shot(root, "$which-selected")
+            press("x"); assertEquals(which, "x", says()); press("Control", "z"); assertEquals(which, "abc", says())
+            press("Control", "a", "Control", "x"); assertEquals(which, "", says()); assertTrue(which, f.isOpen)
+            press("y"); press("Control", "v"); assertEquals(which, "yabc", says()); assertTrue(which, f.isOpen); assertTrue(svc.draft.isEmpty)
+            if (f is ClipList) { press("←", "←", "d"); assertEquals("yadbc", says()); press("Backspace"); assertEquals("yabc", says()) }
+            // a finger held on it
+            val at = IntArray(2).also(words::getLocationInWindow); val t = android.os.SystemClock.uptimeMillis(); val x = at[0] + words.totalPaddingLeft + 20f; val y = at[1] + words.height / 2f
+            press("Control", "a"); press("w", "o", "r", "d"); assertEquals(which, "word", says())
+            root.dispatchTouchEvent(MotionEvent.obtain(t, t, 0, x, y, 0)); idle(700); root.dispatchTouchEvent(MotionEvent.obtain(t, t + 700, 1, x, y, 0)); idle(300)
+            assertEquals(which, 0 to 4, words.selectionStart to words.selectionEnd); assertTrue(which, f.isOpen && f.typing)
+            press("Backspace"); assertEquals(which, "", says()); press("Escape"); idle(900); assertFalse(which, f.isOpen)
+        }
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
@@ -474,7 +501,9 @@ class UiCheck {
         fun seen() = (scroll.getChildAt(0) as ViewGroup).let { l -> (0 until l.childCount).filter { l.getChildAt(it).isShown } }
         val strip = list.height; assertTrue("$strip", strip < root.height / 2 && root.padInView); assertEquals(listOf(0), seen())
         press("→", "↓"); idle(50); assertEquals(listOf(2), seen()); assertEquals(strip, list.height); shot(root, "$name-clips-third"); press("←", "↑"); assertEquals(listOf(0), seen())
-        press("f"); idle(50); assertEquals(root.height, list.height); assertFalse(root.padInView); assertTrue(seen().size > 1)
+        // it stays one while there is room for all that is found, or for saying that nothing is
+        press("f", "l"); idle(50); assertTrue("${list.height}", list.height in strip + 1 until root.height * 2 / 3 && root.padInView); assertEquals(2, seen().size); shot(root, "$name-clips-two")
+        press("z"); idle(50); assertTrue(list.height <= strip && root.padInView); assertTrue(has("Nothing like it")); shot(root, "$name-clips-nothing"); press("Backspace", "Backspace")
         press("Backspace"); idle(50); assertEquals(strip, list.height); assertTrue(root.padInView); assertEquals(listOf(0), seen())
         press("f", "l", "i"); assertEquals(listOf(listOf(clips[2], "5"), listOf(clips[0], "7")), rows()); assertTrue(svc.draft.isEmpty); shot(root, "$name-clips-found")
         press("Space", "r"); assertEquals(1, rows().size); press("z"); assertTrue(rows().isEmpty()); assertTrue(has("Nothing like it")); press("Enter"); assertTrue(svc.draft.isEmpty)
@@ -502,7 +531,7 @@ class UiCheck {
         val x = all(field()).single { it.contentDescription == "Clear" }; assertTrue(x.isShown); x.performClick(); idle(50); assertFalse(x.isShown); assertEquals(clips.size, rows().size)
         press("c", "Backspace"); assertTrue(list.isOpen); press("Backspace", "Backspace"); idle(900); assertTrue(list.isOpen); press("c"); a.onBackPressed(); idle(900); assertTrue(has("Escape")); assertFalse(list.isOpen); assertTrue(has("Enter")); assertEquals(clips[2], svc.draft.text.trim())
         // however it was left, it opens at the newest, also one copied elsewhere in the meantime
-        for (i in 1..13) svc.clips.add("Clip number $i"); press("Clipboard"); idle(900); scroll.scrollTo(0, 400); press("Back"); idle(900); press("Clipboard"); idle(900); assertEquals(0, scroll.scrollY); assertEquals("Clip number 13", rows()[0][0]); press("Back"); idle(900)
+        for (i in 1..13) svc.clips.add("Clip number $i"); press("Clipboard"); idle(900); press("c", "l"); idle(50); assertEquals(root.height, list.height); assertFalse(root.padInView); assertTrue(seen().size > 12); shot(root, "$name-clips-many"); press("Backspace", "Backspace"); idle(50); assertEquals(strip, list.height); scroll.scrollTo(0, 400); press("Back"); idle(900); press("Clipboard"); idle(900); assertEquals(0, scroll.scrollY); assertEquals("Clip number 13", rows()[0][0]); press("Back"); idle(900)
         for (from in com.omarchehab.topcase.core.Panel.entries) {
             show(a, from); idle(900)
             (a.getSystemService("clipboard") as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(null, "Copied before $from"))
@@ -549,6 +578,7 @@ class UiCheck {
             val box = all(f).filterIsInstance<TextBox>().single(); val words = box.getChildAt(1) as TextView
             assertTrue(which, f.typing); assertTrue(which, words.hint.isNotEmpty() && words.hint != "Search"); assertFalse(which, box.clearable)
             seen.add(listOf(shape(box), at(box), at(all(f).single { it.contentDescription == "Back" }))); if (from == com.omarchehab.topcase.core.Panel.KEYBOARD) keep()
+            assertTrue("$which: not a real text field", words is EditText)
             key("a"); assertTrue(which, box.clearable); assertEquals(which, "a", words.text.toString()); repeat(3) { key("Backspace") }; idle(900); assertTrue("$which: backspace closed it", f.isOpen && f.typing); key("Escape"); assertFalse(which, f.isOpen); idle(900)
             f.open(); idle(900); key("a"); a.onBackPressed(); assertFalse(which, f.isOpen); idle(900); assertEquals(which, from == com.omarchehab.topcase.core.Panel.KEYBOARD, all(root).filterIsInstance<KeyboardPanel>().single().isShown)
         }
@@ -1154,7 +1184,7 @@ class UiCheck {
         fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString().equals(t, ignoreCase = true) }
         fun tap(vararg keys: String) { for (k in keys) { if (k == "Backspace" || k == "Enter" || k == "Space") byDesc(k).performClick() else btn(k).performClick() }; idle(20) }
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); org.robolectric.shadows.ShadowToast.reset()
-        val field = all(root).filterIsInstance<EditText>().single(); fun text() = svc.draft.text.also { assertEquals(it, field.text.toString()) }
+        val field = all(all(root).filterIsInstance<DraftCard>().single()).filterIsInstance<EditText>().single(); fun text() = svc.draft.text.also { assertEquals(it, field.text.toString()) }
         fun at(from: Int, to: Int = from) { assertEquals(from, svc.draft.edit.start); assertEquals(to, svc.draft.edit.end); assertEquals(from, minOf(field.selectionStart, field.selectionEnd)); assertEquals(to, maxOf(field.selectionStart, field.selectionEnd)) }
         // without a draft these have nothing to do here, and say nothing
         idle(4200) // it was offered as the keyboard came

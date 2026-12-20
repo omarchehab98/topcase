@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.28
+The clipboard stopped overreacting. Two matches? It stays small. None? Still small. It only takes the whole stage when there's a whole cast. And search bars went to text field school: select all, copy, paste, undo, and tap and hold all work. 🎓
+
 ## 1.27
 Windows placed side by side are now officially a couple. Thirds and two thirds get the resize bar that only halves used to have, and when one window gives a little, the other takes it. Teamwork! 🤝
 

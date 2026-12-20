@@ -9,11 +9,15 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.omarchehab.topcase.core.AndroidKey
+import com.omarchehab.topcase.core.Edit
+import com.omarchehab.topcase.core.Key
+import com.omarchehab.topcase.core.Modifier
+import com.omarchehab.topcase.core.TextEdit
 
 /**
  * Everything of one kind over the whole screen, to take one from. It opens ready to search, with the keys up. What Enter
  * takes is lit, and the arrows move it. Backspace only ever erases. Apps and clips differ only in what an item is.
- * While it is [compact] it is a strip at the top with the lit one alone, and the trackpad goes on below.
+ * While it is [compact] it is a strip at the top, and the trackpad goes on below.
  */
 @SuppressLint("ViewConstructor")
 abstract class Finder(
@@ -27,7 +31,9 @@ abstract class Finder(
 
     protected val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = RowScroll(context).apply { isFocusable = false; clipToPadding = false; isVerticalScrollBarEnabled = false; addView(list) }
-    private val field = SearchField(context, name) { edit(""); type() }.apply { setOnClickListener { type() } }
+    val field = SearchField(context, name, onTap = ::type) { write(TextEdit()); type() }.apply {
+        onChange = { if (it.text == edit.text) edit = it else write(it) }
+    }
     private val nothing = TextView(context).apply {
         setTextColor(Look.MUTED); textSize = 12f; gravity = Gravity.CENTER
         setPadding(0, dp(24), 0, 0); visibility = GONE
@@ -40,8 +46,8 @@ abstract class Finder(
     var typing = false
         private set
 
-    protected var query = ""
-        private set
+    private var edit = TextEdit()
+    protected val query get() = edit.text
 
     private var some = false
 
@@ -89,11 +95,17 @@ abstract class Finder(
     /** Whether one is lit before anything is asked for. */
     protected open val offers = true
 
-    /** One at a time, at the top, instead of all of them over the trackpad. */
-    open val compact get() = false
+    /** A strip at the top, with trackpad below, for as long as that has room for what there is to show. */
+    protected open val strips get() = false
+
+    var compact = false
+        private set
+
+    /** Nothing is asked for, so of all there is it shows one at a time. */
+    protected val single get() = compact && query.isBlank()
 
     open fun open() {
-        isOpen = true; typing = true; query = ""; said = null
+        isOpen = true; typing = true; edit = TextEdit(); said = null
         visibility = VISIBLE
         alpha = 0f; animate().alpha(1f).setDuration(APPEAR_MS).start()
         onChange(this)
@@ -126,6 +138,13 @@ abstract class Finder(
 
     private var under = 0
 
+    /** Whether all that was found leaves at least half of the room to the trackpad. */
+    private fun fits(): Boolean {
+        val screen = (parent as? View)?.height ?: return false
+        list.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        return list.measuredHeight <= (screen - paddingTop - getChildAt(0).height - under) / 2
+    }
+
     /** A strip, or the whole screen. */
     private fun shape() {
         layoutParams = layoutParams.apply { height = if (compact) LayoutParams.WRAP_CONTENT else LayoutParams.MATCH_PARENT }
@@ -146,16 +165,30 @@ abstract class Finder(
         room = width - left - right - 2 * dp(14)
     }
 
-    fun type(c: Char) { if (c != ' ' || query.isNotEmpty()) edit(query + c) }
+    fun type(c: Char) { if (c != ' ' || query.isNotEmpty()) write(edit.insert(c.toString())) }
 
-    private fun edit(q: String) { onEdit(); said = null; changeTo(q) }
+    private fun write(to: TextEdit) { onEdit(); said = null; changeTo(to) }
+
+    fun moveCaret(right: Boolean) { edit = edit.step(right); refreshField() }
+
+    /** What Control does in any text field. False if there is nothing here for it to do, so it is for the monitor. */
+    fun shortcut(key: Key.Shortcut): Boolean {
+        val here = when (key.edit) {
+            Edit.SELECT_ALL -> query.isNotEmpty()
+            Edit.COPY, Edit.CUT -> field.selected() != null
+            Edit.PASTE -> if (single) { if (lit > 0) { take(lit); return true } else false } else field.copied() != null // the clip in sight
+            null -> Modifier.CTRL in key.modifiers && key.char.lowercaseChar() == 'z' && query.isNotEmpty()
+        }
+        if (here) field.type(key)
+        return here
+    }
 
     /** As into a field: each guess replaces the one before. Speech ends in a full stop, a search doesn't. */
     fun dictate(words: String, final: Boolean) {
         val heard = words.trim().trimEnd('.', ',', '?', '!')
         if (heard.isNotEmpty()) {
             val before = said ?: query.trim().also { said = it }
-            changeTo(if (before.isEmpty()) heard else "$before $heard")
+            changeTo(TextEdit(if (before.isEmpty()) heard else "$before $heard"))
         }
         if (final) said = null
     }
@@ -163,12 +196,12 @@ abstract class Finder(
     fun press(keyCode: Int, repeat: Boolean) {
         when (keyCode) {
             AndroidKey.ENTER -> if (!repeat && lit in items.indices) take(lit)
-            AndroidKey.DEL -> if (query.isNotEmpty()) edit(query.dropLast(1))
+            AndroidKey.DEL -> if (query.isNotEmpty()) write(edit.backspace())
             AndroidKey.ESCAPE -> close()
             AndroidKey.DPAD_DOWN -> move(across)
             AndroidKey.DPAD_UP -> move(-across)
-            AndroidKey.DPAD_RIGHT -> if (across > 1 || compact) move(1)
-            AndroidKey.DPAD_LEFT -> if (across > 1 || compact) move(-1)
+            AndroidKey.DPAD_RIGHT -> if (across > 1 || single) move(1) else moveCaret(true)
+            AndroidKey.DPAD_LEFT -> if (across > 1 || single) move(-1) else moveCaret(false)
             AndroidKey.TAB -> move(1)
             AndroidKey.PAGE_DOWN -> move(page())
             AndroidKey.PAGE_UP -> move(-page())
@@ -207,12 +240,14 @@ abstract class Finder(
         items.getOrNull(lit)?.let { look(it, false) }
         lit = at
         items.getOrNull(at)?.let { look(it, true) }
-        for ((i, item) in items.withIndex()) item.visibility = if (compact && i != at) GONE else VISIBLE
+        for ((i, item) in items.withIndex()) item.visibility = if (single && i != at) GONE else VISIBLE
     }
 
-    private fun changeTo(q: String) {
+    private fun changeTo(to: TextEdit) {
         val before = some
-        query = q
+        val q = to.text
+        if (q == query) { edit = to; return refreshField() }
+        edit = to
         fill()
         scroll.toTop()
         // Said once, by the key that led nowhere.
@@ -220,15 +255,17 @@ abstract class Finder(
     }
 
     fun fill() {
-        shape()
+        compact = strips
         some = show(query.trim())
+        if (compact && !single && !fits()) { compact = false; show(query.trim()) }
+        shape()
         light(if (offers || query.isNotBlank()) 0 else -1)
         nothing.text = if (query.isBlank()) none else "Nothing like it"
         nothing.visibility = if (some) GONE else VISIBLE
         refreshField()
     }
 
-    private fun refreshField() = field.show(query, typing, some, listening && typing)
+    private fun refreshField() = field.show(edit, typing, some, listening && typing)
 
     protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

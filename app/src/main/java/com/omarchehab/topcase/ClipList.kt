@@ -15,7 +15,7 @@ import android.widget.TextView
 
 /**
  * What was copied, the one used last first. Tap to paste, hold for more. The arrows go through them one by one, above the
- * trackpad, and a search lists what it finds. Each keeps its number there.
+ * trackpad, and a search lists what it finds, there too while it is short. Each keeps its number.
  */
 @SuppressLint("ViewConstructor")
 class ClipList(
@@ -29,7 +29,7 @@ class ClipList(
 
     private var found = emptyList<String>()
 
-    override val compact get() = query.isBlank()
+    override val strips get() = true
 
     override fun take(at: Int) { found.getOrNull(at)?.let(onPaste) }
 
@@ -42,7 +42,7 @@ class ClipList(
         found = if (query.isEmpty()) all else clips(query)
         list.removeAllViews(); items.clear()
         val words = query.split(' ').filter { it.isNotEmpty() }
-        for (clip in found) row(clip, (all.indexOf(clip) + 1).let { if (compact) "$it / ${all.size}" else "$it" }, words).let { list.addView(it); items += it }
+        for (clip in found) row(clip, (all.indexOf(clip) + 1).let { if (single) "$it / ${all.size}" else "$it" }, words).let { list.addView(it); items += it }
         return found.isNotEmpty()
     }
 
@@ -53,7 +53,7 @@ class ClipList(
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_clipboard); setColorFilter(Look.MUTED) }, LayoutParams(dp(20), dp(20)))
         addView(small(excerpt(clip, words), Look.TEXT).apply {
-            if (compact) setLines(STRIP_LINES) else maxLines = LINES // the trackpad below stays where it is
+            if (single) setLines(STRIP_LINES) else maxLines = if (compact) STRIP_LINES else LINES // the trackpad below stays where it is
             ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.MONOSPACE // so it isn't taken for one of Topcase's own words
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(12), dp(2), dp(12), 0) })

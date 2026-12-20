@@ -64,9 +64,9 @@ com.omarchehab.topcase
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── Fan.kt                the four buttons on top of the panels, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
-    ├── TextBox.kt             where text is written: icon, words, "Clear". The same for searches and the draft
+    ├── TextBox.kt             where text is written: icon, a real text field, "Clear". The same for searches and the draft
     ├── SearchField.kt         a TextBox for a search
-    ├── Finder.kt              everything of one kind, full screen and ready to search: what AppList and ClipList share
+    ├── Finder.kt              everything of one kind, full screen or a strip, and ready to search: what AppList and ClipList share
     ├── ClipList.kt            what was copied, numbered
     ├── Popover.kt             a card that grows out of what was pressed
     ├── Look.kt                colors, dark or light with the phone
@@ -236,7 +236,8 @@ shows everything it declares. `AppPurpose` ties this to the words people type, w
 has no notion, e.g. banks and taxis. `AppUse` keeps counts per app and purpose, never the typed text.
 
 While a `Finder` is open, the keyboard is whole, and `onKey` and `onSpecial` hand what is typed to it. With Control or Alt a key goes to
-the monitor as always, so what is copied there shows up in the clipboard; pasting closes the list first. Dictation writes in the search.
+the monitor as always, so what is copied there shows up in the clipboard; pasting closes the list first. What edits text stays in a search with
+something in it: Control with C or X if some of it is selected, with A, V or Z if there is any. Dictation writes in the search.
 
 ### Usage recording
 

@@ -65,7 +65,8 @@ icon or a word, muted until it is on.
 **One meaning each.** An icon does the same thing everywhere, and a thing looks the same everywhere:
 - The X clears text, and nothing else. The arrow leads back to where one was. The bin deletes. Plus and minus pin and unpin.
 - Text is always written in a `TextBox`: the icon of what it is for, the words or else its name, X. A search has the magnifier, the draft TT.
-- Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight (the clipboard once something is typed), and already searching, so
+  It is a real text field: Control with A, C, X, V and Z, and a finger held on it, do there what they do anywhere.
+- Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight (the clipboard, when there is too much for a strip), and already searching, so
   the keys are up. What Enter takes is lit, and the arrow keys move it. Tap takes, hold offers more. The back arrow or Escape leads
   back to where it was opened. Backspace only ever erases: held a little too long, it must not take the view away.
 - There is one keyboard. Whatever it types into, every key and button of it is there, in its place, and does there what it means everywhere.
@@ -88,7 +89,8 @@ of "Moving the pointer", and the pointer itself is teal. A mode lasts until the 
 
 **The clipboard** opens as a strip at the top with one clip, the one used last, and the trackpad goes on below: what was just copied is mostly
 what is wanted, and pasting it shouldn't take the pointer away. The arrow keys go through the others, and "1 / 7" says how far there is to go.
-Type, and what is found takes the trackpad's place as a list, each with its number. Erase it all, and the strip is back. Copy, cut and paste are Control with C, X and V, as anywhere.
+Type, and the strip lists what is found, or says there is nothing, for as long as that leaves half of the room to the trackpad. Only more
+than that takes its place, over the whole screen. Each keeps its number. Copy, cut and paste are Control with C, X and V, as anywhere.
 Things and actions never look alike, so what was copied is small, plain type.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
