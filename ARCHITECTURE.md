@@ -59,13 +59,14 @@ com.omarchehab.topcase
     ├── TrackpadView.kt        captures phone touches → PadFrames
     ├── LivingSurface.kt       the whole screen: who owns a touch, press feel, light
     ├── TouchGlow.kt           light under the fingers, colored by interaction
-    ├── Fan.kt                the panel switch, dictation and reader mode, brought to a finger as it lifts
+    ├── Fan.kt                the four buttons on top of the panels, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
     ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
     ├── DraftCard.kt          the draft, as a text field only Topcase's keys write in
     ├── MonitorKeys.kt        what keys do on the monitor without a field: scroll, go back, move focus
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
+    ├── ClipPane.kt            the clipboard, in place of what either panel holds
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app
     ├── AppList.kt             all apps, full screen, and the search in them

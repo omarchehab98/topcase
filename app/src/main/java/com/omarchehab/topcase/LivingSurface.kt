@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.PadPhase
@@ -204,7 +205,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
 
     private fun scrolls(v: View): Boolean {
         var p = v.parent
-        while (p is View) { if (p is ScrollView) return true; p = p.parent }
+        while (p is View) { if (p is ScrollView || p is HorizontalScrollView) return true; p = p.parent }
         return false
     }
 

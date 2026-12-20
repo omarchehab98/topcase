@@ -67,8 +67,9 @@ shorten a word: "Applications", "Control".
 
 ## The Dock
 
-The bottom of the phone is always one of two things: the Dock or the keyboard. Both have the switch between them and the
-microphone in the same corner. The Dock does what
+The bottom of the phone is always one of two things: the Dock or the keyboard. Both have the same row on top:
+the clipboard and reader mode on the left, the switch between them and the microphone on the right. The buttons around a
+lifted finger are always these four, in this order. The Dock does what
 Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
 for the front window. It starts empty, with outlines that invite the first apps. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
@@ -82,7 +83,7 @@ thirds at the sides; full screen, two thirds, a third in the center. Window list
 
 It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
 when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
-middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button. Swipe typing, autocorrect and suggestions are out; for anything long there is the
+middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button, here and on the Dock. Swipe typing, autocorrect and suggestions are out; for anything long there is the
 microphone.
 
 ## The pointer

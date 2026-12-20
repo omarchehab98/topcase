@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -37,12 +36,15 @@ class DockPanel(
     private val onPlace: (Place) -> Unit,
     private val onTyping: (Boolean) -> Unit,
     private val onFull: () -> Unit,
-    tools: View,
+    header: View,
+    private val clips: View,
 ) : LinearLayout(context) {
 
     val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onTyping)
     val menu = DockMenu(context)
     private val row = DockRow(context, { if (!appList.isShown) openAppList() }, { open(it) }, ::lift)
+
+    private val places = LinearLayout(context)
 
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
@@ -57,15 +59,16 @@ class DockPanel(
         setBackgroundColor(Look.PANEL_BG)
         isClickable = true // so a tap between buttons doesn't click on the monitor
         clipChildren = false
-        val wide = resources.configuration.screenWidthDp > 600 // room for them beside the icons
-        if (!wide) addView(tools, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        val wide = resources.configuration.screenWidthDp > 600 // room for it beside the icons
+        if (!wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP)))
-        if (wide) addView(tools, LayoutParams(LayoutParams.WRAP_CONTENT, dp(ROW_DP)).apply { gravity = Gravity.END; topMargin = -dp(ROW_DP) })
-        addView(LinearLayout(context).apply {
+        if (wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP)).apply { topMargin = -dp(ROW_DP) })
+        addView(places.apply {
             addView(place(R.drawable.ic_window_left, "Left", Place.LEFT), cell())
             addView(place(R.drawable.ic_window_full, "Center", Place.CENTER), cell())
             addView(place(R.drawable.ic_window_right, "Right", Place.RIGHT), cell())
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(52)))
+        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACES_DP)))
+        if (!wide) addView(clips, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP + PLACES_DP)).apply { topMargin = -dp(ROW_DP + PLACES_DP) })
         arrange()
     }
 
@@ -76,6 +79,12 @@ class DockPanel(
         use = use.only(installed)
         if (!dragging && landing == null) arrange()
         if (appList.isShown) appList.fill()
+    }
+
+    /** The clipboard in place of what it covers. */
+    fun showClips(show: Boolean) {
+        row.visibility = if (show) INVISIBLE else VISIBLE
+        places.visibility = if (show && clips.parent === this) INVISIBLE else VISIBLE
     }
 
     fun openAppList() {
@@ -236,6 +245,7 @@ class DockPanel(
         private const val LIFTED = 1.15f
         private const val FAR_DP = 150
         private const val ROW_DP = 68
+        private const val PLACES_DP = 52
         const val SIDE_DP = 8
     }
 }

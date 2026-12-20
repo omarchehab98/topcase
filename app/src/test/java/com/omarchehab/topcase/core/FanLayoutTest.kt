@@ -58,6 +58,13 @@ class FanLayoutTest {
         }
     }
 
+    @Test fun `reads from left to right, also below a finger at the top`() {
+        for (n in 2..4) for (bottom in listOf(350f, 900f)) for (x in 1..410 step 12) for (y in 81..bottom.toInt() step 12) {
+            val p = fan(x.toFloat(), y.toFloat(), bottom, n); assertTrue("$n at $x $y", p.first().x <= p.last().x + 1)
+        }
+        fan(205f, 85f, count = 4).let { p -> assertTrue(p.all { it.y > 85f }); assertEquals(p.sortedBy { it.x }, p) }
+    }
+
     @Test fun `stays away from a trackpad too low for it`() {
         assertTrue(fan(205f, 110f, bottom = 140f).isEmpty())
     }

@@ -15,6 +15,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Coast | Content moving on after a flick | |
 | Drag | Moving something held, on the monitor or the Dock | |
 | Panel | What the bottom of the phone shows: the Dock or the keyboard | keyboard mode |
+| Row | The four buttons on top of either panel: clipboard, reader mode, switch, microphone. The fan has the same | header, toolbar |
 | Switch | The button that swaps the panels | |
 | Pointer mode, reader mode | One finger moves the pointer and two scroll; the other way round | cursor mode |
 | Keyboard | Topcase's own. Otherwise say system keyboard | |

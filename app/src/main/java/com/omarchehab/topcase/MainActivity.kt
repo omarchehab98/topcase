@@ -76,12 +76,11 @@ class MainActivity : Activity() {
     private lateinit var menuScroll: ScrollView
     private lateinit var menuCard: LinearLayout
     private val mics = mutableListOf<ImageButton>() // one on each panel
+    private val readers = mutableListOf<ImageButton>() // the same
     private lateinit var again: View
-    private lateinit var clipButton: ImageButton
+    private val headers = mutableMapOf<Panel, Header>()
     private lateinit var keysArea: LinearLayout
     private var monitorKeys = emptyList<View>() // of no use in a search on the phone
-    private lateinit var clipArea: LinearLayout
-    private lateinit var clipList: ScrollView
     private var listening = false
     private var draftInUse = false
     private var clipboardOpen = false
@@ -89,7 +88,6 @@ class MainActivity : Activity() {
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var dockPanel: DockPanel
     private val catalog by lazy { AppCatalog(applicationContext) }
-    private lateinit var toolbarTitle: TextView
     private lateinit var draftCard: DraftCard
     private lateinit var statusBar: LinearLayout
     private lateinit var rowsContainer: LinearLayout
@@ -222,8 +220,14 @@ class MainActivity : Activity() {
             service?.findPageSoon()
             root.reader = on
             fan.reader = on
+            readers.forEach(::showReader)
             refreshStatus()
         }
+
+    private fun showReader(b: ImageButton) {
+        b.setImageResource(if (reader) R.drawable.ic_pointer else R.drawable.ic_reader)
+        b.contentDescription = if (reader) "Pointer" else "Reader"
+    }
 
     private fun show(next: Panel) {
         panel = next
@@ -485,20 +489,9 @@ class MainActivity : Activity() {
             setPadding(dp(6), dp(8), dp(5), dp(12))
             visibility = View.GONE
         }
-        toolbarTitle = TextView(this).apply {
-            setTextColor(TEXT); textSize = 14f
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), 0, dp(6), 0)
-        }
-        clipButton = iconButton(R.drawable.ic_clipboard, "Clipboard") { showClipboard(!clipboardOpen) }
-        panel.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(clipButton)
-            addView(toolbarTitle, LinearLayout.LayoutParams(0, MATCH, 1f))
-            addView(panelTools(Panel.KEYBOARD))
-            clipButton.layoutParams.height = keyHeight(TOOLBAR_DP)
-            monitorKeys = listOf(this)
-        })
+        val header = Header(Panel.KEYBOARD, flat = false)
+        panel.addView(header)
+        monitorKeys = listOf(header)
 
         keysArea = KeySurface(this, odds = ::odds, moveCaret = { right ->
             word = null
@@ -510,66 +503,65 @@ class MainActivity : Activity() {
         keysArea.addView(rowsContainer)
         populateRows()
 
-        clipList = ScrollView(this).apply { isFocusable = false }
-        clipArea = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; visibility = View.GONE
-            addView(actionsRow())
-            addView(clipList, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        }
-        clipboardOpen = false
-        panel.addView(FrameLayout(this).apply { addView(keysArea); addView(clipArea) })
+        panel.addView(FrameLayout(this).apply { addView(keysArea); addView(header.clips) })
         return panel
     }
 
     // ---- clipboard view ----
 
-    /** Swap the keys for the clipboard tiles, or back. The panel keeps its size. */
+    /** Swap what the panel holds for the clipboard, or back. The panel keeps its size. */
     private fun showClipboard(show: Boolean) {
         clipboardOpen = show
-        clipButton.setImageResource(if (show) R.drawable.ic_back else R.drawable.ic_clipboard)
-        clipButton.contentDescription = if (show) "Back to keyboard" else "Clipboard"
-        toolbarTitle.text = if (show) "Clipboard" else ""
-        if (show) {
-            clipArea.layoutParams = FrameLayout.LayoutParams(MATCH, keysArea.height)
-            populateClips()
-        }
-        clipArea.visibility = if (show) View.VISIBLE else View.GONE
+        for ((on, h) in headers) h.showClips(show && on == panel)
+        dockPanel.showClips(show && panel == Panel.DOCK)
+        if (show) headers.getValue(Panel.KEYBOARD).clips.layoutParams = FrameLayout.LayoutParams(MATCH, keysArea.height)
         keysArea.visibility = if (show) View.INVISIBLE else View.VISIBLE
     }
 
-    private fun populateClips() {
-        clipList.removeAllViews()
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val clips = service?.clips?.items.orEmpty()
-        for (pair in clips.chunked(2)) {
-            list.addView(row {
-                for (clip in pair) addView(clipTile(clip))
-                // MATCH like the tile: if the heights differ in kind, the row measures as zero tall.
-                if (pair.size == 1) addView(spacer(1f).apply { layoutParams.height = MATCH })
-            })
+    /**
+     * The top of either panel, with everything in the same place: the clipboard and reader mode on the left, and on
+     * the right the switch and the microphone. If [flat], the clipboard opens inside it.
+     */
+    private inner class Header(private val on: Panel, private val flat: Boolean) : LinearLayout(this@MainActivity) {
+        private val button = iconButton(R.drawable.ic_clipboard, "Clipboard") { showClipboard(!clipboardOpen) }
+        private val title = TextView(context).apply {
+            setTextColor(TEXT); textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), 0, dp(6), 0)
         }
-        list.addView(TextView(this).apply {
-            text = if (clips.isEmpty()) {
-                "Text you copy or cut here is kept here"
-            } else "Tap to paste · hold to remove"
-            setTextColor(MUTED); textSize = 12f; gravity = Gravity.CENTER
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        })
-        clipList.addView(list)
-    }
+        val clips: ClipPane = ClipPane(
+            context, flat, keyHeight(SMALL_KEY_DP), { service?.clips?.items.orEmpty() },
+            // Copy and cut stay, so the new clip shows; paste goes back.
+            onAction = { type(it); if (it == Key.Edit.PASTE) pasted() else refill() },
+            onPaste = { type(Key.Text(it)); pasted() },
+            onRemove = { service?.clips?.remove(it); refill() },
+        )
 
-    private fun clipTile(clip: String) = TextView(this).apply {
-        text = clip.trim().take(300)
-        setTextColor(TEXT); textSize = 14f; maxLines = 4; ellipsize = TextUtils.TruncateAt.END
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(10).toFloat() }
-        layoutParams = LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = dp(4) }
-        minHeight = dp(56)
-        setOnClickListener {
-            type(Key.Text(clip))
-            word = null; showClipboard(false); autoShift()
+        init {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(button)
+            addView(iconButton(R.drawable.ic_reader, "Reader") { reader = !reader }.also { readers += it; showReader(it) })
+            addView(title, LayoutParams(0, MATCH, 1f))
+            if (flat) addView(clips, LayoutParams(0, MATCH, 1f))
+            val switch = iconButton(icon(on.other), on.other.label) {}
+            switch.setOnClickListener { switchAt(it) }
+            addView(switch)
+            addView(iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }.also { mics += it })
+            for (i in 0 until childCount) getChildAt(i).let { if (it is ImageButton) it.layoutParams.height = keyHeight(TOOLBAR_DP) }
+            headers[on] = this
         }
-        setOnLongClickListener { service?.clips?.remove(clip); populateClips(); true }
+
+        private fun refill() = clips.fill()
+        private fun pasted() { word = null; showClipboard(false); autoShift() }
+
+        fun showClips(show: Boolean) {
+            button.setImageResource(if (show) R.drawable.ic_back else R.drawable.ic_clipboard)
+            button.contentDescription = if (show) "Back to ${on.label.lowercase()}" else "Clipboard"
+            title.text = if (show) "Clipboard" else ""
+            if (flat) title.visibility = if (show) View.GONE else View.VISIBLE
+            if (show) refill()
+            clips.visibility = if (show) View.VISIBLE else View.GONE
+        }
     }
 
     /** Every page has the same number of rows, so switching pages doesn't resize the keyboard. */
@@ -631,19 +623,6 @@ class MainActivity : Activity() {
 
     private fun iconKey(iconRes: Int, label: String, onClick: () -> Unit) =
         specialKey("", 1.5f, onClick = onClick).apply { icon = getDrawable(iconRes); contentDescription = label }
-
-    /** On top of the clipboard. Copy and cut stay, so the new clip shows; paste goes back to typing. */
-    private fun actionsRow() = row {
-        fun action(label: String, key: Key.Edit) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
-            type(key)
-            if (key == Key.Edit.PASTE) { word = null; showClipboard(false); autoShift() }
-            else populateClips()
-        })
-        action("Copy", Key.Edit.COPY)
-        action("Cut", Key.Edit.CUT)
-        action("Paste", Key.Edit.PASTE)
-        action("Select all", Key.Edit.SELECT_ALL)
-    }
 
     /** Termux's extra-keys bar. */
     private fun extraKeyRows(): List<LinearLayout> {
@@ -832,6 +811,7 @@ class MainActivity : Activity() {
         if (dockPanel.menu.isShown) dockPanel.menu.close()
         else if (dockPanel.appList.isShown) dockPanel.appList.back()
         else if (menu.isShown) closeMenu()
+        else if (clipboardOpen) showClipboard(false)
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
@@ -840,7 +820,8 @@ class MainActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         fan.stop()
         endAgain.run()
-        mics.clear()
+        mics.clear(); readers.clear()
+        clipboardOpen = false
         val index = root.indexOfChild(dockPanel.appList)
         for (p in panels() + dockPanel.appList + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
@@ -858,15 +839,17 @@ class MainActivity : Activity() {
 
     private fun panels() = listOf(keyboardPanel, dockPanel)
 
-    /** Always in the same order, so the hand can learn it. Each shows what it switches to. */
+    /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
     private fun fanButtons(): List<Fan.Button> {
         val next = panel.other
         return listOf(
+            if (clipboardOpen) Fan.Button(R.drawable.ic_back, "Back to ${panel.label.lowercase()}") { showClipboard(false) }
+            else Fan.Button(R.drawable.ic_clipboard, "Clipboard") { showClipboard(true) },
+            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { reader = false }
+            else Fan.Button(R.drawable.ic_reader, "Reader") { reader = true },
             Fan.Button(icon(next), next.label) { show(next) },
             if (listening) Fan.Button(R.drawable.ic_stop, "Stop dictation") { toggleDictation() }
             else Fan.Button(R.drawable.ic_mic, "Dictate") { toggleDictation() },
-            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { reader = false }
-            else Fan.Button(R.drawable.ic_reader, "Reader") { reader = true },
         )
     }
 
@@ -878,7 +861,7 @@ class MainActivity : Activity() {
         return (if (draftCard.isShown || bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat() to bottom.toFloat()
     }
 
-    private fun buildDockPanel() = DockPanel(
+    private fun buildDockPanel(header: Header = Header(Panel.DOCK, flat = resources.configuration.screenWidthDp > 600)) = DockPanel(
         this, root, catalog, prefs,
         onOpen = { id ->
             val opened = service?.openApp(id) == true
@@ -890,16 +873,8 @@ class MainActivity : Activity() {
         onPlace = { if (service?.placeWindow(it) != true) tell("No window") },
         onTyping = ::onSearchTyping,
         onFull = ::refuse,
-        tools = panelTools(Panel.DOCK),
+        header = header, clips = header.clips,
     )
-
-    /** In the top right corner of either panel: the way to the other one, and the microphone. */
-    private fun panelTools(on: Panel) = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL or Gravity.END
-        addView(iconButton(icon(on.other), on.other.label) { switchAt(this@apply.getChildAt(0)) })
-        addView(iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }.also { mics += it })
-        for (i in 0 until childCount) getChildAt(i).layoutParams.height = keyHeight(TOOLBAR_DP)
-    }
 
     private fun icon(p: Panel) = if (p == Panel.DOCK) R.drawable.ic_dock else R.drawable.ic_keyboard
 
@@ -970,7 +945,7 @@ class MainActivity : Activity() {
         menuCard.removeAllViews()
         menuItem(R.drawable.ic_notifications, "Notifications") { service?.openNotifications() ?: openAccessibilitySettings() }
         menuItem(R.drawable.ic_apps, "Applications") {
-            if (panel != Panel.DOCK) show(Panel.DOCK)
+            if (panel != Panel.DOCK) show(Panel.DOCK) else if (clipboardOpen) showClipboard(false)
             dockPanel.openAppList()
         }
         menuDivider()

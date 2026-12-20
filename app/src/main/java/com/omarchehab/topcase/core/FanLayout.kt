@@ -18,7 +18,8 @@ object FanLayout {
     /**
      * Middles of [count] buttons of radius [button], [reach] away from the finger and within 0..[width], [top]..[bottom].
      * Those between the ends are farther out where they would touch otherwise. The arc turns aside where there is no
-     * room, and is a row beside the finger on a low trackpad. None if not even that fits.
+     * room, and is a row beside the finger on a low trackpad. The first is never to the right of the last. None if
+     * not even that fits.
      */
     fun around(x: Float, y: Float, count: Int, reach: Float, button: Float, width: Float, top: Float, bottom: Float): List<Point> {
         fun fits(p: Point) = p.x >= button && p.x <= width - button && p.y >= top + button && p.y <= bottom - button
@@ -32,7 +33,7 @@ object FanLayout {
             }
         }
         val full = 1f to if (count >= MANY) HALF else ARC
-        for ((far, span) in (listOf(full) + TIGHT).distinct()) for (turn in TURNS) arc(far, span, turn).let { if (it.all(::fits)) return it }
+        for ((far, span) in (listOf(full) + TIGHT).distinct()) for (turn in TURNS) arc(far, span, turn).let { if (it.all(::fits)) return if (it.last().x < it.first().x - 1) it.reversed() else it }
         if (bottom - top < 2 * button) return emptyList()
         val level = y.coerceIn(top + button, bottom - button)
         val right = List(count) { Point(x + reach + it * 2 * button, level) }

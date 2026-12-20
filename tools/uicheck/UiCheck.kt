@@ -229,7 +229,7 @@ class UiCheck {
         tap(Pair(x, y)); idle(250); touch(0, x, y); touch(2, x + 60, y); idle(1000); assertFalse("nothing in the way of a drag", fan.isOpen); touch(1, x + 60, y); fan.stop()
         touch(0, x, y); idle(1000); assertFalse(fan.isOpen); touch(1, x, y); idle(1000); assertFalse(fan.isOpen) // nor a rest
         touch(0, x - 200, y); touch(2, x, y); idle(1500); assertFalse(fan.isOpen); touch(1, x, y); idle(390); assertFalse(fan.isOpen) // nor while down
-        idle(300); assertTrue(fan.isOpen); shot(root, "$name-fan"); assertEquals(3, fan.childCount); assertEquals("the microphone in the middle", x, at("Dictate").first, 2f); assertTrue(at("Dictate").second < at("Keyboard").second)
+        idle(300); assertTrue(fan.isOpen); shot(root, "$name-fan"); val row = listOf("Clipboard", "Reader", "Keyboard", "Dictate"); assertEquals(row, (0 until fan.childCount).map { fan.getChildAt(it).contentDescription }); if (root.height > root.width) assertEquals("left to right", row, row.sortedBy { at(it).first }); assertEquals("as on the Dock", row, all(root).filter { it is ImageButton && it.isShown && it.contentDescription in row && generateSequence(it.parent) { p -> p.parent }.any { p -> p is DockPanel } }.sortedBy { v -> IntArray(2).also(v::getLocationInWindow)[0] }.map { it.contentDescription })
         val keyboard = at("Keyboard"); passed.clear(); tap("Keyboard")
         assertTrue("no click on the monitor", passed.isEmpty()); assertEquals("KEYBOARD", panel()); assertFalse(fan.isOpen)
         show(a, com.omarchehab.topcase.core.Panel.DOCK)
@@ -252,7 +252,7 @@ class UiCheck {
         (MainActivity::class.java.getDeclaredField("handler").apply { isAccessible = true }.get(a) as android.os.Handler).removeCallbacksAndMessages(null)
         state.set(a, TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)))
         val tools = all(root).filterIsInstance<ImageButton>().count { it.isShown }
-        assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); assertTrue(says("Reader")); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
+        assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); assertTrue(says("Reader")); assertEquals("each panel says so too", 2, all(root).count { it is ImageButton && it.contentDescription == "Pointer" && it.parent !is Fan }); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
         touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(700); assertTrue(fan.isOpen); tap("Pointer"); assertFalse(mark()); assertTrue(says("Ready"))
         move(x, y); idle(700); tap("Reader"); tap(Pair(x, y)); idle(700); assertTrue(fan.isOpen); fan.stop()
         scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); tap("Pointer"); assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); move(x, y); idle(700); tap("Pointer"); assertFalse(mark()); state.set(a, null)
@@ -278,6 +278,32 @@ class UiCheck {
         idle(800); press(mid(find("Dock"))); assertFalse(has("Shift")); idle(800); press(spot); assertTrue(has("Shift")); idle(800)
         press(spot); assertTrue(has("Shift")) // later on it is a key again
     }
+    /** The clipboard opens in place of the Dock, and leads back to it. */
+    private fun dockClips(name: String) {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun named(d: String) = all(root).filter { it.isShown && (it.contentDescription == d || (it as? TextView)?.text?.toString() == d) }
+        fun has(d: String) = named(d).isNotEmpty()
+        fun press(d: String) { named(d).single { it.hasOnClickListeners() }.performClick(); idle(50) }
+        fun middle(d: String) = named(d).single().let { v -> IntArray(2).also(v::getLocationInWindow)[0] + v.width / 2 }
+        val dock = all(root).filterIsInstance<DockPanel>().single()
+        val h = dock.height; val at = middle("Clipboard")
+        press("Clipboard"); shot(root, "$name-dock-clips-none"); assertTrue(has("Text you copy or cut here is kept here")); assertTrue(has("Copy")); assertFalse(has("Add an application"))
+        press("Back to dock"); assertTrue(has("Add an application")); assertFalse(has("Copy"))
+        val clip = "See you at seven, by the fountain"
+        listOf("Flight 117, seat 14C", "https://example.com/recipes/lemon-cake?serves=8", clip).forEach(svc.clips::add)
+        press("Clipboard"); shot(root, "$name-dock-clips"); assertEquals(at, middle("Back to dock")); assertEquals(h, dock.height)
+        assertTrue(named(clip).single().height >= 44 * a.resources.displayMetrics.density)
+        press(clip); assertTrue(has("Add an application")); assertEquals(clip, svc.draft.text)
+        press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
+        press("Clipboard"); shot(root, "$name-clips"); press("Back to keyboard"); assertTrue(has("Shift"))
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockClipsPortrait() = dockClips("portrait")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun dockClipsLandscape() = dockClips("landscape")
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun dockClipsDay() = dockClips("day")
     /** While Topcase is off, what needs it leads to where it is turned on. */
     @Test fun offLeadsToOn() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

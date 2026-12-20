@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9
+Clipboard, reader, switch, microphone. Four icons, one order: on the Dock, on the keyboard and around your finger.
+We call it alignment. It took one meeting. 🤝
+
 ## 1.8.8
 Bigger letters, more room between the keys, a rounder pop-up. Same keyboard, better posture.
 The space bar no longer says "Space". It knows who it is. 💅
