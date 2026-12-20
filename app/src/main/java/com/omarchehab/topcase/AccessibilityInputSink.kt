@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 class AccessibilityInputSink(
     private val service: AccessibilityService,
     private val overlay: PointerOverlay,
-    /** Android ended a drag under way; the next movement starts it again from where it began. */
+    /** Android ended a drag under way; the next movement takes hold again where it was let go. */
     private val onDragCancelled: () -> Unit = {},
 ) : InputSink {
 
@@ -34,6 +34,7 @@ class AccessibilityInputSink(
     private var boundsH = Float.MAX_VALUE
 
     private var pressing = false
+    private var lost = false // Android took the held touch away
     private var startX = 0f
     private var startY = 0f
 
@@ -79,13 +80,13 @@ class AccessibilityInputSink(
         overlay.moveTo(x, y)
         if (primary) {
             if (down) {
-                pressing = true; startX = x; startY = y; dragDisplayId = displayId
+                pressing = true; lost = false; startX = x; startY = y; dragDisplayId = displayId
             } else {
                 pressing = false
                 if (dragging) {
                     dragToX = x; dragToY = y; dragEnd = true
                     if (!dragInFlight) advanceDrag()
-                } else {
+                } else if (!lost) {
                     dispatchStroke(displayId, x, y, x, y, TAP_MS) // press with no movement = a click
                 }
             }
@@ -130,7 +131,7 @@ class AccessibilityInputSink(
         val started = try {
             service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(d: GestureDescription?) { dragInFlight = false; onDragSegmentDone() }
-                override fun onCancelled(d: GestureDescription?) { dragInFlight = false; endDragState(); onDragCancelled() }
+                override fun onCancelled(d: GestureDescription?) { dragInFlight = false; endDragState(); lost = true; startX = dragLastX; startY = dragLastY; onDragCancelled() }
             }, null)
         } catch (t: Throwable) {
             Log.e(TAG, "drag gesture failed", t); false

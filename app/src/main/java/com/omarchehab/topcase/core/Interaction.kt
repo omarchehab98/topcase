@@ -18,6 +18,13 @@ class InteractionTracker(private val slopPx: Float = GestureConfig().tapSlopPx) 
         private set
 
     var reader by gestures::reader
+    var dragReachPx by gestures::dragReachPx
+
+    /** Something is held, whichever finger lifts. */
+    val holding by gestures::dragging
+
+    /** The finger at rest has picked something up. */
+    fun onRest() { if (gestures.onRest().isNotEmpty()) { current = Interaction.DRAG; movedPointer = true } }
 
     fun onFrame(frame: PadFrame): Interaction {
         // Not on UP: the frame that ends a touch also says what it was.

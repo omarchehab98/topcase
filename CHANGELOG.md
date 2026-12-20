@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.30
+Drags went to laptop school. Ran out of trackpad? Put another finger down and keep pulling. Tap, then hold, and the monitor feels you holding, so you can pick up a word and pull. And a swipe right after a click is just a swipe. ✌️
+
 ## 1.29
 Every word counts now. Pause, think, dictate again: your last sentence no longer gets overwritten. Press Enter mid-breath and it waits for you to finish. Shift and Enter always means a new line, never "oops, sent". And a multi-line paste in Termux waits politely for Enter. 🎙️
 

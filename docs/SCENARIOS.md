@@ -74,6 +74,8 @@ Check this first for anything new that covers it.
 
 **Select and move.** Tap, then land again and drag.
 - A drag starts only near the tap, and is felt. A stroke that begins elsewhere moves the pointer.
+- Landed and at rest, the finger holds on, as a finger on glass would: that picks up a word. *To confirm on a phone.*
+- At the side of the phone, another finger lands and pulls on. The last one to lift lets go.
 
 ## How people try things out
 

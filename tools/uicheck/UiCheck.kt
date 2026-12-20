@@ -40,6 +40,8 @@ class UiCheck {
         }
         val mid = at().let { it.centerX() to it.centerY() + 60 }
         svc.clearDraft(); idle(5000); assertTrue(lights(mid.first, mid.second))
+        idle(5000) // the buttons that stroke left around it are gone
+        if (gap) assertFalse("above the keys", lights(root.width * 0.15f, at().top + 30))
         for (list in all(root).filterIsInstance<Finder>()) {
             if (list is ClipList) svc.clips.add("lemon cake")
             list.open(); idle(900)
@@ -68,6 +70,9 @@ class UiCheck {
         }
         assertEquals(1701f, ends(n - 1)[1][0], 1f); assertEquals(0, cancelled)
         shadow.gesturesDispatched.last().let { it.callback()!!.onCancelled(it.description()) }; assertEquals(1, cancelled)
+        // taken away by Android, it goes on from there, or clicks nothing
+        val last = ends(n - 1)[1]; sink.movePointer(3, 1690f, 920f); assertEquals(n + 1, shadow.gesturesDispatched.size); assertEquals(last[0], ends(n)[0][0], 2f)
+        shadow.gesturesDispatched.last().let { it.callback()!!.onCancelled(it.description()) }; sink.button(3, 1690f, 920f, true, false); assertEquals(n + 1, shadow.gesturesDispatched.size)
     }
     /** Android 16's title bar: two parts offer the same three actions, do them, and answer false. */
     @Test fun windowButtonsActOnce() {

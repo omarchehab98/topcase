@@ -63,6 +63,29 @@ class GestureRecognizerTest {
         assertEquals(listOf(GestureAction.Catch, GestureAction.RightClick), out)
     }
 
+    private fun held(r: GestureRecognizer) = feed(r, PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.UP, 1, 100f, 100f, 60), PadFrame(PadPhase.DOWN, 1, 105f, 100f, 160))
+
+    @Test fun aFingerLandingInADragPullsOn() {
+        val r = GestureRecognizer(); held(r); feed(r, PadFrame(PadPhase.MOVE, 1, 900f, 100f, 300))
+        val out = feed(r, PadFrame(PadPhase.DOWN, 2, 900f, 100f, 400, 200f, 300f), PadFrame(PadPhase.MOVE, 2, 900f, 100f, 410, 200f, 300f),
+            PadFrame(PadPhase.MOVE, 2, 900f, 100f, 420, 230f, 302f), PadFrame(PadPhase.UP, 2, 900f, 100f, 500, 230f, 302f),
+            PadFrame(PadPhase.MOVE, 1, 230f, 302f, 510), PadFrame(PadPhase.MOVE, 1, 240f, 302f, 520), PadFrame(PadPhase.UP, 1, 240f, 302f, 530))
+        assertEquals(listOf(GestureAction.DragMove(30f, 2f), GestureAction.DragMove(10f, 0f), GestureAction.DragEnd), out)
+    }
+
+    @Test fun aTapThenAFingerAtRestHoldsOn() {
+        val r = GestureRecognizer(); assertEquals(listOf(GestureAction.LeftClick), held(r)); assertTrue(r.mayHold)
+        assertEquals(listOf(GestureAction.DragStart, GestureAction.DragMove(0f, 0f)), r.onRest()); assertFalse(r.mayHold); assertTrue(r.onRest().isEmpty())
+        assertEquals(listOf(GestureAction.DragMove(3f, 0f), GestureAction.DragEnd), feed(r, PadFrame(PadPhase.MOVE, 1, 108f, 100f, 700), PadFrame(PadPhase.UP, 1, 108f, 100f, 900)))
+        feed(r, PadFrame(PadPhase.DOWN, 1, 500f, 500f, 5000)); assertFalse(r.mayHold); assertTrue(r.onRest().isEmpty()) // no tap before it
+    }
+
+    @Test fun aTouchTakenAwayAsksForNothing() {
+        val r = GestureRecognizer()
+        assertTrue(feed(r, PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.UP, 1, 100f, 100f, 80, cancelled = true)).isEmpty())
+        held(r); r.onRest(); assertEquals(listOf(GestureAction.DragEnd), feed(r, PadFrame(PadPhase.UP, 2, 105f, 100f, 400, cancelled = true)))
+    }
+
     @Test fun twoFingerDragIsScroll() {
         val out = feed(
             GestureRecognizer(),

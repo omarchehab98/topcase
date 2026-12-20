@@ -12,6 +12,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.omarchehab.topcase.core.FanLayout
+import com.omarchehab.topcase.core.GestureRecognizer
 import com.omarchehab.topcase.core.Interaction
 import com.omarchehab.topcase.core.InteractionTracker
 import com.omarchehab.topcase.core.PadFrame
@@ -40,7 +41,7 @@ class Fan(
     class Button(val icon: Int, val label: String, val run: () -> Unit)
 
     private val density = resources.displayMetrics.density
-    private val touch = InteractionTracker()
+    private val touch = InteractionTracker().apply { dragReachPx = GestureRecognizer.DRAG_REACH_DP * resources.displayMetrics.density }
     private var liftX = 0f
     private var liftY = 0f
     private var downX = 0f
@@ -76,7 +77,7 @@ class Fan(
             val touch = held.toList(); held.clear()
             val button = shown[on]
             close()
-            if (still && button != null) {
+            if (still && button != null && !f.cancelled) {
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
                 log("fan-tap")
                 button.run()

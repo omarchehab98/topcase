@@ -18,19 +18,19 @@ class TrackpadView @JvmOverloads constructor(
 
     var onPadFrame: ((PadFrame) -> Unit)? = null
 
+    /** Whether it is trackpad there, at this x: not beside the keys in two halves. */
+    var takes: (Float) -> Boolean = { true }
+
+    private val frames = PadFrames()
+
     /** Sees every touch first, including the points Android batches between frames. */
     var onRawTouch: ((MotionEvent) -> Unit)? = null
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         onRawTouch?.invoke(event)
-        val phase = when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> PadPhase.DOWN
-            MotionEvent.ACTION_MOVE -> PadPhase.MOVE
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> PadPhase.UP
-            else -> return false
-        }
-        if (phase == PadPhase.UP) performClick()
-        val frame = PadFrame(phase, event.pointerCount, event.getX(0), event.getY(0), event.eventTime)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !takes(event.x)) return false
+        val frame = frames.of(event)
+        if (frame.phase == PadPhase.UP) performClick()
         onPadFrame?.invoke(frame)
         return true
     }

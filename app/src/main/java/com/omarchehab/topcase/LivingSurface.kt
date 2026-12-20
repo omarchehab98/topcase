@@ -66,6 +66,14 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
     }
 
+    /** Something was picked up on the monitor: felt as holding an icon is, not as a click. */
+    fun pickedUp() {
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        glow.hold()
+        invalidate()
+    }
+
+    private val frames = PadFrames()
     private var control: View? = null
     private var letGo = true
     private var onPad = false
@@ -152,7 +160,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val hit = viewAt(this, x, y)
-                onPad = hit === pad
+                onPad = hit === pad && (pad as? TrackpadView)?.takes?.invoke(x) != false
                 if (!onPad) onControl()
                 onKeys = hit != null && keys?.let { holds(it, hit) } == true
                 control = hit?.takeIf { it !== pad && !onKeys && it.width < width } // not a backdrop
@@ -174,16 +182,12 @@ class LivingSurface(context: Context) : FrameLayout(context) {
             invalidate()
             return
         }
-        val phase = when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> PadPhase.DOWN
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> PadPhase.UP
-            else -> PadPhase.MOVE
-        }
+        val frame = frames.of(e)
         val held = control
         val scrolled = inList && hypot(x - downX, y - downY) > slop
         val on = held != null && !letGo && !scrolled && e.actionMasked != MotionEvent.ACTION_CANCEL && within(held, x, y)
         // The light goes out as a list begins to scroll, and then there is none to move.
-        if (onPad || held != null) glow.touch(e, PadFrame(if (scrolled) PadPhase.UP else phase, e.pointerCount, x, y, e.eventTime), if (held == null) null else on)
+        if (onPad || held != null) glow.touch(e, if (scrolled) frame.copy(phase = PadPhase.UP) else frame, if (held == null) null else on)
         if (held != null && !letGo && (!on || e.actionMasked == MotionEvent.ACTION_UP)) release(held)
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) control = null
         invalidate()

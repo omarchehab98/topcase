@@ -8,7 +8,7 @@ enum class PadPhase { DOWN, MOVE, UP }
 
 /**
  * A framework-free snapshot of the trackpad at one instant: the current pointer count and the
- * primary pointer position. Produced by the Android `TrackpadView` from `MotionEvent`s.
+ * primary pointer position. Produced by `PadFrames` from Android's `MotionEvent`s.
  */
 data class PadFrame(
     val phase: PadPhase,
@@ -16,6 +16,11 @@ data class PadFrame(
     val x: Float,
     val y: Float,
     val timeMs: Long,
+    /** The finger that landed last of those still down. */
+    val newestX: Float = x,
+    val newestY: Float = y,
+    /** Android took the touch away, e.g. from a palm, so it asked for nothing. */
+    val cancelled: Boolean = false,
 )
 
 /** Semantic actions the recognizer emits. */
@@ -57,7 +62,8 @@ data class GestureConfig(
  *  - 2-finger down→up (little movement) → RightClick
  *  - a second tap that stays put → another LeftClick, so a double tap is a double click
  *  - 2-finger move → Scroll deltas, then Flick if the fingers lift while moving, else ScrollEnd
- *  - a down arriving within doubleTapWindow of a tap and near it, then moving → DragStart/DragMove/DragEnd
+ *  - a down arriving within doubleTapWindow of a tap and near it, then moving or resting → DragStart/DragMove/DragEnd.
+ *    As on a laptop, another finger may land and pull on when the first runs out of room: it ends as the last one lifts
  *
  * In reader mode one finger and two change places: one scrolls, two move. Taps stay as they are, and nothing drags.
  */
@@ -67,7 +73,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     var reader = false
 
     /** How far from a tap a finger may land to drag, about a fingertip. Farther off, it is on its way elsewhere. */
-    var dragReachPx = 140f
+    var dragReachPx = 100f
 
     private var reading = false // this touch is in reader mode
     private var held = false    // content was caught and not let go yet
@@ -82,7 +88,13 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private var reach = 0f // farthest from where it landed
     private var twoFinger = false
     private var dragArmed = false
-    private var dragging = false
+    /** Something is held on the monitor. */
+    var dragging = false
+        private set
+    private var regrip = false // the fingers changed, so where the next one is says nothing about movement
+
+    /** The next touch has landed as if to drag. If it stays where it is, call [onRest]. */
+    val mayHold get() = active && dragArmed
     private var lastTapUpTime = NO_TAP
     private var lastTapX = 0f
     private var lastTapY = 0f
@@ -100,6 +112,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     }
 
     private fun onDown(frame: PadFrame, out: MutableList<GestureAction>) {
+        if (dragging) { regrip = true; return }
         val hadTwo = active && twoFinger
         if (!active) {
             active = true
@@ -127,11 +140,17 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
         if (reading) {
             if (!twoFinger) { held = true; out += GestureAction.Catch }
             else if (!hadTwo && moved) letGo(out) // it was scrolling
-        } else if (twoFinger && !hadTwo && !dragging) out += GestureAction.Catch
+        } else if (twoFinger && !hadTwo) out += GestureAction.Catch
     }
 
     private fun onMove(frame: PadFrame, out: MutableList<GestureAction>) {
         if (!active) return
+        if (dragging) {
+            if (!regrip) out += GestureAction.DragMove(frame.newestX - lastX, frame.newestY - lastY)
+            regrip = false
+            lastX = frame.newestX; lastY = frame.newestY
+            return
+        }
         val dx = frame.x - lastX
         val dy = frame.y - lastY
         lastX = frame.x; lastY = frame.y
@@ -149,26 +168,30 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
                 else if (moved) out += GestureAction.Scroll(frame.x - downX, frame.y - downY)
             }
             reading -> if (moved) { letGo(out); out += GestureAction.Move(dx, dy) }
-            dragArmed || dragging -> {
-                if (dragging) out += GestureAction.DragMove(dx, dy)
-                else if (reach > config.dragSlopPx) {
-                    out += GestureAction.DragStart
-                    out += GestureAction.DragMove(frame.x - downX, frame.y - downY)
-                    dragging = true
-                    dragArmed = false
-                }
-            }
+            dragArmed -> if (reach > config.dragSlopPx) pickUp(out)
             moved -> out += GestureAction.Move(dx, dy)
         }
     }
 
+    /** A finger that landed as if to drag has rested for a moment, so it holds on, e.g. to select a word. */
+    fun onRest(): List<GestureAction> = if (mayHold) mutableListOf<GestureAction>().also(::pickUp) else emptyList()
+
+    private fun pickUp(out: MutableList<GestureAction>) {
+        out += GestureAction.DragStart
+        out += GestureAction.DragMove(lastX - downX, lastY - downY)
+        dragging = true
+        dragArmed = false
+        regrip = false
+    }
+
     private fun onUp(frame: PadFrame, out: MutableList<GestureAction>) {
         if (!active) return
+        if (dragging && frame.pointerCount > 1 && !frame.cancelled) { regrip = true; return }
         reach = maxOf(reach, hypot(frame.x - downX, frame.y - downY))
         val duration = frame.timeMs - downTime
         val two = twoFinger || maxPointers >= 2
         val slop = if (two) config.twoFingerTapSlopPx else config.tapSlopPx
-        val isTap = reach <= slop && duration <= config.tapTimeoutMs
+        val isTap = reach <= slop && duration <= config.tapTimeoutMs && !frame.cancelled
 
         when {
             dragging -> out += GestureAction.DragEnd
@@ -176,7 +199,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             two || reading -> {
                 val vy = scrollSpeed.at(frame.timeMs)
                 if (isTap) tap(two, frame, out)
-                else if (abs(vy) >= config.minFlickSpeed) out += GestureAction.Flick(vy, abs(travel), frame.timeMs)
+                else if (abs(vy) >= config.minFlickSpeed && !frame.cancelled) out += GestureAction.Flick(vy, abs(travel), frame.timeMs)
                 else out += GestureAction.ScrollEnd
             }
             isTap -> tap(two = false, frame, out)
@@ -205,7 +228,11 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
         moved = false
     }
 
-    private companion object {
-        const val NO_TAP = Long.MIN_VALUE
+    companion object {
+        /** Recorded drags landed within 26 dp of their tap; a stroke on its way elsewhere, 47 dp off. */
+        const val DRAG_REACH_DP = 34
+        /** How long such a finger rests before it holds on. A second tap is mostly over by then. */
+        const val REST_MS = 120L
+        private const val NO_TAP = Long.MIN_VALUE
     }
 }

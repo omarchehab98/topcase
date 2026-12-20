@@ -373,7 +373,7 @@ class MainActivity : Activity() {
                 applyKeyboardPolicy()
                 guardTop()
                 svc.onClick = { root.clicked(it); disarm() }
-                svc.onDrag = { root.clicked(left = true) }
+                svc.onDrag = { root.pickedUp() }
                 svc.onRefused = { refuse() }
                 svc.onState = { renderState(it) }
                 svc.onOpenApps = { dockPanel.mark() }
@@ -952,6 +952,7 @@ class MainActivity : Activity() {
         fan = Fan(this, ::fanButtons, ::freePad) { usage.note(it) }
         root.addView(fan, FrameLayout.LayoutParams(MATCH, MATCH))
         root.onControl = { fan.stop() }
+        trackpad.takes = { x -> !split || keyboardPanel.visibility != View.VISIBLE || keyboardPanel.inGap(x) }
         trackpad.onPadFrame = { f -> fan.onFrame(f) { service?.submitPadFrame(it) } }
 
         statusBar = buildStatusBar()

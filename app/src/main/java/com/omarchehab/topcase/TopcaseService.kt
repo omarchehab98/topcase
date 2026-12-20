@@ -132,7 +132,7 @@ class TopcaseService : AccessibilityService() {
         pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { onClick?.invoke(it) }
         pipeline.onDrag = { onDrag?.invoke() }
-        gestures.dragReachPx = DRAG_REACH_DP * resources.displayMetrics.density
+        gestures.dragReachPx = GestureRecognizer.DRAG_REACH_DP * resources.displayMetrics.density
         pipeline.scrollFrom = { p -> page?.takeIf { reader && it.first == p }?.second ?: p }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
@@ -201,8 +201,19 @@ class TopcaseService : AccessibilityService() {
             if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) onRefused?.invoke()
             return
         }
-        if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting() }
-        for (action in gestures.onFrame(frame)) {
+        if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting(); landedMs = frame.timeMs }
+        perform(displayId, gestures.onFrame(frame), frame.timeMs)
+        main.removeCallbacks(rest)
+        if (gestures.mayHold) main.postDelayed(rest, GestureRecognizer.REST_MS - (frame.timeMs - landedMs).coerceIn(0, GestureRecognizer.REST_MS))
+        // Not after a scroll: it would hold up the page as it coasts.
+        if (frame.phase == PadPhase.UP && page?.first != pointer.positionFor(displayId)) findPageSoon()
+    }
+
+    private var landedMs = 0L
+    private val rest = Runnable { if (hasMonitor) perform(targetDisplayId, gestures.onRest(), SystemClock.uptimeMillis()) }
+
+    private fun perform(displayId: Int, actions: List<GestureAction>, timeMs: Long) {
+        for (action in actions) {
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
@@ -220,12 +231,10 @@ class TopcaseService : AccessibilityService() {
                 main.postDelayed({ onFieldChange?.invoke() }, FIELD_MS)
                 findPageSoon()
             }
-            pipeline.dispatch(displayId, action, frame.timeMs)
-            usage.action(frame.timeMs, action, pointer.positionFor(displayId))
+            pipeline.dispatch(displayId, action, timeMs)
+            usage.action(timeMs, action, pointer.positionFor(displayId))
             if (clicks) deliverSoon()
         }
-        // Not after a scroll: it would hold up the page as it coasts.
-        if (frame.phase == PadPhase.UP && page?.first != pointer.positionFor(displayId)) findPageSoon()
     }
 
     private val topEdge by lazy { TopEdgeGuard(this) }
@@ -1112,7 +1121,6 @@ class TopcaseService : AccessibilityService() {
         private const val CONNECT_MS = 250L
         private const val FIELD_MS = 400L
         private const val LOOK_MS = 200L
-        private const val DRAG_REACH_DP = 48
         private const val OPENS_MS = 3000L
         private const val OPENS_LOOK_MS = 100L
         private const val TERMUX = "com.termux"

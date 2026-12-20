@@ -14,7 +14,7 @@ Tap Slack in the Dock, press left. Tap GitHub, press right. Two windows side by 
 - **Clipboard history.** Up to 20 things you copied, the newest above the trackpad and the rest an arrow key away, with reverse search as in a terminal: type a bit of what you
   remember, and Enter pastes the latest match.
 - **Dictation.** Say it instead of typing it. No field yet? The words wait in a draft for the next one you click.
-- **Trackpad.** Tap to click, two fingers to right-click or scroll, tap and slide to drag. Lift your finger, and the
+- **Trackpad.** Tap to click, two fingers to right-click or scroll, tap, then hold or slide, to drag. Lift your finger, and the
   clipboard, reading mode, keyboard and microphone fan out around it.
 
 ## Why it has its own keyboard

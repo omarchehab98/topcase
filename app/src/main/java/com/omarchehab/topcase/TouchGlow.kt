@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.MotionEvent
+import com.omarchehab.topcase.core.GestureRecognizer
 import com.omarchehab.topcase.core.Interaction
 import com.omarchehab.topcase.core.InteractionTracker
 import com.omarchehab.topcase.core.PadFrame
@@ -23,7 +24,7 @@ class TouchGlow(density: Float) {
     private class Fading(val spot: Spot, val kind: Interaction, val since: Long, val size: Float)
 
     private val radius = 80 * density
-    private val tracker = InteractionTracker()
+    private val tracker = InteractionTracker().apply { dragReachPx = GestureRecognizer.DRAG_REACH_DP * density }
     var reader by tracker::reader
     private var fingers = emptyList<Spot>()
     private val fading = ArrayDeque<Fading>()
@@ -47,7 +48,7 @@ class TouchGlow(density: Float) {
         if (pressing != true) gatherSince = 0L else if (gatherSince == 0L) gatherSince = frame.timeMs
         if (!down) return // a finger left over after the gesture ended does nothing, so it doesn't glow
         fingers = List(e.pointerCount) { Spot(e.getX(it), e.getY(it)) }
-        if (frame.phase == PadPhase.UP) {
+        if (frame.phase == PadPhase.UP && (!tracker.holding || pressing != null)) {
             down = false
             for (f in fingers) fading.addLast(Fading(f, kind, frame.timeMs, gather(frame.timeMs)))
             while (fading.size > MAX_FADING) fading.removeFirst()
@@ -61,6 +62,9 @@ class TouchGlow(density: Float) {
         fading.addLast(Fading(Spot(x, y), Interaction.CLICK, now, KEY_SIZE))
         while (fading.size > MAX_FADING) fading.removeFirst()
     }
+
+    /** The finger at rest holds something now. */
+    fun hold() { tracker.onRest(); if (down) kind = tracker.current }
 
     fun clear() { fingers = emptyList(); fading.clear(); down = false; gatherSince = 0L }
 
