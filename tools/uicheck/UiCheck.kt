@@ -465,16 +465,16 @@ class UiCheck {
         fun openMenu() { byDesc("Menu").single().performClick(); settle() }
         fun row(t: String) = all(root).first { it is TextView && it.isShown && it.text.toString() == t }
         fun press(t: String) { (row(t).parent as View).performClick(); settle() }
-        openMenu(); assertTrue((row("Notifications").parent as View).isEnabled)
-        assertTrue(says("Notifications")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
-        press("Record trace"); assertTrue(u.enabled); assertFalse(says("Notifications")) // a choice closes the menu
+        openMenu(); assertTrue((row("Reader").parent as View).isEnabled)
+        assertTrue(says("Reader")); assertTrue(says("Off")); assertFalse(says("Share logs")); assertFalse(says("Delete logs"))
+        press("Record trace"); assertTrue(u.enabled); assertFalse(says("Reader")) // a choice closes the menu
         openMenu(); for (t in listOf("Share logs", "Delete logs")) { val r = row(t).parent as View; assertFalse(r.isEnabled); assertTrue(r.alpha < 0.5f) } // recording, nothing yet
         assertTrue(says("On")); assertTrue(says("Topcase ${BuildConfig.VERSION_NAME}"))
         val dots = all(root).filterIsInstance<StatusDot>().filter { it.isShown }; assertEquals(2, dots.size); assertTrue(dots.all { it.blinking })
         val seen = (0..20).map { idle(70); dots.map { it.alpha } }; for (i in 0..1) { assertTrue("$seen", seen.minOf { it[i] } < 0.4f); assertTrue(seen.maxOf { it[i] } > 0.8f) }
         fun status(ext: Boolean) { val d = if (ext) com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false) else null; MainActivity::class.java.declaredMethods.first { it.name == "renderState" }.apply { isAccessible = true }.invoke(a, TopcaseService.State(d)); idle(20) }
         status(true); assertTrue(says("Recording")); shot(root, "$name-rec"); status(false); assertTrue(says("Connect a monitor")); assertTrue(u.enabled); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
-        assertFalse(says("Notifications"))
+        assertFalse(says("Reader"))
         val pad = all(root).filterIsInstance<TrackpadView>().single()
         ev(pad, 0); ev(pad, 2, 40f); ev(pad, 1, 40f); settle()
         openMenu(); shot(root, "$name-menu"); assertTrue((row("Share logs").parent as View).isEnabled); assertTrue((row("Delete logs").parent as View).isEnabled)
@@ -490,13 +490,13 @@ class UiCheck {
         sp.query(uri, null, null, null, null).use { it.moveToFirst(); assertEquals(got.size.toLong(), it.getLong(1)) }
         for (bad in listOf("..", "..%2F..%2Ffiles%2Fusage%2Fusage-000001.csv", "")) assertThrows(java.io.FileNotFoundException::class.java) { sp.openFile(android.net.Uri.parse("content://${uri.authority}/$bad"), "r") }
 
-        openMenu(); press("Delete logs"); assertFalse(says("Notifications"))
+        openMenu(); press("Delete logs"); assertFalse(says("Reader"))
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         dialog().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick(); settle(); openMenu(); assertTrue(says("Share logs"))
         press("Delete logs"); dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); settle()
         openMenu(); assertFalse((row("Share logs").parent as View).isEnabled); press("Record trace"); assertFalse(u.enabled)
         openMenu(); assertFalse(says("Share logs")); assertFalse(says("Delete logs")); all(root).first { it is FrameLayout && it.isShown && it.hasOnClickListeners() && it.width == root.width }.performClick(); idle(50)
-        assertFalse(says("Notifications")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Moving the pointer. Two fingers scroll")); assertFalse(says("Recording")); status(false)
+        assertFalse(says("Reader")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Moving. Two fingers scroll")); assertFalse(says("Recording")); status(false)
         svc.dictate("remind me to", false); svc.dictate("Remind me to call", true); svc.dictate("Sam tonight", false); idle(50)
         assertEquals("Remind me to call Sam tonight", svc.draft.text)
         assertTrue(says("Remind me to call Sam tonight")); assertFalse(says("Click a text field")); status(true); assertTrue(says("Click a text field")); assertEquals(2, byDesc("Dictate").size)
@@ -582,8 +582,8 @@ class UiCheck {
         (MainActivity::class.java.getDeclaredField("handler").apply { isAccessible = true }.get(a) as android.os.Handler).removeCallbacksAndMessages(null)
         state.set(a, TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)))
         val tools = all(root).filterIsInstance<ImageButton>().count { it.isShown }
-        assertFalse(mark()); move(x, y); idle(700); read(a, true); assertTrue(mark()); assertTrue(says("Scrolling. Two fingers move the pointer")); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
-        touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(700); assertTrue(fan.isOpen); fan.stop(); read(a, false); assertFalse(mark()); assertTrue(says("Moving the pointer. Two fingers scroll"))
+        assertFalse(mark()); move(x, y); idle(700); read(a, true); assertTrue(mark()); assertTrue(says("Scrolling. Two fingers move")); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
+        touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(700); assertTrue(fan.isOpen); fan.stop(); read(a, false); assertFalse(mark()); assertTrue(says("Moving. Two fingers scroll"))
         move(x, y); idle(700); read(a, true); tap(Pair(x, y)); idle(700); assertTrue(fan.isOpen); fan.stop()
         scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); fan.stop(); read(a, false); assertFalse(mark()); move(x, y); idle(700); read(a, true); assertTrue(mark()); move(x, y); idle(700); fan.stop(); read(a, false); assertFalse(mark()); state.set(a, null)
         // at the edge, and above the keyboard
@@ -737,7 +737,7 @@ class UiCheck {
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
         assertTrue(says("Connect a monitor")); assertEquals(R.drawable.ic_monitor, icon())
         MainActivity::class.java.declaredMethods.first { it.name == "renderState" }.apply { isAccessible = true }.invoke(a, TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); idle(20)
-        assertTrue(says("Moving the pointer. Two fingers scroll")); assertEquals(R.drawable.ic_pointer, icon()); shot(root, "$name-hint-pointer")
+        assertTrue(says("Moving. Two fingers scroll")); assertEquals(R.drawable.ic_pointer, icon()); shot(root, "$name-hint-pointer")
         fun press(d: String) { all(root).first { it.isShown && (it.contentDescription == d || (it as? Button)?.text?.toString() == d) }.performClick(); idle(50) }
         press("Right"); assertTrue(says("No window")); assertEquals(R.drawable.ic_window_right, icon()); idle(4100); assertEquals(R.drawable.ic_pointer, icon())
         read(a, true); assertEquals(R.drawable.ic_reader, icon()); shot(root, "$name-hint-reader"); read(a, false)
@@ -1031,8 +1031,7 @@ class UiCheck {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0); idle(50)
         fun opened() = Shadows.shadowOf(a).nextStartedActivity?.action
         for (t in listOf("Notifications")) {
-            all(root).first { it.contentDescription == "Menu" }.performClick(); repeat(4) { Thread.sleep(60); idle(60) }
-            (all(root).first { it is TextView && it.isShown && it.text.toString() == t }.parent as View).performClick(); idle(50)
+            all(root).first { it.isShown && it.contentDescription == t }.performClick(); idle(50)
             assertEquals(t, android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, opened())
         }
         all(root).first { it.contentDescription == "Dictate" }.performClick(); idle(50)
@@ -1122,16 +1121,16 @@ class UiCheck {
         fun places() = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription == "Add an application" && it.alpha > 0.3f }
         fun item(n: String) = all(root).filterIsInstance<android.widget.TextView>().firstOrNull { it.isShown && it.text.toString() == n }?.parent as View?
         fun menu() { one("Menu").performClick(); repeat(6) { Thread.sleep(40); idle(40) } }
-        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); menu(); item("Applications")!!; item("Feedback")!!; a.onBackPressed(); show(a, com.omarchehab.topcase.core.Panel.DOCK); repeat(6) { Thread.sleep(60); idle(60) }
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); menu(); assertNull(item("Applications")); one("Applications"); item("Feedback")!!; a.onBackPressed(); show(a, com.omarchehab.topcase.core.Panel.DOCK); repeat(6) { Thread.sleep(60); idle(60) }
         fun tile(n: String) = all(root).filterIsInstance<AppList>().single().let { s -> all(s).first { it.contentDescription == n } }
         fun icon(n: String) = (0 until row.childCount).map { row.getChildAt(it) }.first { it.contentDescription == n && it.alpha > 0.5f }
         fun after(n: String) = mid(icon(n)).let { Pair(it.first + icon(n).width * 0.8f, it.second) }
         // starts empty; an empty place opens the list, and so does the menu
         assertTrue(icons().isEmpty()); assertEquals(3, places().size); shot(root, "$name-dock-start")
         places()[1].let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertTrue(has("Back")); one("Back").performClick(); idle(50)
-        menu(); shot(root, "$name-dock-menu"); item("Applications")!!.performClick(); idle(50); assertTrue(has("Back"))
+        menu(); shot(root, "$name-dock-menu"); a.onBackPressed(); idle(400); one("Applications").performClick(); idle(50); assertTrue(has("Back"))
         val opened = Shadows.shadowOf(app)
-        fun appList() { if (!has("Back")) { menu(); item("Applications")!!.performClick(); idle(50) } }
+        fun appList() { if (!has("Back")) { one("Applications").performClick(); idle(50) } }
         appList(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
         one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertFalse(has("Back")); assertTrue(all(root).any { it is TextView && it.isShown && it.text.toString() == "Connect a monitor" }); appList() // no monitor, which it says in sight
         field("targetDisplayId").setInt(svc, 3)
@@ -1440,14 +1439,14 @@ class UiCheck {
         fun texts() = all(scroll()).filterIsInstance<TextView>().map { it.text.toString() }.filter { it.isNotEmpty() && it != "Off" }
         fun press(t: String) { (all(root).first { it is TextView && it.isShown && it.text.toString() == t }.parent as View).performClick(); settle() }
         val version = "Topcase ${BuildConfig.VERSION_NAME}"; val repo = "https://github.com/omarchehab98/topcase"
-        open(); assertEquals(listOf("Notifications", "Applications", "Reader", "Feedback", "Record trace", version), texts()); shot(root, "$name-menu-short")
+        open(); assertEquals(listOf("Reader", "Feedback", "Record trace", version), texts()); shot(root, "$name-menu-short")
         press("Reader"); open(); assertEquals("On", all((all(scroll()).first { it is TextView && it.text.toString() == "Reader" }.parent as View)).filterIsInstance<TextView>().last().text.toString()); press("Reader"); open()
         val foot = all(root).first { it is TextView && it.text.toString() == version }.parent as View
         assertEquals((48 * a.resources.displayMetrics.density).toInt(), foot.height)
         a.onBackPressed()
         // every panel leads to the same list, clear of the keys below it
         val heights = com.omarchehab.topcase.core.Panel.entries.map { from ->
-            show(a, from); open(); press("Applications"); one("Back")
+            show(a, from); one("Applications").performClick(); settle(); one("Back")
             val keys = all(root).filterIsInstance<KeyboardPanel>().single(); assertTrue(keys.isShown)
             val list = all(root).filterIsInstance<AppList>().single().let { l -> all(l).filterIsInstance<ScrollView>().single() }
             assertTrue("$from ${list.paddingBottom} ${keys.height}", (keys.half > 0 || list.paddingBottom >= keys.height) && keys.height > 0)

@@ -447,9 +447,9 @@ class MainActivity : Activity() {
         state == null -> Hint(R.drawable.ic_power, "Tap to turn on", missing = true)
         state?.monitor == null -> Hint(R.drawable.ic_monitor, "Connect a monitor", missing = true)
         draftCard.visibility == View.VISIBLE -> Hint(R.drawable.ic_text, "Click a text field to insert")
-        screen.reader -> Hint(R.drawable.ic_reader, "Scrolling. Two fingers move the pointer")
+        screen.reader -> Hint(R.drawable.ic_reader, "Scrolling. Two fingers move")
         usage.enabled -> Hint(0, "Recording") // its light is the icon
-        else -> Hint(R.drawable.ic_pointer, "Moving the pointer. Two fingers scroll")
+        else -> Hint(R.drawable.ic_pointer, "Moving. Two fingers scroll")
     }
 
     private var tapped: PadFrame? = null // the first touch of what may be one
@@ -1225,9 +1225,11 @@ class MainActivity : Activity() {
         bar.addView(statusIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(8) })
         statusText = TextView(this).apply {
             text = "Starting…"; setTextColor(TEXT); textSize = 12f; typeface = Typeface.MONOSPACE
-            isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2; ellipsize = TextUtils.TruncateAt.END // it takes what the buttons leave
         }
         bar.addView(statusText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        bar.addView(iconButton(R.drawable.ic_apps, "Applications") { dockPanel.appList.open() })
+        bar.addView(iconButton(R.drawable.ic_notifications, "Notifications") { service?.openNotifications() ?: openAccessibilitySettings() })
         return bar
     }
 
@@ -1263,10 +1265,6 @@ class MainActivity : Activity() {
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
-        menuItem(R.drawable.ic_notifications, "Notifications") { service?.openNotifications() ?: openAccessibilitySettings() }
-        menuItem(R.drawable.ic_apps, "Applications") {
-            dockPanel.appList.open()
-        }
         menuItem(R.drawable.ic_reader, "Reader", if (screen.reader) "On" else "Off") { read(!screen.reader) }
         menuDivider()
         menuItem(R.drawable.ic_feedback, "Feedback") { openLink(R.drawable.ic_feedback, "$REPO/issues") }

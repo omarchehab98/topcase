@@ -85,7 +85,7 @@ a tap or stroke that comes at once is the trackpad's, as if they weren't there (
 expects of any app: that is the default for a new view, not something to add to it.
 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Scrolling" in place
-of "Moving the pointer", and the pointer itself is teal. A mode lasts until the person ends it: never by itself, whatever else they open, close or unplug. A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
+of "Moving", and the pointer itself is teal. A mode lasts until the person ends it: never by itself, whatever else they open, close or unplug. A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 
 **The clipboard** opens as a strip at the top with one clip, the one used last, and the trackpad goes on below: what was just copied is mostly
 what is wanted, and pasting it shouldn't take the pointer away. The arrow keys go through the others, and "1 / 7" says how far there is to go.

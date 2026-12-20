@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.38
+Applications and Notifications got promoted: out of the menu and into the top right corner, one tap away. Thrilled to announce they're taking the corner office. 🏢
+
 ## 1.37
 Dictation got manners. Music and videos pause while you talk and pick up where they left off. Click somewhere else mid-sentence and the rest of your words follow you there. And if another app has the microphone, Topcase now says so instead of nodding along. 🎙️
 
