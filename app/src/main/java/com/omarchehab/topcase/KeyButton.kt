@@ -57,6 +57,7 @@ class KeyButton(
         isFocusable = false
         minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
         setPadding(0, 0, 0, 0)
+        stateListAnimator = null // it lifts a button over a shadow, which the next row cut off at the corners
         // Also what TalkBack and other accessibility clicks trigger.
         setOnClickListener { onPress(false) }
     }

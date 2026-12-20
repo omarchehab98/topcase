@@ -273,6 +273,7 @@ class UiCheck {
         fun corner(d: String): List<Float> { val v = find(d); var panel = v; while (panel.parent !== root) panel = panel.parent as View; return mid(v).let { listOf(it.first, it.second - panel.top, v.width.toFloat(), v.height.toFloat()) } }
         val dock = corner("Dictate") + corner("Keyboard"); val spot = mid(find("Keyboard"))
         press(spot); assertTrue(has("Shift")); assertEquals(dock, corner("Dictate") + corner("Dock"))
+        for (k in all(root).filterIsInstance<KeyButton>()) assertTrue("${k.text} is flat", k.stateListAnimator == null && k.elevation == 0f && k.translationZ == 0f)
         press(spot); assertTrue(has("Add an application")); press(spot); assertTrue(has("Shift"))
         idle(800); press(mid(find("Dock"))); assertFalse(has("Shift")); idle(800); press(spot); assertTrue(has("Shift")); idle(800)
         press(spot); assertTrue(has("Shift")) // later on it is a key again
