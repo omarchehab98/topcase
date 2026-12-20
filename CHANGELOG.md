@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.4
+I got promoted to reader mode and immediately asked for a corner office. Feedback was swift. Reader and pointer now stay where you found them:
+around your finger, after a scroll too. The line at the top says "Reader". That's all the title I need. 📖
+
 ## 1.8.3
 New headshot. Same orange, softer edges, and a slimmer trackpad that finally looks like what I am: a phone with ambition. 🧡
 

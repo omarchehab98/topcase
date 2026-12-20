@@ -241,12 +241,19 @@ class UiCheck {
         idle(300); move(x, y); idle(700); assertTrue(fan.isOpen); idle(2000); assertFalse(fan.isOpen) // unused, they leave
         scroll(x, y - 100); idle(1000); assertFalse(fan.isOpen)
         move(x, y); idle(200); tap(all(root).first { it.contentDescription == "Center" }.let { v -> IntArray(2).also(v::getLocationInWindow).let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) } }); idle(700); assertFalse(fan.isOpen) // a press on the Dock
-        // reader mode: scrolling opens nothing, moving the pointer does, and the mark leads out too
-        fun mark() = all(root).filterIsInstance<ImageButton>().any { it.contentDescription == "Reader" && it.isShown }
-        assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark())
-        move(x, y); idle(1000); assertFalse(fan.isOpen); touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(1000); assertFalse(fan.isOpen)
-        scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); tap("Pointer"); assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark())
-        all(root).filterIsInstance<ImageButton>().first { it.contentDescription == "Reader" && it.isShown }.performClick(); assertFalse(mark())
+        // reader mode: scrolling and moving the pointer both open the fan, the only place that leads out
+        fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString() == t }
+        fun mark() = fan.reader
+        val state = MainActivity::class.java.getDeclaredField("state").apply { isAccessible = true }
+        idle(4000) // "No window", from the press above, has been said
+        // as with a monitor; looking for the service, which isn't here, would undo it
+        (MainActivity::class.java.getDeclaredField("handler").apply { isAccessible = true }.get(a) as android.os.Handler).removeCallbacksAndMessages(null)
+        state.set(a, TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)))
+        val tools = all(root).filterIsInstance<ImageButton>().count { it.isShown }
+        assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); assertTrue(says("Reader")); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
+        touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(700); assertTrue(fan.isOpen); tap("Pointer"); assertFalse(mark()); assertTrue(says("Ready"))
+        move(x, y); idle(700); tap("Reader"); tap(Pair(x, y)); idle(1000); assertFalse(fan.isOpen)
+        scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); tap("Pointer"); assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); move(x, y); idle(700); tap("Pointer"); assertFalse(mark()); state.set(a, null)
         // at the edge, and above the keyboard
         touch(0, root.width - 206f, y); touch(2, root.width - 6f, y); touch(1, root.width - 6f, y); idle(700); shot(root, "$name-fan-edge"); fan.stop()
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)

@@ -70,7 +70,6 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var statusDot: StatusDot
     private var state: TopcaseService.State? = null
-    private lateinit var readerMark: ImageButton
     private lateinit var menu: FrameLayout
     private lateinit var menuScroll: ScrollView
     private lateinit var menuCard: LinearLayout
@@ -219,7 +218,7 @@ class MainActivity : Activity() {
             service?.findPageSoon()
             root.reader = on
             fan.reader = on
-            readerMark.visibility = if (on) View.VISIBLE else View.GONE
+            refreshStatus()
         }
 
     private fun show(next: Panel) {
@@ -298,6 +297,7 @@ class MainActivity : Activity() {
             state == null -> "Tap to turn on"
             !ready -> "Connect a monitor"
             usage.enabled -> "Recording"
+            reader -> "Reader"
             else -> "Ready"
         }
     }
@@ -923,10 +923,6 @@ class MainActivity : Activity() {
             isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
         }
         bar.addView(statusText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        readerMark = iconButton(R.drawable.ic_reader, "Reader") { reader = false }
-        readerMark.setColorFilter(TEXT)
-        readerMark.visibility = View.GONE
-        bar.addView(readerMark)
         return bar
     }
 

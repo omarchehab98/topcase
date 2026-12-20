@@ -56,11 +56,11 @@ right click. Anything continuous is silent.
 icon or a word, muted until it is on.
 
 **Reach.** What changes the whole phone shouldn't be a trip for the thumb, so it comes to it. Lift a finger after moving the
-pointer and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
+pointer, or after scrolling in reader mode, and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
 a tap or stroke that comes at once is the trackpad's, as if they weren't there (see [USAGE_DATA.md](USAGE_DATA.md)).
 
-**Modes.** A trackpad that behaves differently has to say so: reader mode shows its mark at the top for as long as it is
-on, and pressing the mark ends it. The usual mode shows nothing.
+**Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Reader" in place of
+"Ready". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
 shorten a word: "Applications", "Control".

@@ -11,14 +11,15 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.omarchehab.topcase.core.FanLayout
+import com.omarchehab.topcase.core.Interaction
 import com.omarchehab.topcase.core.InteractionTracker
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.PadPhase
 import kotlin.math.hypot
 
 /**
- * The far controls, brought to the finger: lift it after moving the pointer and they fan out around it. Tap one, or
- * go on and they are gone.
+ * The far controls, brought to the finger: lift it after moving the pointer, or after reading on in reader mode,
+ * and they fan out around it. Tap one, or go on and they are gone.
  *
  * They come only once the next tap or stroke would have begun, and can be tapped only once they could have been
  * seen, so whatever follows at once goes to the monitor as if they weren't there.
@@ -81,7 +82,7 @@ class Fan(
             } else touch.forEach(pass)
             return
         }
-        if (f.phase == PadPhase.UP && lone && touch.movedPointer) {
+        if (f.phase == PadPhase.UP && lone && (touch.movedPointer || reader && touch.current == Interaction.SCROLL)) {
             liftX = f.x; liftY = f.y
             postDelayed(lifted, WAIT_MS)
         }
