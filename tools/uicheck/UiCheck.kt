@@ -31,7 +31,7 @@ class UiCheck {
         val bar = node(false); Shadows.shadowOf(bar).addChild(node(true))
         val mail = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = "app.mail" }
         Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window(1, 208, bar), window(2, 1503, mail)))
-        val windows = DesktopWindows(svc, { _, _, _, _, _, _, _ -> drags++ }) { it.run() }
+        val windows = DesktopWindows(svc, { _, _, _, _, _, _, _ -> drags++ }, { it.run() })
         val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
         for ((place, name) in listOf("CENTER" to "Maximize or restore window size", "LEFT" to "Resize app window left", "RIGHT" to "Resize app window right")) {
             done.clear(); val found = windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found); DesktopWindows::class.java.getDeclaredField("move").apply { isAccessible = true }.set(windows, null)
@@ -52,7 +52,7 @@ class UiCheck {
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
         val full = Rect(0, 38, 2560, 1813); var mail = Rect(504, 335, 2347, 1705); var chat: Rect? = null
-        var min = 600; var snaps = 0; var drags = 0; var whole = true; var stuck = false
+        var min = 600; var snaps = 0; var drags = 0; var whole = true; var stuck = false; val steps = mutableListOf<Pair<Int, Int>>()
         fun show() {
             fun window(id: Int, app: String, r: Rect) = android.view.accessibility.AccessibilityWindowInfo.obtain().also {
                 val root = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = app }
@@ -75,7 +75,7 @@ class UiCheck {
             val by = if (stuck && mail != full) 0 else (x2 - x1).toInt()
             if (x1 - mail.left < 35) mail = Rect(minOf(mail.left + by, mail.right - min), 38, mail.right, 1813) else mail = Rect(mail.left, 38, maxOf(mail.right + by, mail.left + min), 1813)
             show(); done(whole)
-        }) { it.run() }
+        }, { it.run() }) { _, asked, got -> steps += asked to got }
         fun press(p: String) { assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(p))) }
         fun go(p: String): Pair<Int, Int> { press(p); repeat(80) { idle(60) }; return mail.left to mail.right }
         assertEquals(listOf(0 to 1280, 0 to 853, 0 to 1706, 0 to 1280), List(4) { go("LEFT") })
@@ -91,9 +91,10 @@ class UiCheck {
         assertEquals(0 to 1706, go("LEFT")); assertEquals(0 to 2, snaps to drags)
         // joined so that its edge doesn't give, it is parted first
         go("LEFT"); chat = Rect(1280, 38, 2560, 1813); stuck = true; show(); snaps = 0; drags = 0
-        assertEquals(0 to 853, go("LEFT")); assertEquals(1 to 2, snaps to drags); stuck = false; chat = null; show()
+        steps.clear(); assertEquals(0 to 853, go("LEFT")); assertEquals(1 to 2, snaps to drags)
+        assertEquals("every step is told, the one over the full screen too", listOf(33 to 50, 33 to 100, 33 to 33), steps); stuck = false; chat = null; show()
         // a drag cut short ends it there
-        go("CENTER"); whole = false; drags = 0; assertEquals(427 to 2560, go("CENTER")); assertEquals(1, drags); whole = true
+        go("CENTER"); whole = false; drags = 0; assertEquals(427 to 2560, go("CENTER")); assertEquals(1, drags); assertEquals(67 to 0, steps.last()); whole = true
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)

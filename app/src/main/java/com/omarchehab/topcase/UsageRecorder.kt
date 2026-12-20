@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
  *  - `d` display: width, height, density
  *  - `f` finger: D/M/U/C (down, move, up, cancel) or h (an earlier point batched with the next M),
  *    finger count, then x,y per finger
- *  - `a` what Topcase did: action, its two values, pointer x, y
+ *  - `a` what Topcase did: action, its two values, pointer x, y. For a window button, after each step: the width
+ *    asked for and the width it got, in percent of the monitor (0: unknown)
  */
 class UsageRecorder private constructor(context: Context) {
 
@@ -111,9 +112,9 @@ class UsageRecorder private constructor(context: Context) {
         write(listOf("a,$timeMs,$name,${r(v1)},${r(v2)},${r(at.x)},${r(at.y)}"))
     }
 
-    /** Something Topcase itself showed or did, by name. */
-    fun note(name: String) {
-        if (enabled) write(listOf("a,${SystemClock.uptimeMillis()},$name,0,0,-1,-1"))
+    /** Something Topcase itself showed or did, by name, and what came of it where that can differ. */
+    fun note(name: String, asked: Int = 0, got: Int = 0) {
+        if (enabled) write(listOf("a,${SystemClock.uptimeMillis()},$name,$asked,$got,-1,-1"))
     }
 
     // ---- the menu ----

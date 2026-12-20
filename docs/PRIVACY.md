@@ -22,7 +22,7 @@ anything anywhere.** Nor does it hand what you say to anything that can.
 | Text you copied with Topcase, and what you type or say before choosing a text field | Memory only. Password fields are skipped | Topcase stops |
 | Usage recording, **off unless you turn it on** | The app's private storage | You delete it in the menu |
 
-A usage recording holds where your fingers went on the trackpad and what Topcase made of it. It holds nothing from the screen: no text,
+A usage recording holds where your fingers went on the trackpad and what Topcase made of it, down to how wide a window got when you pressed its button. It holds nothing from the screen: no text,
 no apps, no windows. It leaves the phone only if you press Share logs. (Before 1.4 it also held which apps were open. Delete logs
 in the menu removes those.)
 

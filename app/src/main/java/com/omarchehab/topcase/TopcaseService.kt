@@ -213,7 +213,7 @@ class TopcaseService : AccessibilityService() {
         if (hasMonitor) sink.pullDown(targetDisplayId) else performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
     }
 
-    private val windows by lazy { DesktopWindows(this, { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) }) { looker.post(it) } }
+    private val windows by lazy { DesktopWindows(this, { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) }, { looker.post(it) }) { place, asked, got -> usage.note(place.name.lowercase(), asked, got) } }
 
     /** Moves the monitor's front window, or takes it to its next width there. Returns whether there was one. */
     fun placeWindow(place: Place): Boolean {

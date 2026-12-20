@@ -13,6 +13,7 @@ import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.Tiling
 import com.omarchehab.topcase.core.Width
 import com.omarchehab.topcase.core.WindowPicker
+import kotlin.math.roundToInt
 
 /**
  * Moves windows on the monitor. Android has no call for moving another app's window, but the title bar it
@@ -26,6 +27,8 @@ class DesktopWindows(
     private val service: AccessibilityService,
     private val drag: (displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, ms: Long, done: (Boolean) -> Unit) -> Unit,
     private val aside: (Runnable) -> Unit,
+    /** After each step: the width gone for and the one it has, in percent of the monitor. 0 if that can't be told. */
+    private val onStep: (place: Place, asked: Int, got: Int) -> Unit = { _, _, _ -> },
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var move: Move? = null
@@ -44,20 +47,22 @@ class DesktopWindows(
         val startedMs = SystemClock.uptimeMillis()
         var then: Place? = null // pressed meanwhile
         private val tiling = Tiling(monitor.width, monitor.height)
+        private var asked = 0
 
         /** [windows] are those with a title bar, the one to move first. */
         fun go(windows: List<WindowPicker.Titled>, to: Width): Boolean {
             val w = windows[0].window
             val snaps = to == place.steps[0]
+            asked = (to.part * 100).roundToInt()
             if (!snaps) { dragEdges(windows, to, 0, tiling.isJoined(w, windows.map { it.window }, place)); return true }
-            if (!snap(monitor.id, monitor.width, place)) { end(); return false }
+            if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
             settle(w) { arrived(it, to) }
             return true
         }
 
         /** Full screen parts a window from the one it is joined to. A big jump to look at, so only where its edge won't give. */
         private fun part(w: DeskWindow, to: Width) {
-            if (!snap(monitor.id, monitor.width, Place.CENTER)) return end()
+            if (!snap(monitor.id, monitor.width, Place.CENTER)) return failed()
             settle(w) { if (tiling.same(it[0].window, w)) end() else dragEdges(it, to, 0, false) }
         }
 
@@ -69,7 +74,7 @@ class DesktopWindows(
             val x = if (edge.left) at + inside else at - inside
             val y = w.bottom - inside
             drag(monitor.id, x, y, x + edge.to - at, y, EDGE_MS) { whole ->
-                if (!whole) end() else settle(w) { now ->
+                if (!whole) failed() else settle(w) { now ->
                     // The first edge didn't give, so the second won't either.
                     if (!tiling.same(now[0].window, w) || moved > 0) dragEdges(now, to, moved + 1, joined)
                     else if (joined) part(now[0].window, to) else arrived(now, to)
@@ -94,9 +99,12 @@ class DesktopWindows(
                 val now = windows.firstOrNull()?.window?.takeIf { it.app == from.app }
                 val waited = SystemClock.uptimeMillis() - since
                 val still = now != null && last?.let { sameSpot(now, it) } == true
-                if (still && (!sameSpot(now!!, before) || waited >= UNMOVED_MS)) return next(windows)
+                if (still && (!sameSpot(now!!, before) || waited >= UNMOVED_MS)) {
+                    onStep(place, asked, ((now.right - now.left) * 100f / monitor.width).roundToInt())
+                    return next(windows)
+                }
                 last = now
-                if (waited < GONE_MS) main.postDelayed(look, LOOK_MS) else end()
+                if (waited < GONE_MS) main.postDelayed(look, LOOK_MS) else failed()
             }
             // Not on the main thread: an app busy with its new size would hold up the trackpad.
             look = Runnable {
@@ -110,6 +118,8 @@ class DesktopWindows(
 
         private fun sameSpot(a: DeskWindow, b: DeskWindow) =
             a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom
+
+        private fun failed() { onStep(place, asked, 0); end() }
 
         private fun end() {
             if (move !== this) return

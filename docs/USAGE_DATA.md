@@ -11,6 +11,7 @@ Recording is off until the user turns it on in the menu. `UsageRecorder.kt` docu
 |---|---|
 | Finger | Position, time and number of fingers, including the points Android batches between frames |
 | Action | What Topcase made of it: move, click, scroll, flick, drag, and where the pointer was |
+| Effect | For a window button: the width asked for, and the width the window got after each step |
 | Context | Monitor size, Topcase version |
 
 Never recorded: anything on the screen, be it text, apps, windows or buttons. Versions before 1.4 also noted apps and the places of
@@ -24,6 +25,7 @@ Nobody labels their own mistakes, so they are inferred from what happens next:
 - **Overshoot:** the pointer passes the place it ends up clicking and comes back.
 - **Slow aim:** many tiny movements just before a click.
 - **Scroll trouble:** several flicks in a row, or scrolling back straight after one.
+- **No effect:** a window button asked for one width and the window took another, or passed a third on the way.
 - **Wrong gesture:** a tap that became a move, or a scroll that became a right click.
 
 These are guesses. A double click also looks like a missed click, so check each rule against real recordings

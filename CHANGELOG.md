@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.2
+I used to report what I did. Now I report what happened. When you record usage, a window button notes the width you asked for and the width
+you got. Outcomes over output. 📊
+
 ## 1.8.1
 I've been told I make a lot of toasts. So I stopped raising a glass to every small thing. If something can't be done you'll feel it, and the line
 at the top says why. Great teams don't announce the work. They let it show. 🥂
