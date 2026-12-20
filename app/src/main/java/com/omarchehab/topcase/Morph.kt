@@ -249,7 +249,7 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
         var x = 0f; var y = 0f
         var p: View = v
         while (p !== parent) { x += p.left + p.translationX; y += p.top + p.translationY; p = p.parent as? View ?: break }
-        val sx = if (v is android.widget.ImageView && v !is android.widget.ImageButton) v.scaleX else 1f // an icon has the Dock's size
+        val sx = if (v.parent?.parent is DockRow) v.scaleX else 1f // an icon has the Dock's size
         val dx = v.width * (sx - 1) / 2; val dy = v.height * (sx - 1) / 2
         return Box(x - dx, y - dy, x + v.width + dx, y + v.height + dy)
     }

@@ -1,11 +1,15 @@
 # Changelog
 
+## 1.13
+The Dock is hiring. Pin as many apps as your phone has honest room for, up to ten, and every one keeps a target big enough for a real thumb.
+Recent apps fill the open desks, each in its own frame. Unpin an app and it isn't let go, it just moves over to recents. 🤝
+
 ## 1.12.1
 Paste a clip and it goes back to the top of the pile. Recognition matters.
 The clipboard keeps 20 clips or 20 MB, whichever comes first. Copy something bigger and it still copies; we just won't hang it on the wall. 🖼️
 
 ## 1.12
-The clipboard is live: copy something and it walks right in. Your clips are cards now, and Copy, Cut, Paste and Select all sit below the line, so nobody gets mistaken for the help.
+The clipboard is live: copy something and it walks right in. Your clips are cards now, and Copy, Cut, Paste and Select all sit below the line, so nobody gets mistaken for a button.
 Holding a clip asks before it removes. No more accidental firings. 📋
 
 ## 1.11.1

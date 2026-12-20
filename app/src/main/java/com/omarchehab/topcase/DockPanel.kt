@@ -21,8 +21,8 @@ import kotlin.math.hypot
 
 /**
  * Apps to open on the monitor, and where to put the window in front. Works like the Mac's Dock: hold an icon
- * for its [menu], or to drag it. Dropped on the Dock it is pinned there; dragged off, it is removed. The
- * [appList] lists every app, and icons can be dragged from there too.
+ * for its [menu], or to drag it. Dropped on the Dock it is pinned there; dragged off, a pinned
+ * one is recent again and a recent one is gone. The [appList] lists every app, and icons can be dragged from there too.
  */
 @SuppressLint("ViewConstructor")
 class DockPanel(
@@ -51,6 +51,9 @@ class DockPanel(
 
     private val onRead = { changed() }
 
+    /** How many apps can be pinned: as many as fit across the phone held upright, so that none is missing when it is turned. */
+    private val most = DockLayout.pinnedRoom(resources.configuration.run { minOf(smallestScreenWidthDp, screenWidthDp) } - 2f * SIDE_DP)
+
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
         set(value) = prefs.edit().putString(PREF, value.save()).apply()
@@ -66,7 +69,7 @@ class DockPanel(
         clipChildren = false
         if (!wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         val high = dp(if (single) SINGLE_DP else ROW_DP)
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, high))
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, high).apply { if (wide) { leftMargin = dp(2 * TOOL_DP + if (single) placesDp else 0); rightMargin = dp(2 * TOOL_DP) } })
         if (wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, high).apply { topMargin = -high })
         addView(places.apply {
             addView(place(R.drawable.ic_window_left, "Left", Place.LEFT), cell())
@@ -78,16 +81,6 @@ class DockPanel(
         catalog.onChanged = onRead
         changed()
         row.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ -> if (r - l != oldR - oldL) post { if (!dragging) arrange() } }
-    }
-
-    /** In one row the icons are between the buttons: in the middle of the phone, unless six of them need more. */
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (single) (row.layoutParams as LayoutParams).apply {
-            val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-            leftMargin = dp(2 * TOOL_DP + placesDp)
-            rightMargin = (room - leftMargin - dp((DockApps.MAX_PINNED * DockLayout.PITCH).toInt())).coerceIn(dp(2 * TOOL_DP), leftMargin)
-        }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /** The catalog outlives the screen. */
@@ -138,7 +131,7 @@ class DockPanel(
         // Until the apps are read, theirs are places kept free. An outline would say that nothing was ever there.
         val reading = catalog.apps.isEmpty()
         val lifted = held.takeIf { gap != null || home || dragging }
-        val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(lifted)).map(catalog::app).filter { it != null || reading }.toMutableList()
+        val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(lifted)).map(catalog::app).filter { it != null || reading }.take(most).toMutableList()
         val kept = if (reading) pinned.size else 0
         if (gap != null) pinned.add(gap.coerceAtMost(pinned.size), null)
         while (pinned.size < DockApps.SLOTS) pinned.add(null)
@@ -166,13 +159,14 @@ class DockPanel(
         val fromDock = row.holds(from)
         val size = dp(DockRow.ICON_DP).toFloat()
         val scale = if (fromDock) row.plan.scale else 1f
+        val small = if (fromDock) row.scaleOf(app.id) else 1f
         val at = IntArray(2).also(from::getLocationInWindow); val origin = IntArray(2).also(surface::getLocationInWindow)
         val middleX = at[0] - origin[0] + from.width / 2f
         val middleY = at[1] - origin[1] + (if (fromDock) from.height / 2f else from.height * 0.38f)
         val icon = ImageView(context).apply {
             setImageDrawable(app.icon); layout(0, 0, size.toInt(), size.toInt())
             translationX = middleX - size / 2; translationY = middleY - size / 2
-            scaleX = scale; scaleY = scale
+            scaleX = small; scaleY = small
         }
         surface.overlay.add(icon)
         icon.animate().scaleX(scale * LIFTED).scaleY(scale * LIFTED).setDuration(120).start()
@@ -181,7 +175,7 @@ class DockPanel(
         val wasPinned = dock.pinned.indexOf(app.id).takeIf { it >= 0 }
         val isRecent = fromDock && wasPinned == null
         val others = (dock.pinned - app.id).size
-        val room = others < DockApps.MAX_PINNED
+        val room = others < most
         var gap = if (fromDock) wasPinned else null
         var home = isRecent
         dragging = true
@@ -203,7 +197,7 @@ class DockPanel(
             val over = y >= top - (if (entered) above else dp(16))
             if (over) entered = true
             if (moved) {
-                icon.alpha = if (over || !fromDock) 1f else 0.5f // off the Dock: about to be removed
+                icon.alpha = if (over || !isRecent) 1f else 0.5f // off the Dock: about to be removed
                 val line = row.plan.divider
                 val back = over && isRecent && line != null && x - row.left > line
                 val inRow = x - row.left
@@ -224,9 +218,10 @@ class DockPanel(
                 val canceled = !moved || e.actionMasked == MotionEvent.ACTION_CANCEL
                 when {
                     canceled || home -> Unit
-                    to != null -> dock = dock.pin(app.id, to)
+                    to != null -> dock = dock.pin(app.id, to, most)
                     over -> onFull()
-                    fromDock -> dock = dock.remove(app.id)
+                    isRecent -> dock = dock.remove(app.id)
+                    fromDock -> dock = dock.unpin(app.id)
                 }
                 land(app.id, icon, size, toDock = fromDock || to != null && !canceled)
             }
@@ -242,7 +237,7 @@ class DockPanel(
         landing = end
         val a = icon.animate().setDuration(DockRow.MOVE_MS).setInterpolator(DockRow.EASE).withEndAction(end)
         if (place == null) a.alpha(0f).scaleX(0.6f).scaleY(0.6f)
-        else a.alpha(1f).scaleX(row.plan.scale).scaleY(row.plan.scale)
+        else a.alpha(1f).scaleX(row.scaleOf(id)).scaleY(row.scaleOf(id))
             .translationX(left + row.left + place - size / 2).translationY(top + row.top + row.height / 2f - size / 2)
         a.start()
     }
@@ -258,7 +253,7 @@ class DockPanel(
     private fun actions(app: AppCatalog.App) = buildList {
         if (isOpen(app.id)) add(DockMenu.Item(R.drawable.ic_close, "Quit") { onQuit(app.id) })
         if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Unpin") { dock = dock.unpin(app.id); arrange() })
-        else if (!dock.full) add(DockMenu.Item(R.drawable.ic_add, "Pin") { dock = dock.pin(app.id, dock.pinned.size); arrange() })
+        else if (dock.pinned.size < most) add(DockMenu.Item(R.drawable.ic_add, "Pin") { dock = dock.pin(app.id, dock.pinned.size, most); arrange() })
     }
 
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {

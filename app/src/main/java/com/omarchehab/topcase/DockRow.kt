@@ -19,7 +19,8 @@ class DockRow(
     private val onLift: (AppCatalog.App, View) -> Unit,
 ) : FrameLayout(context) {
 
-    private class Cell(val view: FrameLayout, val image: ImageView)
+    /** [tile] has the size of the icons; a recent app's [image] is smaller, inside a [frame]. */
+    private class Cell(val view: FrameLayout, val tile: FrameLayout, val image: ImageView, val frame: View?)
 
     private val cells = HashMap<String, Cell>()
     private val outlines = ArrayList<Cell>() // of empty places
@@ -51,12 +52,15 @@ class DockRow(
     /** How many slots there are for pinned icons. */
     val slots get() = pinned.size
 
-    val tiles: List<View> get() = (cells.values + outlines.filter { it.view.isClickable }).filter { it.view.alpha > 0 }.map { it.image }
+    val tiles: List<View> get() = (cells.values + outlines.filter { it.view.isClickable }).filter { it.view.alpha > 0 }.map { it.tile }
 
     fun holds(v: View) = v.parent === this
 
     /** The middle of an app's place, if it is on the Dock. */
     fun placeOf(id: String) = (pinned + recent).indexOfFirst { it?.id == id }.takeIf { it >= 0 }?.let { plan.centers[it] }
+
+    /** How large an app's icon is there. */
+    fun scaleOf(id: String) = plan.scale * if (recent.any { it?.id == id }) INSET else 1f
 
     /** Out of sight while its double glides here. */
     fun hide(id: String) { cells[id]?.image?.alpha = 0f }
@@ -78,13 +82,17 @@ class DockRow(
         }
         for ((i, app) in apps.withIndex()) {
             if (app == null) continue
-            val x = plan.centers[i] - dp(CELL_DP) / 2f
+            val inset = i >= pinned.size
             val known = cells[app.id]
-            val cell = known ?: make(app).also { cells[app.id] = it; 
-                it.view.translationX = x; it.view.alpha = if (app.id == held) 1f else 0f
-                it.image.scaleX = plan.scale; it.image.scaleY = plan.scale
+            val cell = known ?: make(app).also { cells[app.id] = it }
+            val x = widen(cell, i)
+            if (known == null) {
+                cell.view.translationX = x; cell.view.alpha = if (app.id == held) 1f else 0f
+                cell.tile.scaleX = plan.scale; cell.tile.scaleY = plan.scale
+                frame(cell, inset, 0)
             }
             settle(cell, x, 1f, animate)
+            frame(cell, inset, if (animate) MOVE_MS else 0)
         }
         val empty = pinned.indices.filter { pinned[it] == null && it != gap && it >= kept }
         while (outlines.size < empty.size) outlines += makeOutline()
@@ -93,7 +101,7 @@ class DockRow(
             cell.view.isClickable = i != null
             cell.view.importantForAccessibility = if (i != null) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             if (i == null) { settle(cell, cell.view.translationX, 0f, animate); continue }
-            val x = plan.centers[i] - dp(CELL_DP) / 2f
+            val x = widen(cell, i)
             if (cell.view.alpha == 0f) cell.view.translationX = x
             settle(cell, x, 0.45f, animate)
         }
@@ -102,16 +110,33 @@ class DockRow(
         line.animate().alpha(if (at == null) 0f else 1f).translationX(at ?: line.translationX).setDuration(if (animate) MOVE_MS else 0).start()
     }
 
+    /** Gives [cell] all the room of place [i] to press. Returns where it goes. */
+    private fun widen(cell: Cell, i: Int): Float {
+        val w = plan.pitch.toInt()
+        val p = cell.view.layoutParams
+        if (p.width != w) { cell.view.translationX += (p.width - w) / 2f; p.width = w; cell.view.layoutParams = p }
+        return plan.centers[i] - w / 2f
+    }
+
+    private fun frame(cell: Cell, inset: Boolean, ms: Long) {
+        val size = if (inset) INSET else 1f; val alpha = if (inset) 1f else 0f
+        val frame = cell.frame ?: return
+        frame.animate().cancel()
+        if (ms == 0L) { frame.alpha = alpha; cell.image.scaleX = size; cell.image.scaleY = size; return }
+        frame.animate().alpha(alpha).setDuration(ms).start()
+        cell.image.animate().scaleX(size).scaleY(size).setDuration(ms).setInterpolator(EASE).start()
+    }
+
     private fun settle(cell: Cell, x: Float, alpha: Float, animate: Boolean) {
         val ms = if (animate) MOVE_MS else 0
-        cell.view.animate().cancel(); cell.image.animate().cancel()
+        cell.view.animate().cancel(); cell.tile.animate().cancel(); cell.image.animate().cancel()
         if (ms == 0L) {
             cell.view.translationX = x; cell.view.alpha = alpha
-            cell.image.scaleX = plan.scale; cell.image.scaleY = plan.scale
+            cell.tile.scaleX = plan.scale; cell.tile.scaleY = plan.scale
             return
         }
         cell.view.animate().translationX(x).alpha(alpha).setDuration(ms).setInterpolator(EASE).start()
-        cell.image.animate().scaleX(plan.scale).scaleY(plan.scale).setDuration(ms).setInterpolator(EASE).start()
+        cell.tile.animate().scaleX(plan.scale).scaleY(plan.scale).setDuration(ms).setInterpolator(EASE).start()
     }
 
     private fun makeOutline(): Cell {
@@ -122,33 +147,41 @@ class DockRow(
                 setStroke(dp(1) + 1, Look.MUTED, dp(4).toFloat(), dp(4).toFloat())
             }
         }
+        val tile = tile(image)
         val view = FrameLayout(context).apply {
             clipChildren = false; contentDescription = "Add an application"; alpha = 0f
-            addView(image, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))
+            addView(tile, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))
             setOnClickListener { onAdd() }
         }
         addView(view, 0, LayoutParams(dp(CELL_DP), LayoutParams.MATCH_PARENT))
-        return Cell(view, image)
+        return Cell(view, tile, image, null)
     }
 
     private fun make(app: AppCatalog.App): Cell {
         val image = ImageView(context).apply { setImageDrawable(app.icon) }
+        val frame = View(context).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setStroke(dp(1) + 1, Look.ENGAGED) }
+        }
+        val tile = tile(frame, image)
         val view = FrameLayout(context).apply {
             clipChildren = false; contentDescription = app.label
-            addView(image, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))
+            addView(tile, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))
             setOnClickListener { onOpen(app) }
             isHapticFeedbackEnabled = false // the lift has its own
             setOnLongClickListener { onLift(app, it); true }
         }
         addView(view, LayoutParams(dp(CELL_DP), LayoutParams.MATCH_PARENT))
-        return Cell(view, image)
+        return Cell(view, tile, image, frame)
     }
+
+    private fun tile(vararg parts: View) = FrameLayout(context).apply { for (p in parts) addView(p, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         const val ICON_DP = 46
-        private const val CELL_DP = 54
+        private const val CELL_DP = 54 // until it has a place
+        private const val INSET = 0.72f
         const val MOVE_MS = 220L
         val EASE = DecelerateInterpolator(2f) // off at once, so icons make way without lagging behind the finger
     }

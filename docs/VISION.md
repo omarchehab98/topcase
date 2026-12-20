@@ -76,8 +76,9 @@ The bottom of the phone is always one of two things: the Dock or the keyboard. B
 the clipboard and reader mode on the left, the switch between them and the microphone on the right. The buttons around a
 lifted finger are always these four, in this order. The Dock does what
 Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
-for the front window. It starts empty, with outlines that invite the first apps. An outline means
-nothing else: while icons load, their places stay blank. The user arranges them by
+for the front window. It starts empty, with outlines that invite the first apps. A dashed outline means
+nothing else: while icons load, their places stay blank. As many can be pinned as leave each 48 dp to press, ten at most; the
+rest of the Dock is filled with recent apps, smaller in a frame. An unpinned app becomes a recent one. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
 onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. The keys come up in
 place of the Dock, the first app found is lit, and Enter opens it. What gets opened rises; what was typed is never kept.

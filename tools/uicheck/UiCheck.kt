@@ -612,7 +612,8 @@ class UiCheck {
         drag(icon("Camera"), Pair(2f + root.width / 2f - 400f, mid(row).second)); assertEquals(listOf("Camera", "Clock", "Chrome"), icons().take(3)) // pin a recent
         // held above the Dock, where the finger doesn't hide the icons, it still reorders; only far up it comes off
         drag(icon("Clock"), Pair(mid(icon("Chrome")).first, mid(row).second - 230f), "$name-dock-above"); assertEquals(listOf("Camera", "Chrome", "Clock"), icons().take(3))
-        drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.15f), "$name-dock-remove"); assertEquals(listOf("Camera", "Chrome"), icons().take(2)); assertFalse("Clock" in icons())
+        drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.15f), "$name-dock-unpin"); assertEquals(listOf("Camera", "Chrome", "Clock"), icons().take(3)); assertEquals(1, places().size) // recent now
+        drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.15f)); assertFalse("Clock" in icons()) // and a recent one goes
         mid(icon("Camera")).let { touch(0, it); idle(700); assertNotNull(item("Unpin")); assertNull(item("Quit")); touch(1, it) }; idle(400); a.onBackPressed(); idle(50) // not open: nothing to quit
         (field("openApps").get(svc) as com.omarchehab.topcase.core.OpenApps).see(listOf("camera", "chrome").map { com.omarchehab.topcase.core.DeskWindow(1, "app.$it", 0, 0, 900, 900) })
         mid(icon("Camera")).let { touch(0, it); idle(700); assertNotNull(item("Quit")); touch(1, it) }; idle(400) // held still: its actions, which stay
@@ -620,19 +621,22 @@ class UiCheck {
         touch(0, Pair(root.width / 2f, root.height * 0.3f)); touch(1, Pair(root.width / 2f, root.height * 0.3f)); idle(400); assertNull(item("Quit"))
         val before = icons()
         fun act(n: String, what: String) { mid(icon(n)).let { touch(0, it); idle(700); touch(1, it) }; idle(400); mid(item(what)!!).let { touch(0, it); touch(1, it) }; idle(400); assertNull(item(what)) }
-        act("Camera", "Unpin"); assertEquals(before - "Camera", icons().filter { it in before && it != "Camera" }); assertFalse("Camera" in icons())
+        act("Camera", "Unpin"); assertEquals(before - "Camera", icons().filter { it in before && it != "Camera" }); assertEquals(listOf("Chrome", "Camera"), icons().take(2)); assertEquals(2, places().size)
         act("Calendar", "Pin"); assertEquals(listOf("Chrome", "Calendar"), icons().take(2))
         mid(icon("Chrome")).let { touch(0, it); idle(700); touch(2, Pair(it.first + 60, it.second)); idle(50); assertNull(item("Quit")); touch(2, it); touch(1, it) }; idle(400) // moving on drags
         assertEquals(listOf("Chrome", "Calendar"), icons().take(2))
         // a covered app is brought to the front to close it; here no window ever comes, so it gives up
         act("Chrome", "Quit"); assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName); idle(4000); assertNull(opened.nextStartedActivity)
-        drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.15f))
+        for (n in 1..2) drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.15f)); assertFalse("Calendar" in icons())
         appList(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Close applications").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
         appList(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
         val six = icons().take(6); assertTrue(six.toString(), six.containsAll(listOf("Camera", "Chrome", "Clock", "Contacts", "Drive", "Files")))
-        drag(tile("Claude"), after("Chrome")); assertEquals(six, icons().take(6)); assertFalse("Claude" in icons()) // six is the most
+        shot(root, "$name-dock-six"); for (n in listOf("Claude", "Calculator")) drag(tile(n), after("Chrome"))
+        val eight = icons().take(8); assertTrue(eight.toString(), eight.containsAll(six + "Claude" + "Calculator"))
+        drag(tile("Calendar"), after("Chrome")); assertEquals(eight, icons().take(8)); assertFalse("Calendar" in icons()) // more wouldn't leave each 48 dp
         one("Close applications").performClick(); idle(50); shot(root, "$name-dock-full")
-        for (v in (0 until row.childCount).map { row.getChildAt(it) }.filter { it.alpha > 0.5f }) assertTrue(v.x >= 0 && v.x + v.width <= row.width)
+        for (v in (0 until row.childCount).map { row.getChildAt(it) }.filter { it.alpha > 0.5f }) assertTrue(v.x >= 0 && v.x + v.width <= row.width && v.width >= (48 * a.resources.displayMetrics.density).toInt() && v.height >= v.width)
+        act("Claude", "Unpin"); assertEquals("Claude", icons()[7]); shot(root, "$name-dock-seven")
         icon("Chrome").let { touch(0, mid(it)); touch(1, mid(it)); idle(400) }; assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName) // still a button
         field("instance").set(null, null)
     }

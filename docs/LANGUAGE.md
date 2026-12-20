@@ -21,8 +21,8 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Keyboard | Topcase's own. Otherwise say system keyboard | |
 | Half | A piece of the keyboard, one at each thumb, when the phone is on its side | split keyboard |
 | Dock | Pinned apps, recent apps and the window buttons | |
-| Slot | Room for one pinned app; an empty one is outlined | |
-| Pinned, recent | Put on the Dock by the user; there because it was opened last | |
+| Slot | Room for one pinned app; an empty one has a dashed outline | |
+| Pinned, recent | Put on the Dock by the user; there, in a frame, because it was opened or unpinned last | |
 | Pin, unpin | Put an app on the Dock to stay, or no longer | keep |
 | App list | Every app, over the whole screen. "Applications" on screen | selector |
 | Search | Typing in the app list to find an app | filter |
