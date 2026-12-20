@@ -20,9 +20,12 @@ import kotlin.math.abs
 @SuppressLint("ViewConstructor")
 class KeySurface(
     context: Context,
-    private val odds: () -> ((Char) -> Float)?,
+    private val odds: () -> Odds?,
     private val moveCaret: (right: Boolean) -> Unit,
 ) : LinearLayout(context) {
+
+    /** How likely each letter is now, and whether a word has begun. */
+    class Odds(val midWord: Boolean, val of: (Char) -> Float)
 
     private class Finger(var key: KeyButton?, var x: Float) { var sliding = false }
 
@@ -76,9 +79,9 @@ class KeySurface(
         f.key = if (key.isCharacter) keyAt(x, y, null)?.takeIf { it.isCharacter }?.also { it.press(quiet = true) } else null
     }
 
-    private fun keyAt(x: Float, y: Float, odds: ((Char) -> Float)?): KeyButton? {
+    private fun keyAt(x: Float, y: Float, odds: Odds?): KeyButton? {
         val keys = all
-        return KeyPicker.pick(keys.map(::spot), x, y, AIM_UP_DP * density, MAX_GAP_DP * density, odds)?.let { keys[it] }
+        return KeyPicker.pick(keys.map(::spot), x, y, AIM_UP_DP * density, MAX_GAP_DP * density, odds?.of, odds?.midWord == true)?.let { keys[it] }
     }
 
     val all: List<KeyButton> get() = mutableListOf<KeyButton>().also { collect(this, it) }
@@ -95,7 +98,9 @@ class KeySurface(
         var x = 0f; var y = 0f
         var v: View = key
         while (v !== this) { x += v.left; y += v.top; v = v.parent as? View ?: break }
-        return KeySpot(x, y, x + key.width, y + key.height, key.text.singleOrNull()?.takeIf { key.isCharacter && it.lowercaseChar() in 'a'..'z' })
+        val c = key.text.singleOrNull()?.takeIf { key.isCharacter }
+        val kind = if (c != null && c in '0'..'9') KeySpot.Kind.DIGIT else if (key.deletes) KeySpot.Kind.BACKSPACE else KeySpot.Kind.OTHER
+        return KeySpot(x, y, x + key.width, y + key.height, c?.takeIf { it.lowercaseChar() in 'a'..'z' }, kind)
     }
 
     private companion object {

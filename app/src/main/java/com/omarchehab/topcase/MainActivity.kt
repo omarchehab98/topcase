@@ -480,10 +480,11 @@ class MainActivity : Activity() {
     }
 
     /** For the smart tap targets: only in sentences, and not for a shortcut. */
-    private fun odds(): ((Char) -> Float)? {
-        val begun = word?.takeIf { page == LETTERS && armed.isEmpty() && service?.inProse == true } ?: return null
+    private fun odds(): KeySurface.Odds? {
+        if (page != LETTERS || armed.isNotEmpty() || service?.inProse != true) return null
         val words = wordOdds ?: return null
-        return { words.after(begun, it) }
+        val begun = word ?: WordOdds.UNKNOWN.toString() // where all letters are alike
+        return KeySurface.Odds(midWord = !word.isNullOrEmpty()) { words.after(begun, it) }
     }
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
@@ -681,7 +682,7 @@ class MainActivity : Activity() {
     }, {
         for (c in chars.drop(4)) addView(charKey(c))
         addView(heldKey("", if (split) 2f else 1.5f, AndroidKey.DEL, KEY_DP).apply {
-            icon = getDrawable(R.drawable.ic_backspace); contentDescription = "Backspace"
+            icon = getDrawable(R.drawable.ic_backspace); contentDescription = "Backspace"; deletes = true
         })
     })
 

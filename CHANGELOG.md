@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.1
+Backspace got a promotion: it now covers the bottom of L, unless your word is clearly heading for an L. Then L keeps its desk.
+Letters also help each other out between rows, and the numbers stop interrupting mid-word. ⌫
+
 ## 1.13
 The Dock is hiring. Pin as many apps as your phone has honest room for, up to ten, and every one keeps a target big enough for a real thumb.
 Recent apps fill the open desks, each in its own frame. Unpin an app and it isn't let go, it just moves over to recents. 🤝

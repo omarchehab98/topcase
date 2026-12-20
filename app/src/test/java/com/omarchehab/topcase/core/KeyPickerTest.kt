@@ -36,16 +36,37 @@ class KeyPickerTest {
     @Test fun `the middle of a key always types it, whatever the odds`() {
         for (prev in " abcdefghijklmnopqrstuvwxyz") for (k in keys) {
             val w = (k.right - k.left) * (0.5f - KeyPicker.MAX_SHIFT - 0.02f)
-            for (dx in listOf(-w, 0f, w)) for (dy in listOf(-40f, 0f, 40f)) {
+            for (dx in listOf(-w, 0f, w)) for (dy in listOf(-28f, 0f, 28f)) {
                 assertEquals("$prev ${k.letter} $dx $dy", k.letter ?: '_', pick(k.x + dx, k.y + dy, prev))
             }
         }
     }
 
     @Test fun `no odds, however strong, take the middle half of a key`() {
-        for (k in keys.filter { it.letter != null }) for (dx in listOf(-24f, 24f)) {
-            assertEquals(k.letter, KeyPicker.pick(keys, k.x + dx, k.y, 0f, 60f) { c -> if (c == k.letter) -99f else 99f }?.let { keys[it].letter })
+        for (k in keys.filter { it.letter != null }) for (dx in listOf(-24f, 24f)) for (dy in listOf(-29f, 0f, 29f)) {
+            assertEquals(k.letter, KeyPicker.pick(keys, k.x + dx, k.y + dy, 0f, 60f, { c -> if (c == k.letter) -99f else 99f })?.let { keys[it].letter })
         }
+    }
+
+    @Test fun `the likelier letter wins between rows too`() {
+        val g = key('g'); val t = key('t'); val x = (g.x + t.x) / 2; val border = (t.bottom + g.top) / 2
+        fun at(y: Float, likely: Char?) = KeyPicker.pick(keys, x, y, 0f, 60f, { c -> if (c == likely) 4f else 0f })?.let { keys[it].letter }
+        assertEquals('g', at(border + 10f, null)); assertEquals('t', at(border + 10f, 't'))
+        assertEquals('t', at(border - 10f, null)); assertEquals('g', at(border - 10f, 'g'))
+    }
+
+    @Test fun `backspace reaches up into l, unless l is likely`() {
+        val l = key('l'); val back = KeySpot(l.left, l.bottom + 10f, l.right + 60f, l.bottom + 130f, kind = KeySpot.Kind.BACKSPACE)
+        val all = keys.filter { it.letter != 'm' && it.letter != null } + back
+        fun at(up: Float, odds: Float?) = KeyPicker.pick(all, l.x, l.bottom - up, 0f, 60f, odds?.let { o -> { c -> if (c == 'l') o else 0f } })?.let { all[it].letter ?: '<' }
+        assertEquals('<', at(15f, 0f)); assertEquals('l', at(15f, 2f)); assertEquals('l', at(15f, null))
+        assertEquals('l', at(30f, -9f)); assertEquals('<', at(-8f, 2f)) // its middle types l, and backspace keeps its own
+    }
+
+    @Test fun `inside a word the edge of a digit is the letter's`() {
+        val t = key('t'); val five = KeySpot(t.left, t.top - 130f, t.right, t.top - 10f, kind = KeySpot.Kind.DIGIT); val all = keys + five
+        fun at(y: Float, midWord: Boolean) = KeyPicker.pick(all, t.x, y, 0f, 60f, { 0f }, midWord)?.let { all[it].letter ?: '5' }
+        assertEquals('t', at(five.bottom - 10f, true)); assertEquals('5', at(five.bottom - 10f, false)); assertEquals('5', at(five.bottom - 30f, true))
     }
 
     @Test fun `odds read as English`() {

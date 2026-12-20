@@ -138,7 +138,7 @@ moment after a click, dictation, and fields that never get focus:
   asynchronous, re-reading the node every keystroke drops characters, so the service keeps a local
   `StringBuilder` mirror of the field's text, synced when you click the field.
 - `KeySurface` takes every touch on the keys and asks `KeyPicker` which key was meant: the nearest one, aiming a
-  little higher than the touch, with borders between letters moved by up to a quarter of a key towards the letter
+  little higher than the touch, with borders between letters, in a row and between rows, moved by up to a quarter of a key towards the letter
   likelier to come next in the word (`WordOdds`, from `tools/word_odds.py`). Where few words begin that way, as in a
   name, the last letter decides (`LetterOdds`, from `tools/letter_odds.py`). The odds apply only in fields that ask for sentence capitals.
 - On-screen keys are `Button`s (they never take input focus), so clicking them doesn't steal the

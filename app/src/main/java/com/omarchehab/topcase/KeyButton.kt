@@ -66,6 +66,7 @@ class KeyButton(
 
     /** Types a character, so a finger may slide to it from another one. */
     val isCharacter get() = onPreview != null
+    var deletes = false
 
     /** The space bar: sliding along it moves the caret. */
     var movesCaret = false

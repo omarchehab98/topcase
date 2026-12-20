@@ -93,7 +93,7 @@ gather again, lit as it passes. It takes a third of a second, never makes anyone
 
 It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
 when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
-middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button, here and on the Dock. Swipe typing, autocorrect and suggestions are out; for anything long there is the
+middle of a key always types that key. Backspace gets more than its share, since fingers fall short of it when something just went wrong. Only typing lives on the keys; editing sits behind the clipboard button, here and on the Dock. Swipe typing, autocorrect and suggestions are out; for anything long there is the
 microphone.
 
 ## On its side
