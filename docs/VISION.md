@@ -75,7 +75,7 @@ icon or a word, muted until it is on.
 - What lies over the rest, a menu or the preview of a key, is `Look.raised`, so it stands out from all of it. It doesn't cover what it is about.
 
 **Hints.** One line at the top says what to do next, with the icon of what it is about. Nothing else explains itself: no captions on
-cards, no headings over what is plain to see.
+cards, no headings over what is plain to see. The one exception is what the accessibility permission is for: that is asked in full before it is given.
 
 **Reach.** What changes the whole phone shouldn't be a trip for the thumb, so it comes to it. Lift a finger after moving the
 pointer, clicking, or scrolling in reader mode, and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
@@ -151,10 +151,10 @@ they head elsewhere. Without one clear aim it does nothing, dragging gets no hel
 
 ## Brand
 
-- **Line:** Topcase. Your phone was always a computer. Sell what the reader already has, not wordplay.
-- **Pitch:** the tools a power user misses, in the phone they carry anyway: Dock, tiling, clipboard history, dictation. Show them at work,
-  Slack left and GitHub right; that it is a trackpad and a keyboard is how, not why.
+- **Line:** Your phone was always a computer. Then one plain sentence. Sell what the reader already has, not wordplay.
+- **Pitch:** nothing extra to carry. The phone is the trackpad and keyboard, so a monitor is enough to work at. Dock, windows side by side,
+  clipboard history and dictation say what one can do there. Quiet and practical, from real situations.
 - **Voice:** name things by where the reader has met them, never by their specification. The cable is the usually thick one
   that connects a MacBook to a monitor. Be honest about what won't work.
 - **Icon:** one bold flat shape, readable at any size.
-- **Credit:** Claude first, then DeskPad.
+- **Credit:** Claude in one plain line, beside what lets anyone check the code. Then DeskPad.
