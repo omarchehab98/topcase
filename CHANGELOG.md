@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.49
+Every sentence you speak now picks a home and stays there. Peek at your notifications mid-thought, or hit Stop and start typing: nothing said twice, nothing lost on the way. 🏡
+
 ## 1.48
 Enter has learned some manners. It lets you finish your sentence, every last word of it, and only then hits send. The Stop button is always telling the truth now, too. 🎙️
 

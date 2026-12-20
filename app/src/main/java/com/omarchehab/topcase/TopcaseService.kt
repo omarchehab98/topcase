@@ -56,6 +56,7 @@ import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.Revision
+import com.omarchehab.topcase.core.Saying
 import com.omarchehab.topcase.core.ScrollPicker
 import com.omarchehab.topcase.core.Point
 import com.omarchehab.topcase.core.TextEdit
@@ -106,7 +107,6 @@ class TopcaseService : AccessibilityService() {
     val draft = Draft()
     private val delivery = Runnable { tryDeliver() }
 
-    private var span: DictationSpan? = null
     private var lastDesktopTouchMs = 0L
 
     @Volatile private var targetDisplayId = INVALID
@@ -581,19 +581,24 @@ class TopcaseService : AccessibilityService() {
         edit = TextEdit(text, if (n.isFocused && n.textSelectionEnd in 0..text.length) n.textSelectionEnd else text.length)
     }
 
-    // What is said just after a click waits until the field clicked is there to take it, and while typing, until that pauses.
-    private val heldWords = ArrayList<Pair<String, Boolean>>()
-    private var holdUntilMs = 0L
+    // ---- what is said ----
+
+    private var saying: Saying = Saying.Ready
+
     private val releaseWords = Runnable {
-        holdUntilMs = 0
-        heldWords.toList().also { heldWords.clear() }.forEach { (words, final) -> dictate(words, final) }
+        val was = saying as? Saying.Waits ?: return@Runnable
+        saying = Saying.Ready
+        was.heard.forEach { dictate(it.words, it.final) }
     }
 
-    private fun holdWords(ms: Long) {
+    private fun wait(w: Saying.Waits) {
+        saying = w
         main.removeCallbacks(releaseWords)
-        holdUntilMs = SystemClock.uptimeMillis() + ms
-        main.postDelayed(releaseWords, ms + 1) // after the field has been settled on
+        main.postDelayed(releaseWords, w.untilMs - SystemClock.uptimeMillis() + 1) // after the field has been settled on
     }
+
+    /** What is said just after a click waits this long, until the field clicked is there to take it. */
+    private fun holdWords(ms: Long) = wait(Saying.Waits(SystemClock.uptimeMillis() + ms, (saying as? Saying.Waits)?.heard.orEmpty()))
 
     /** Writes what has been said by now, ahead of what comes next. */
     fun settleWords() {
@@ -601,43 +606,45 @@ class TopcaseService : AccessibilityService() {
         releaseWords.run()
     }
 
+    private fun endUtterance() { saying = Saying.Ready; draft.endUtterance() }
+
     /** Write the recognizer's current guess for this utterance, replacing its previous guess. */
     fun dictate(words: String, final: Boolean) {
-        if (holdUntilMs != 0L) {
-            if (words.isBlank() && !final) return
-            if (words.isNotBlank() && heldWords.lastOrNull()?.second == false) heldWords.removeAt(heldWords.size - 1)
-            heldWords += words to final
-            return
-        }
-        if (words.isNotBlank()) {
-            dropProof()
-            val n = targetField()
-            if (writesDraft) {
-                draft.say(words, final)
-                onDraft?.invoke()
-            } else if (span == null && speakDirectly(n, words)) {
-                // written
-            } else if (n != null) {
-                val s = span ?: run {
-                    refreshIfStale(n)
-                    resyncIfChanged()
-                    if (edit.start != edit.end) edit = edit.insert("") // speech replaces a selection
-                    DictationSpan(edit.text, edit.start).also { span = it }
-                }
-                val out = s.render(words)
-                if (!n.isPassword) n.refresh()
-                if (s.isLeft(currentText(n))) goOn(s.words, words)
-                else { s.wrote(words, out.text); write(n, TextEdit(out.text, out.caret)) }
-            } else if (final) {
-                commitText("$words ") // e.g. a terminal, which has no text to revise
-            }
-        }
-        if (final) { span = null; spoken = null; draft.endUtterance() }
+        (saying as? Saying.Waits)?.let { saying = it.hear(words, final); return }
+        if (words.isNotBlank()) { dropProof(); say(words, final) }
+        if (final && saying !is Saying.Waits) endUtterance()
     }
 
-    /** What this utterance has put right before the caret so far, and what its field held before. */
-    private class Spoken(val text: String, val was: String?, val seen: Boolean = false)
-    private var spoken: Spoken? = null
+    private fun say(words: String, final: Boolean) {
+        val n = targetField()
+        when (val at = saying) {
+            Saying.InDraft -> { draft.say(words, final); onDraft?.invoke() }
+            is Saying.Typed -> typeOn(at, n, words, final)
+            is Saying.Written -> if (n != null) rewrite(at.span, n, words) else if (final) goOn(at.span.words, words) // else a later guess may find it again
+            else -> when {
+                writesDraft -> { saying = Saying.InDraft; say(words, final) }
+                typeFirst(n, words) -> Unit
+                n != null -> writeFirst(n, words)
+                final -> commitText("$words ") // e.g. a terminal, which has no text to revise
+            }
+        }
+    }
+
+    private fun writeFirst(n: AccessibilityNodeInfo, words: String) {
+        refreshIfStale(n)
+        resyncIfChanged()
+        if (edit.start != edit.end) edit = edit.insert("") // speech replaces a selection
+        val s = DictationSpan(edit.text, edit.start)
+        saying = Saying.Written(s)
+        rewrite(s, n, words)
+    }
+
+    private fun rewrite(s: DictationSpan, n: AccessibilityNodeInfo, words: String) {
+        val out = s.render(words)
+        if (!n.isPassword) n.refresh()
+        if (s.isLeft(currentText(n))) goOn(s.words, words)
+        else { s.wrote(words, out.text); write(n, TextEdit(out.text, out.caret)) }
+    }
 
     /**
      * A real keyboard typed or sent meanwhile, which Topcase isn't told. What was [written] is the person's now, so only
@@ -647,48 +654,47 @@ class TopcaseService : AccessibilityService() {
         val more = Utterance().run { rest(written); split(); rest(said) }
         manualInput()
         if (more.isBlank()) return
-        if (holdUntilMs == 0L) holdWords(TYPING_MS)
-        heldWords += more to true // what comes after it is told by itself
+        if (saying !is Saying.Waits) holdWords(TYPING_MS)
+        dictate(more, true) // what comes after it is told by itself
+    }
+
+    /** The first words, at the caret. Returns false where that isn't possible. */
+    private fun typeFirst(n: AccessibilityNodeInfo?, words: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || inputType() == InputType.TYPE_NULL || !canTypeDirectly(n)) return false
+        val ic = inputConnection() ?: return false
+        val around = ic.getSurroundingText(1, 1, 0) ?: return false
+        val said = words.trim()
+        val text = DictationSpan.lead(around.text.take(around.selectionStart), said) + said + DictationSpan.trail(said, around.text.drop(around.selectionEnd))
+        n?.refresh()
+        saying = Saying.Typed(text, n?.takeUnless { it.isPassword }?.let(::currentText))
+        ic.commitText(text, 1, null)
+        stale = true
+        return true
     }
 
     /**
-     * Only the end of the last guess that changed is taken back, so mentions and formatting in the rest of the field
-     * stay. Returns false where that isn't possible.
+     * Only the end of the last guess that changed is taken back, so mentions and formatting in the rest of the field stay.
+     * With the field out of reach, as under the notifications, a later guess makes up for this one, and the last one waits.
      */
-    private fun speakDirectly(n: AccessibilityNodeInfo?, words: String): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || inputType() == InputType.TYPE_NULL) return false
-        val so = spoken
-        if (so == null && !canTypeDirectly(n)) return false
-        val ic = inputConnection() ?: return so != null
-        val around = ic.getSurroundingText(maxOf(so?.text?.length ?: 0, 1), 1, 0) ?: return so != null
-        val before = around.text.take(around.selectionStart)
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun typeOn(at: Saying.Typed, n: AccessibilityNodeInfo?, words: String, final: Boolean) {
         val said = words.trim()
-        if (so == null) {
-            val text = DictationSpan.lead(before, said) + said + DictationSpan.trail(said, around.text.drop(around.selectionEnd))
+        val ic = inputConnection()
+        val around = ic?.getSurroundingText(maxOf(at.text.length, 1), 1, 0) ?: return if (final) goOn(at.text, said) else Unit
+        if (around.text.take(around.selectionStart).toString().replace('\u00A0', ' ') != at.text) { // a web page keeps some spaces as hard ones
             n?.refresh()
-            spoken = Spoken(text, n?.takeUnless { it.isPassword }?.let(::currentText))
-            ic.commitText(text, 1, null)
-        } else {
-            val lead = so.text.takeWhile(Char::isWhitespace)
-            val trail = so.text.takeLastWhile(Char::isWhitespace)
-            val next = Revision.of(so.text, lead + said + trail)
-            val there = before.toString().replace('\u00A0', ' ') == so.text
-            if (!there) { // a web page keeps some spaces as hard ones
-                n?.refresh()
-                if (!so.seen && n != null && direct[n.packageName?.toString()] != true && so.was != null && currentText(n) == so.was) { // nothing ever arrived
-                    if (!inWebPage(n)) direct[n.packageName?.toString()] = false
-                    spoken = null
-                    return false
-                }
-                goOn(so.text, said)
-                return true
+            if (!at.seen && n != null && direct[n.packageName?.toString()] != true && at.was != null && currentText(n) == at.was) { // nothing ever arrived
+                if (!inWebPage(n)) direct[n.packageName?.toString()] = false
+                return writeFirst(n, words)
             }
-            if (next.delete > 0) ic.deleteSurroundingText(next.delete, 0)
-            if (next.insert.isNotEmpty()) ic.commitText(next.insert, 1, null)
-            spoken = Spoken(lead + said + trail, so.was, seen = true)
+            return goOn(at.text, said)
         }
+        val text = at.text.takeWhile(Char::isWhitespace) + said + at.text.takeLastWhile(Char::isWhitespace)
+        val next = Revision.of(at.text, text)
+        if (next.delete > 0) ic.deleteSurroundingText(next.delete, 0)
+        if (next.insert.isNotEmpty()) ic.commitText(next.insert, 1, null)
+        saying = Saying.Typed(text, at.was, seen = true)
         stale = true
-        return true
     }
 
     // ---- the draft ----
@@ -780,21 +786,13 @@ class TopcaseService : AccessibilityService() {
         return write(n, edit.insert(draft.between(edit.text.take(edit.start), edit.text.drop(edit.end))))
     }
 
-    /** What was said stays as it is. Listening goes on, and what is said from here on comes after what is done now. */
+    /** What was said stays as it is, and what was heard but not written yet, or is said from here on, comes after what is done now. */
     private fun manualInput() {
         ownMs = SystemClock.uptimeMillis()
-        if (dictation?.listening == true) {
-            if (holdUntilMs == 0L) dictation?.split() // else nothing has been written since the last time
-            span = null
-            spoken = null
-            draft.endUtterance()
-            return holdWords(maxOf(TYPING_MS, holdUntilMs - SystemClock.uptimeMillis()))
-        }
-        main.removeCallbacks(releaseWords); heldWords.clear(); holdUntilMs = 0
-        span = null
-        spoken = null
+        val waits = saying is Saying.Waits // then nothing has been written since the last time
+        if (dictation?.listening == true) { if (!waits) dictation?.split() } else { dictation?.cancel(); if (!waits) return endUtterance() }
         draft.endUtterance()
-        dictation?.cancel()
+        wait(saying.hold(SystemClock.uptimeMillis() + TYPING_MS))
     }
 
     // ---- typing straight into the field ----

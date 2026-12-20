@@ -492,6 +492,10 @@ class UiCheck {
             perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.dictation!!.listening); idle(3500); assertTrue("$acts", svc.dictation!!.listening)
         }
         assertTrue(sent.contains("button")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
+        // what was heard while typing isn't lost by stopping and typing on
+        val mine = svc.draft.text; svc.clearDraft(); svc.useDraft(); idle(800); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); idle(900)
+        key("x"); hear("${"app store bye for now"} yes"); mic("Stop dictation"); key("y"); idle(2500); assertTrue(svc.draft.text, svc.draft.text.equals("xy yes", true))
+        svc.clearDraft(); svc.useDraft(); svc.changeDraft(com.omarchehab.topcase.core.TextEdit(mine)); mic("Dictate"); idle(100)
         // a Stop that was still in sight doesn't start it
         val late = (Fan::class.java.getDeclaredField("buttons").apply { isAccessible = true }.get(all(root).filterIsInstance<Fan>().single()) as () -> List<Fan.Button>)().single { it.label == "Stop dictation" }
         mic("Stop dictation"); idle(2000); assertFalse(svc.dictation!!.listening); late.run(); idle(100); assertFalse(svc.dictation!!.listening)
