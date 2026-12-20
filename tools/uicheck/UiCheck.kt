@@ -317,6 +317,26 @@ class UiCheck {
         fun letter() = all(root).first { it.isShown && it is KeyButton && it.text.toString().equals("e", true) }.let { (it as KeyButton).text.toString() }
         press("h", "i", ".", "Space"); idle(200); assertEquals("E", letter()); press("←", "←", "←"); idle(200); assertEquals("e", letter())
     }
+    /** Nothing is silent: a key with nothing to do is refused, and the words that say "tap" are on what takes it. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi", fontScale = 1.5f) fun nothingIsSilent() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val opened = Shadows.shadowOf(RuntimeEnvironment.getApplication()); while (opened.nextStartedActivity != null) Unit
+        fun stroke(by: Float) { val t = android.os.SystemClock.uptimeMillis(); val x = root.width / 2f; val y = root.height * 0.3f; root.dispatchTouchEvent(MotionEvent.obtain(t, t, 0, x, y, 0)); root.dispatchTouchEvent(MotionEvent.obtain(t, t + 30, 2, x + by, y, 0)); root.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, 1, x + by, y, 0)); idle(50) }
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        stroke(200f); assertNull(opened.nextStartedActivity); stroke(2f); assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, opened.nextStartedActivity.action)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        for (c in listOf("lemon cake", "lemon tart", "plum")) svc.clips.add(c)
+        val list = all(root).filterIsInstance<ClipList>().single(); list.open(); idle(900)
+        for (k in all(root).filterIsInstance<KeyButton>().filter { it.isShown && it.text.isNotEmpty() }) assertTrue("${k.text} fits", k.layout.height <= k.height)
+        fun refused(code: Int) = !list.press(code, false)
+        val k = android.view.KeyEvent.KEYCODE_DPAD_UP; val down = android.view.KeyEvent.KEYCODE_DPAD_DOWN; val del = android.view.KeyEvent.KEYCODE_DEL
+        assertEquals(listOf(true, false, false, true, true), listOf(k, down, down, down, del).map(::refused))
+        "lemon".forEach(list::type); idle(50); shot(root, "lit-clip")
+        val rows = all(list).filterIsInstance<TextView>().filter { it.isShown && it.text.toString().startsWith("lemon ") }; assertEquals(listOf(Look.TEXT, Look.MUTED), rows.map { it.currentTextColor })
+        assertFalse(refused(del)); assertFalse(list.moveCaret(true)); assertTrue(list.moveCaret(false))
+    }
     /** A search is a text field like any other: Control with A, C, X, V and Z, a caret to move, and a finger to select with. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun searchesAreTextFields() {
         sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
@@ -1273,7 +1293,7 @@ class UiCheck {
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
         fun byDesc(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString().equals(t, ignoreCase = true) }
-        fun tap(vararg keys: String) { for (k in keys) { if (k == "Backspace" || k == "Enter" || k == "Space") byDesc(k).performClick() else btn(k).performClick() }; idle(20) }
+        fun tap(vararg keys: String) { for (k in keys) { if (k in listOf("Backspace", "Enter", "Space", "↑", "↓", "←", "→")) byDesc(k).performClick() else btn(k).performClick() }; idle(20) }
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); org.robolectric.shadows.ShadowToast.reset()
         val field = all(all(root).filterIsInstance<DraftCard>().single()).filterIsInstance<EditText>().single(); fun text() = svc.draft.text.also { assertEquals(it, field.text.toString()) }
         fun at(from: Int, to: Int = from) { assertEquals(from, svc.draft.edit.start); assertEquals(to, svc.draft.edit.end); assertEquals(from, minOf(field.selectionStart, field.selectionEnd)); assertEquals(to, maxOf(field.selectionStart, field.selectionEnd)) }
@@ -1363,7 +1383,7 @@ class UiCheck {
         val log = StringBuilder(); var carets = ""
         fun key(c: String) = KeyButton(a, onPreview = { _, _ -> }) { log.append(c) }.apply { text = c; setBackgroundColor(Look.KEY_BG); layoutParams = LinearLayout.LayoutParams(0, 100, 1f).apply { marginEnd = 10 } }
         val space = KeyButton(a) { log.append('_') }.apply { movesCaret = true; layoutParams = LinearLayout.LayoutParams(400, 100) }
-        val keys = KeySurface(a, { null }) { carets += if (it) ">" else "<" }
+        val keys = KeySurface(a, { null }) { carets += if (it) ">" else "<"; true }
         keys.addView(LinearLayout(a).apply { for (c in "abcd") addView(key(c.toString())) }, LinearLayout.LayoutParams(400, 100)); keys.addView(space)
         val root = LivingSurface(a).apply { addView(keys, 400, 200); this.keys = keys }
         val f = FrameLayout(a); a.setContentView(f); f.addView(root, 600, 300); idle(50)
@@ -1434,7 +1454,7 @@ class UiCheck {
     @Test fun holds() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val log = mutableListOf<String>()
-        fun host(k: KeyButton) { val f = FrameLayout(a); a.setContentView(f); f.addView(KeySurface(a, { null }) {}.apply { addView(k, 100, 100) }, 100, 100); idle(50) }
+        fun host(k: KeyButton) { val f = FrameLayout(a); a.setContentView(f); f.addView(KeySurface(a, { null }) { true }.apply { addView(k, 100, 100) }, 100, 100); idle(50) }
         val q = KeyButton(a, hint = "%", onHold = { log += "%" }) { log += "q" }; host(q)
         fun ev(k: View, act: Int, x: Float = 5f) { this@UiCheck.ev(k.parent as View, act, x) }
         ev(q, 0); idle(100); ev(q, 1); idle(50); assertEquals(listOf("q"), log); log.clear()

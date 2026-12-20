@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.34
+The arrow keys finally look like arrows. The clip that Enter will paste now stands out, keys with nothing to do say so with a nudge, and "Tap to turn on" means tap anywhere. Big system text? Your keys keep their cool. 🏹
+
 ## 1.33
 Picking a name with @ and Enter no longer fires off half a message. On web pages, Enter is always just Enter. In notes, the next letter stays behind the new line, where it belongs. Capitals stay out of the middle of words, and after a symbol and a space your letters come back by themselves. ⌨️
 

@@ -175,7 +175,14 @@ abstract class Finder(
 
     private fun write(to: TextEdit) { onEdit(); said = null; changeTo(to) }
 
-    fun moveCaret(right: Boolean) { edit = edit.step(right); refreshField() }
+    /** Returns whether it moved. */
+    fun moveCaret(right: Boolean): Boolean {
+        val to = edit.step(right)
+        if (to.start == edit.start && to.end == edit.end) return false
+        edit = to
+        refreshField()
+        return true
+    }
 
     /** What Control does in any text field. False if there is nothing here for it to do, so it is for the monitor. */
     fun shortcut(key: Key.Shortcut): Boolean {
@@ -199,22 +206,28 @@ abstract class Finder(
         if (final) said = null
     }
 
-    fun press(keyCode: Int, repeat: Boolean) {
+    /** Returns whether it did anything. If not, that is felt. */
+    fun press(keyCode: Int, repeat: Boolean) = does(keyCode, repeat).also { if (!it && !repeat) refuse() }
+
+    private fun does(keyCode: Int, repeat: Boolean): Boolean {
         when (keyCode) {
-            AndroidKey.ENTER -> if (!repeat && lit in items.indices) take(lit)
-            AndroidKey.DEL -> if (query.isNotEmpty()) write(edit.backspace())
+            AndroidKey.ENTER -> { if (lit !in items.indices) return false; if (!repeat) take(lit) }
+            AndroidKey.DEL -> { if (query.isEmpty()) return false; write(edit.backspace()) }
             AndroidKey.ESCAPE -> close()
-            AndroidKey.DPAD_DOWN -> move(across)
-            AndroidKey.DPAD_UP -> move(-across)
-            AndroidKey.DPAD_RIGHT -> if (across > 1 || single) move(1) else moveCaret(true)
-            AndroidKey.DPAD_LEFT -> if (across > 1 || single) move(-1) else moveCaret(false)
-            AndroidKey.TAB -> move(1)
-            AndroidKey.PAGE_DOWN -> move(page())
-            AndroidKey.PAGE_UP -> move(-page())
-            AndroidKey.MOVE_HOME -> reach(0)
-            AndroidKey.MOVE_END -> reach(items.size - 1)
+            AndroidKey.DPAD_DOWN -> return move(across)
+            AndroidKey.DPAD_UP -> return move(-across)
+            AndroidKey.DPAD_RIGHT -> return if (across > 1 || single) move(1) else moveCaret(true)
+            AndroidKey.DPAD_LEFT -> return if (across > 1 || single) move(-1) else moveCaret(false)
+            AndroidKey.TAB -> return move(1)
+            AndroidKey.PAGE_DOWN -> return move(page())
+            AndroidKey.PAGE_UP -> return move(-page())
+            AndroidKey.MOVE_HOME -> return reach(0)
+            AndroidKey.MOVE_END -> return reach(items.size - 1)
         }
+        return true
     }
+
+    private fun refuse() { performHapticFeedback(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING) }
 
     /** As many as are in sight at once, less a row to keep one's place by. */
     private fun page(): Int {
@@ -222,10 +235,10 @@ abstract class Finder(
         return across * ((scroll.height - scroll.paddingBottom) / row - 1).coerceAtLeast(1)
     }
 
-    private fun move(by: Int) {
-        if (items.isEmpty()) return
+    private fun move(by: Int): Boolean {
+        if (items.isEmpty()) return false
         val last = items.size - 1
-        reach(when {
+        return reach(when {
             lit < 0 -> 0
             by <= -across && lit + by < 0 -> lit % across
             by >= across && lit + by > last -> if (lit / across == last / across) lit else last
@@ -234,12 +247,13 @@ abstract class Finder(
     }
 
     /** Lights it, in sight. */
-    private fun reach(at: Int) {
+    private fun reach(at: Int): Boolean {
+        val moves = at != lit && at in items.indices
         light(at)
-        if (compact) return
-        var row = items.getOrNull(at) ?: return
-        while (row.parent !== list) row = row.parent as? View ?: return
-        scroll.show(row)
+        if (!compact) items.getOrNull(at)?.let { item ->
+            generateSequence(item) { it.parent as? View }.firstOrNull { it.parent === list }?.let(scroll::show)
+        }
+        return moves
     }
 
     private fun light(at: Int) {
@@ -257,7 +271,7 @@ abstract class Finder(
         fill()
         scroll.toTop()
         // Said once, by the key that led nowhere.
-        if (before && !some && q.isNotBlank()) performHapticFeedback(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        if (before && !some && q.isNotBlank()) refuse()
     }
 
     /** Shows what there is now, with number [at] lit. */

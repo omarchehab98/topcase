@@ -32,7 +32,7 @@ class KeyButton(
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Look.MUTED
         textAlign = Paint.Align.RIGHT
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, resources.displayMetrics)
     }
     /** Drawn centred, in the text colour, instead of a label. */
     var icon: Drawable? = null

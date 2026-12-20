@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.Formatter
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -51,6 +52,8 @@ import com.omarchehab.topcase.core.Edit
 import com.omarchehab.topcase.core.Find
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyAct
+import com.omarchehab.topcase.core.PadFrame
+import com.omarchehab.topcase.core.PadPhase
 import com.omarchehab.topcase.core.Panel
 import com.omarchehab.topcase.core.LongPressSymbols
 import com.omarchehab.topcase.core.Modifier
@@ -62,6 +65,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
+import kotlin.math.hypot
 
 /**
  * The whole phone screen. Touches on the trackpad drive [TopcaseService] (pointer + gestures on the
@@ -438,6 +442,16 @@ class MainActivity : Activity() {
         else -> Hint(R.drawable.ic_pointer, "Moving the pointer. Two fingers scroll")
     }
 
+    private var tapped: PadFrame? = null // the first touch of what may be one
+
+    /** The words that say "tap" are printed on the trackpad, so it takes the tap. */
+    private fun turnOn(f: PadFrame) {
+        if (f.phase == PadPhase.DOWN) tapped = f.takeIf { it.pointerCount == 1 }
+        val from = tapped ?: return
+        if (f.pointerCount > 1 || hypot(f.x - from.x, f.y - from.y) > dp(TAP_DP)) tapped = null
+        else if (f.phase == PadPhase.UP) { tapped = null; if (!f.cancelled) openAccessibilitySettings() }
+    }
+
     private fun openAccessibilitySettings() {
         if (service == null) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -725,8 +739,9 @@ class MainActivity : Activity() {
 
         keysArea = KeySurface(this, odds = ::odds, moveCaret = { right ->
             word = null
-            typedIn?.moveCaret(right) ?: type(Key.Caret(right))
-            autoShiftSoon()
+            val f = typedIn
+            if (f == null) { type(Key.Caret(right)); autoShiftSoon() }
+            f?.moveCaret(right) != false
         })
         root.keys = keysArea
         for (r in extraKeyRows()) keysArea.addView(r)
@@ -851,6 +866,8 @@ class MainActivity : Activity() {
         fun LinearLayout.tap(label: String, keyCode: Int) =
             addView(specialKey(label, 1f, SMALL_KEY_DP) { onSpecial(keyCode, repeat = false) })
         fun LinearLayout.held(label: String, keyCode: Int) = addView(heldKey(label, 1f, keyCode, SMALL_KEY_DP))
+        fun LinearLayout.arrow(label: String, iconRes: Int, keyCode: Int) =
+            addView(heldKey("", 1f, keyCode, SMALL_KEY_DP).apply { icon = getDrawable(iconRes); contentDescription = label })
         fun LinearLayout.char(c: Char) = addView(specialKey(c.toString(), 1f, SMALL_KEY_DP) { onKey(c) })
         fun LinearLayout.modifier(label: String, m: Modifier) =
             addView(specialKey(label, 1f, SMALL_KEY_DP) { toggleModifier(m) }.also { modifierKeys[m] = it })
@@ -858,13 +875,14 @@ class MainActivity : Activity() {
             halves({
                 tap("Escape", AndroidKey.ESCAPE); char('/'); char('-')
             }, {
-                tap("Home", AndroidKey.MOVE_HOME); held("↑", AndroidKey.DPAD_UP); tap("End", AndroidKey.MOVE_END)
+                tap("Home", AndroidKey.MOVE_HOME); arrow("↑", R.drawable.ic_arrow_up, AndroidKey.DPAD_UP); tap("End", AndroidKey.MOVE_END)
                 held("Page up", AndroidKey.PAGE_UP)
             }),
             halves({
                 tap("Tab", AndroidKey.TAB); modifier("Control", Modifier.CTRL); modifier("Alt", Modifier.ALT)
             }, {
-                held("←", AndroidKey.DPAD_LEFT); held("↓", AndroidKey.DPAD_DOWN); held("→", AndroidKey.DPAD_RIGHT)
+                arrow("←", R.drawable.ic_arrow_left, AndroidKey.DPAD_LEFT); arrow("↓", R.drawable.ic_arrow_down, AndroidKey.DPAD_DOWN)
+                arrow("→", R.drawable.ic_arrow_right, AndroidKey.DPAD_RIGHT)
                 held("Page down", AndroidKey.PAGE_DOWN)
             }),
         )
@@ -920,7 +938,8 @@ class MainActivity : Activity() {
     }
 
     private fun KeyButton.style(weight: Float, heightDp: Int, special: Boolean) = apply {
-        textSize = if (!special) (if (split) 20f else 22f) else if (heightDp != SMALL_KEY_DP) 15f else if (split) 11f else 12f
+        // In the measure of the key, which larger system text doesn't make any larger.
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (!special) (if (split) 20f else 22f) else if (heightDp != SMALL_KEY_DP) 15f else if (split) 11f else 12f)
         setTextColor(if (special) MUTED else TEXT)
         setBackgroundColor(if (special) SPECIAL_BG else KEY_BG)
         layoutParams = LinearLayout.LayoutParams(0, keyHeight(heightDp), weight).apply { marginStart = dp(2); marginEnd = dp(3) }
@@ -1004,7 +1023,7 @@ class MainActivity : Activity() {
         root.addView(fan, FrameLayout.LayoutParams(MATCH, MATCH))
         root.onControl = { fan.stop() }
         trackpad.takes = { x -> !split || keyboardPanel.visibility != View.VISIBLE || keyboardPanel.inGap(x) }
-        trackpad.onPadFrame = { f -> fan.onFrame(f) { service?.submitPadFrame(it) } }
+        trackpad.onPadFrame = { f -> if (service == null) turnOn(f) else fan.onFrame(f) { service?.submitPadFrame(it) } }
 
         statusBar = buildStatusBar()
         draftCard = buildDraftCard()
@@ -1349,6 +1368,7 @@ class MainActivity : Activity() {
         const val KEYS_DP = 5f * KEY_DP + 2 * SMALL_KEY_DP + 7 * KEY_GAP_DP + TOOLBAR_DP
         const val PANEL_DP = KEYS_DP + 20
         const val AGAIN_MS = 350L // a second press comes sooner; later ones are for the key that is there now
+        const val TAP_DP = 12
         const val LINGER_DP = 56
         const val DRAFT_GAP_DP = 14 // inside the plate
         const val PLATE_INSET_DP = 8

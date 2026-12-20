@@ -21,7 +21,8 @@ import kotlin.math.abs
 class KeySurface(
     context: Context,
     private val odds: () -> Odds?,
-    private val moveCaret: (right: Boolean) -> Unit,
+    /** Returns whether it could. */
+    private val moveCaret: (right: Boolean) -> Boolean,
 ) : LinearLayout(context) {
 
     /** How likely each letter is now, and whether a word has begun. */
@@ -60,8 +61,7 @@ class KeySurface(
             while (abs(x - f.x) >= STEP_DP * density) {
                 val right = x > f.x
                 f.x += (if (right) STEP_DP else -STEP_DP) * density
-                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
-                moveCaret(right)
+                if (moveCaret(right)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
             }
             return
         }

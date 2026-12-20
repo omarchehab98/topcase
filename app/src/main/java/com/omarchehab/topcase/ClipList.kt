@@ -63,6 +63,7 @@ class ClipList(
 
     override fun look(item: View, lit: Boolean) {
         item.background = GradientDrawable().apply { setColor(if (lit) Look.KEY_BG else Look.SPECIAL_BG); cornerRadius = dp(DockPanel.ROUND_DP).toFloat() }
+        ((item as LinearLayout).getChildAt(1) as TextView).setTextColor(if (lit) Look.TEXT else Look.MUTED)
     }
 
     override fun show(query: String): Boolean {
@@ -77,7 +78,6 @@ class ClipList(
     private fun row(clip: String, number: String, words: List<String>) = LinearLayout(context).apply {
         gravity = Gravity.TOP
         setPadding(dp(12), dp(14), dp(12), dp(14))
-        look(this, lit = false)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_clipboard); setColorFilter(Look.MUTED) }, LayoutParams(dp(20), dp(20)))
         addView(small(excerpt(clip, words), Look.TEXT).apply {
@@ -86,6 +86,7 @@ class ClipList(
             typeface = Typeface.MONOSPACE // so it isn't taken for one of Topcase's own words
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(12), dp(2), dp(12), 0) })
         addView(small(number, Look.MUTED), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        look(this, lit = false)
         setOnClickListener { onPaste(clip) }
         isHapticFeedbackEnabled = false // the menu has its own
         setOnLongClickListener { onHold(clip, it); true }
