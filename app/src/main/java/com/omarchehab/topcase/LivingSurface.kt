@@ -89,10 +89,23 @@ class LivingSurface(context: Context) : FrameLayout(context) {
         isMotionEventSplittingEnabled = false
     }
 
-    /** A swipe from the side is the pointer's, not Android's "back". */
+    /**
+     * Whether the pad is in view. A swipe from an edge is the pointer's then. With anything over the whole of the pad,
+     * such as the app list or an open menu, Android has its gestures: "back" from the sides, its notifications from the top.
+     */
+    var padInView = true
+        private set
+    var onPadInView: () -> Unit = {}
+
+    private fun covers(v: View) = v.visibility == VISIBLE && v.isClickable && v.width == width && v.height == height &&
+        (v as? Popover)?.coversPad != false
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (changed) systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
+        val over = pad?.let(::indexOfChild) ?: -1
+        val now = (over + 1 until childCount).map(::getChildAt).none(::covers)
+        if (changed || now != padInView) systemGestureExclusionRects = if (now) listOf(Rect(0, 0, width, height)) else emptyList()
+        if (now != padInView) { padInView = now; post { onPadInView() } }
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {

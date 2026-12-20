@@ -59,6 +59,9 @@ icon or a word, muted until it is on.
 pointer, clicking, or scrolling in reader mode, and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
 a tap or stroke that comes at once is the trackpad's, as if they weren't there (see [USAGE_DATA.md](USAGE_DATA.md)).
 
+**Edges.** On the trackpad, the edges of the phone are trackpad too. Anywhere else Android's own gestures work, as a person
+expects of any app: that is the default for a new view, not something to add to it.
+
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Reader" in place of
 "Ready". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 The clipboard needs the pointer, so reader mode steps aside while it is open and comes back after.

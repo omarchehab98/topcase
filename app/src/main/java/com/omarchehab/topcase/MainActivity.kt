@@ -75,7 +75,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var statusDot: StatusDot
     private var state: TopcaseService.State? = null
-    private lateinit var menu: FrameLayout
+    private lateinit var menu: Menu
     private lateinit var menuScroll: ScrollView
     private lateinit var menuCard: LinearLayout
     private val mics = mutableListOf<ImageButton>() // one on each panel
@@ -130,12 +130,8 @@ class MainActivity : Activity() {
         Look.follow(resources.configuration)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
-        // With the bar away, Android lets an app keep the whole of both sides (see LivingSurface), rather than 200 dp of
-        // each. It also takes a first swipe up to bring the bar back before one can leave.
-        window.insetsController?.apply {
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsets.Type.navigationBars())
-        }
+        root.onPadInView = ::shareEdges
+        shareEdges()
         thread { wordOdds = WordOdds(assets.open("words.txt").bufferedReader().readLines()) }
         dictation = Dictation(
             this,
@@ -184,8 +180,21 @@ class MainActivity : Activity() {
     }
 
     /** While Topcase is open, a swipe from the top edge is a trackpad swipe, not the notification shade. */
+    /**
+     * With the bar away, Android lets an app keep the whole of both sides (see [LivingSurface]), rather than 200 dp of
+     * each. It also takes a first swipe up to bring the bar back before one can leave. With the bar away there is no
+     * "back" either, so it returns whenever the pad is covered.
+     */
+    private fun shareEdges() {
+        window.insetsController?.apply {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (root.padInView) hide(WindowInsets.Type.navigationBars()) else show(WindowInsets.Type.navigationBars())
+        }
+        guardTop()
+    }
+
     private fun guardTop() {
-        service?.guardTopEdge(if (resumed) topInset else 0) { e ->
+        service?.guardTopEdge(if (resumed && root.padInView) topInset else 0) { e ->
             val at = IntArray(2); root.getLocationOnScreen(at)
             e.setLocation(e.rawX - at[0], e.rawY - at[1])
             // Two windows can't share one touch, so a finger here while another is down doesn't count.
@@ -887,9 +896,9 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (dockPanel.menu.isShown) dockPanel.menu.close()
+        if (dockPanel.menu.isOpen) dockPanel.menu.close()
         else if (dockPanel.appList.isShown) dockPanel.appList.back()
-        else if (menu.isShown) closeMenu()
+        else if (menu.isOpen) closeMenu()
         else if (clipboardOpen) showClipboard(false)
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -937,7 +946,7 @@ class MainActivity : Activity() {
     private val gapOpen get() = keyboardPanel.visibility == View.VISIBLE && split
 
     private fun freePad(): RectF? {
-        if (menu.isShown || dockPanel.appList.isShown) return null
+        if (menu.isOpen || dockPanel.appList.isShown) return null
         val top = statusBar.bottom + if (draftCard.isShown) draftCard.height else 0
         if (gapOpen) return RectF(keyboardPanel.gapLeft, top.toFloat(), keyboardPanel.gapRight, root.height.toFloat())
         val bottom = panels().first { it.isShown }.top
@@ -997,9 +1006,12 @@ class MainActivity : Activity() {
 
     // ---- menu ----
 
-    private fun buildMenu() = FrameLayout(this).apply {
-        visibility = View.GONE
-        setOnClickListener { closeMenu() } // a tap anywhere else closes it
+    private inner class Menu : Popover(this@MainActivity) {
+        fun open() = grow(menuScroll, dp(20).toFloat(), 0f) // under its icon
+        override fun onClosed() = menuCard.removeAllViews() // stops the recording dot's timer
+    }
+
+    private fun buildMenu() = Menu().apply {
         menuCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
@@ -1013,16 +1025,13 @@ class MainActivity : Activity() {
         addView(menuScroll, FrameLayout.LayoutParams(dp(240), WRAP).apply { leftMargin = dp(14) })
     }
 
-    private fun closeMenu() {
-        menu.visibility = View.GONE
-        menuCard.removeAllViews() // stops the recording dot's timer
-    }
+    private fun closeMenu() = menu.close()
 
     private fun openMenu() = usage.size { bytes ->
         (menuScroll.layoutParams as FrameLayout.LayoutParams).apply { topMargin = statusBar.bottom; bottomMargin = navInset + dp(8) }
         fillMenu(bytes)
         menuScroll.scrollTo(0, 0)
-        menu.visibility = View.VISIBLE
+        menu.open()
     }
 
     private fun fillMenu(logBytes: Long) {

@@ -63,6 +63,7 @@ com.omarchehab.topcase
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── Fan.kt                the four buttons on top of the panels, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
+    ├── Popover.kt             a card that grows out of what was pressed
     ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
     ├── DraftCard.kt          the draft, as a text field only Topcase's keys write in

@@ -11,9 +11,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** What can be done with a Dock icon, in a small card above it. A tap anywhere else closes it. */
+/** What can be done with a Dock icon, in a small card above it. */
 @SuppressLint("ViewConstructor")
-class DockMenu(context: Context) : FrameLayout(context) {
+class DockMenu(context: Context) : Popover(context) {
+
+    override val coversPad = false
 
     class Item(val icon: Int, val label: String, val onClick: () -> Unit)
 
@@ -24,11 +26,7 @@ class DockMenu(context: Context) : FrameLayout(context) {
         background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(12).toFloat() }
     }
 
-    init {
-        visibility = GONE
-        setOnClickListener { close() }
-        addView(card, LayoutParams(dp(WIDTH_DP), LayoutParams.WRAP_CONTENT))
-    }
+    init { addView(card, LayoutParams(dp(WIDTH_DP), LayoutParams.WRAP_CONTENT)) }
 
     /** Grows out of the icon whose middle is at [x] and top at [y]. */
     fun open(title: String, items: List<Item>, x: Float, y: Float) {
@@ -44,14 +42,8 @@ class DockMenu(context: Context) : FrameLayout(context) {
         val left = (x - dp(WIDTH_DP) / 2).coerceIn(dp(8).toFloat(), maxOf(dp(8), all - dp(WIDTH_DP + 8)).toFloat())
         card.translationX = left
         card.translationY = (y - dp(10) - card.measuredHeight).coerceAtLeast(0f)
-        card.pivotX = x - left; card.pivotY = card.measuredHeight.toFloat()
-        visibility = VISIBLE
-        card.animate().cancel()
-        card.alpha = 0f; card.scaleX = 0.8f; card.scaleY = 0.8f
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140).start()
+        grow(card, x - left, card.measuredHeight.toFloat())
     }
-
-    fun close() { visibility = GONE }
 
     private fun row(item: Item) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL

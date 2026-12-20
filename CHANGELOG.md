@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.1
+Android's swipes have their desk back: in Applications and the menu, swipe from the side to leave and from the top for notifications. On the trackpad, they're still on leave.
+Menus now grow out of what you pressed, and go home when they're done. 🌱
+
 ## 1.11
 The Dock and the keyboard are now one team. Tap the switch and your icons break into keys, in a wave from your finger. Tap again and they regroup. Yes, you can do it all day. 🌊
 

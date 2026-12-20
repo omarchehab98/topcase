@@ -124,6 +124,13 @@ class UiCheck {
         // the sides are the trackpad's, all the way down, which takes the navigation bar away
         assertEquals(listOf(android.graphics.Rect(0, 0, root.width, root.height)), root.systemGestureExclusionRects)
         assertEquals(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, a.window.insetsController!!.systemBarsBehavior)
+        // anywhere else the edges are Android's
+        val surface = root as LivingSurface; val menu = all(root).filterIsInstance<Popover>().last()
+        fun open(yes: Boolean) { repeat(8) { Thread.sleep(30); idle(40) }; assertEquals(!yes, surface.padInView); assertEquals(yes, root.systemGestureExclusionRects.isEmpty()) }
+        all(root).first { it.contentDescription == "Menu" }.performClick(); open(true); assertEquals(1f, menu.getChildAt(0).scaleX)
+        a.onBackPressed(); assertFalse(menu.isOpen); open(false); assertEquals(View.GONE, menu.visibility)
+        val list = all(root).filterIsInstance<AppList>().single()
+        all(root).filterIsInstance<DockPanel>().single().openAppList(); open(true); a.onBackPressed(); open(false); assertFalse(list.isShown); assertFalse(a.isFinishing)
         shot(root, "$name-dock-empty"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
         assertTrue(shown("q")); assertTrue(shown("Escape")); assertFalse(shown("Copy"))
         btn("Control").performClick(); idle(50); shot(root, name)
