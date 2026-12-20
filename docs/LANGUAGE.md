@@ -15,7 +15,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Coast | Content moving on after a flick | |
 | Drag | Moving something held, on the monitor or the Dock | |
 | Panel | What the bottom of the phone shows: the Dock or the keyboard | keyboard mode |
-| Row | The four buttons on top of either panel: clipboard, reader mode, switch, microphone. The fan has the same | header, toolbar |
+| Row | The three buttons on top of either panel: clipboard, switch, microphone. The fan has the same | header, toolbar |
 | Switch | The button that swaps the panels | |
 | Pointer mode, reader mode | One finger moves the pointer and two scroll; the other way round | cursor mode |
 | Keyboard | Topcase's own. Otherwise say system keyboard | |
@@ -25,6 +25,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Clipboard, clip | What was copied, the one used last on top; one such text | stack, card, entry |
 | Pinned, recent | Put on the Dock by the user; there, in a frame, because it was opened or unpinned last | |
 | Pin, unpin | Put an app on the Dock to stay, or no longer | keep |
+| Remove | Take a recent app off the Dock | |
 | App list | Every app, over the whole screen. "Applications" on screen | selector |
 | Finder | What the app list and the clipboard both are: everything of one kind, ready to search. In code and docs only | picker |
 | Search | Typing to find an app in the list, or a clip | filter |

@@ -50,14 +50,13 @@ class ScreenTest {
         for (s in all) assertEquals("$s", s.searching || s.open == null && s.panel == Panel.KEYBOARD, s.keys)
     }
 
-    @Test fun `the row is the same four in every view`() {
+    @Test fun `the row is the same three in every view`() {
         for (s in all) for (listening in listOf(true, false)) {
             val row = s.row(listening)
-            assertEquals(4, row.size)
+            assertEquals(3, row.size)
             assertEquals(Screen.Button.CLIPBOARD, row[0])
-            assertEquals(if (s.reader) Screen.Button.POINTER else Screen.Button.READER, row[1])
-            assertEquals(s.panel.other.label, row[2].label)
-            assertTrue(row[3] == if (listening) Screen.Button.STOP else Screen.Button.DICTATE)
+            assertEquals(s.panel.other.label, row[1].label)
+            assertTrue(row[2] == if (listening) Screen.Button.STOP else Screen.Button.DICTATE)
         }
     }
 }

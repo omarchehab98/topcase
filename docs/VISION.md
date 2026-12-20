@@ -99,13 +99,13 @@ shorten a word: "Applications", "Control".
 ## The Dock
 
 The bottom of the phone is always one of two things: the Dock or the keyboard. Both have the same row on top:
-the clipboard and reader mode on the left, the switch between them and the microphone on the right. The buttons around a
-lifted finger are always these four, in this order. The Dock does what
+the clipboard on the left, the switch between them and the microphone on the right. The buttons around a
+lifted finger are always these three, in this order. Reader mode is in the menu: it stays on for long, so it needn't be at hand. The Dock does what
 Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
 for the front window. It starts empty, with outlines that invite the first apps. A short bar under an icon says
 that its app is open, as in Android's own taskbar. A dashed outline means
 nothing else: while icons load, their places stay blank. As many can be pinned as leave each 48 dp to press, ten at most; the
-rest of the Dock is filled with recent apps, smaller in a frame. An unpinned app becomes a recent one. The user arranges them by
+rest of the Dock is filled with recent apps, smaller in a frame. An unpinned app becomes a recent one, and a recent one can be removed. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, and the Dock comes back for one that is held, to drop it
 onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. What gets opened rises; what was typed is never kept.
 Holding an icon opens its actions, and moving on

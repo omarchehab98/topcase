@@ -294,7 +294,7 @@ class UiCheck {
         val words = all(list).filterIsInstance<EditText>().single(); press("Control"); press("C"); assertEquals("Nothing selected", words.hint.toString()); shot(root, "told-in-field"); idle(4100); assertEquals("Clipboard", words.hint.toString())
         // the fan offers what the row does
         val fan = all(root).filterIsInstance<Fan>().single(); val offered = Fan::class.java.getDeclaredField("buttons").apply { isAccessible = true }.get(fan) as () -> List<Fan.Button>
-        assertEquals(listOf("Clipboard", "Reader", "Dock", "Dictate"), offered().map { it.label })
+        assertEquals(listOf("Clipboard", "Dock", "Dictate"), offered().map { it.label })
         // one deleted after the other
         fun number() = all(list).filterIsInstance<TextView>().first { it.isShown && " / " in it.text }.text.toString()
         press("↓"); press("↓"); assertEquals("3 / 6", number()); list.lose { svc.delete("clip 4") }; assertEquals("3 / 5", number()); assertFalse("clip 4" in svc.clips.items)
@@ -404,6 +404,8 @@ class UiCheck {
     @org.junit.After fun noService() { TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }
+    /** As from the menu. */
+    private fun read(a: MainActivity, on: Boolean) { MainActivity::class.java.getDeclaredMethod("read", Boolean::class.java).apply { isAccessible = true }.invoke(a, on); idle(50) }
     private fun idle(ms: Long) = Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun show(a: MainActivity, p: com.omarchehab.topcase.core.Panel) { MainActivity::class.java.declaredMethods.first { it.name == "show" }.apply { isAccessible = true }.invoke(a, p); idle(50); all(a.window.decorView).filterIsInstance<Morph>().forEach { it.finish() } }
     private fun shot(root: View, name: String) {
@@ -543,7 +545,7 @@ class UiCheck {
         tap(Pair(x, y)); idle(250); touch(0, x, y); touch(2, x + 60, y); idle(1000); assertFalse("nothing in the way of a drag", fan.isOpen); touch(1, x + 60, y); fan.stop()
         touch(0, x, y); idle(1000); assertFalse(fan.isOpen); touch(1, x, y); idle(1000); assertFalse(fan.isOpen) // nor a rest
         touch(0, x - 200, y); touch(2, x, y); idle(1500); assertFalse(fan.isOpen); touch(1, x, y); idle(390); assertFalse(fan.isOpen) // nor while down
-        idle(300); assertTrue(fan.isOpen); shot(root, "$name-fan"); val row = listOf("Clipboard", "Reader", "Keyboard", "Dictate"); assertEquals(row, (0 until fan.childCount).map { fan.getChildAt(it).contentDescription }); if (root.height > root.width) assertEquals("left to right", row, row.sortedBy { at(it).first }); assertEquals("as on the Dock", row, all(root).filter { it is ImageButton && it.isShown && it.contentDescription in row && generateSequence(it.parent) { p -> p.parent }.any { p -> p is DockPanel } }.sortedBy { v -> IntArray(2).also(v::getLocationInWindow)[0] }.map { it.contentDescription })
+        idle(300); assertTrue(fan.isOpen); shot(root, "$name-fan"); val row = listOf("Clipboard", "Keyboard", "Dictate"); assertEquals(row, (0 until fan.childCount).map { fan.getChildAt(it).contentDescription }); if (root.height > root.width) assertEquals("left to right", row, row.sortedBy { at(it).first }); assertEquals("as on the Dock", row, all(root).filter { it is ImageButton && it.isShown && it.contentDescription in row && generateSequence(it.parent) { p -> p.parent }.any { p -> p is DockPanel } }.sortedBy { v -> IntArray(2).also(v::getLocationInWindow)[0] }.map { it.contentDescription })
         val keyboard = at("Keyboard"); passed.clear(); tap("Keyboard")
         assertTrue("no click on the monitor", passed.isEmpty()); assertEquals("KEYBOARD", panel()); assertFalse(fan.isOpen)
         show(a, com.omarchehab.topcase.core.Panel.DOCK)
@@ -557,7 +559,7 @@ class UiCheck {
         idle(300); move(x, y); idle(700); assertTrue(fan.isOpen); idle(3000); assertTrue(fan.isOpen); idle(1000); assertFalse(fan.isOpen) // unused, they leave
         scroll(x, y - 100); idle(1000); assertFalse(fan.isOpen)
         move(x, y); idle(200); tap(all(root).first { it.contentDescription == "Center" }.let { v -> IntArray(2).also(v::getLocationInWindow).let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) } }); idle(700); assertFalse(fan.isOpen) // a press on the Dock
-        // reader mode: scrolling and moving the pointer both open the fan, the only place that leads out
+        // reader mode: scrolling and moving the pointer both open the fan
         fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString() == t }
         fun mark() = fan.reader
         val state = MainActivity::class.java.getDeclaredField("state").apply { isAccessible = true }
@@ -566,10 +568,10 @@ class UiCheck {
         (MainActivity::class.java.getDeclaredField("handler").apply { isAccessible = true }.get(a) as android.os.Handler).removeCallbacksAndMessages(null)
         state.set(a, TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)))
         val tools = all(root).filterIsInstance<ImageButton>().count { it.isShown }
-        assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); assertTrue(says("Scrolling. Two fingers move the pointer")); assertEquals("each panel says so too", 2, all(root).count { it is ImageButton && it.contentDescription == "Pointer" && it.parent !is Fan }); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
-        touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(700); assertTrue(fan.isOpen); tap("Pointer"); assertFalse(mark()); assertTrue(says("Moving the pointer. Two fingers scroll"))
-        move(x, y); idle(700); tap("Reader"); tap(Pair(x, y)); idle(700); assertTrue(fan.isOpen); fan.stop()
-        scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); tap("Pointer"); assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); move(x, y); idle(700); tap("Pointer"); assertFalse(mark()); state.set(a, null)
+        assertFalse(mark()); move(x, y); idle(700); read(a, true); assertTrue(mark()); assertTrue(says("Scrolling. Two fingers move the pointer")); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
+        touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(700); assertTrue(fan.isOpen); fan.stop(); read(a, false); assertFalse(mark()); assertTrue(says("Moving the pointer. Two fingers scroll"))
+        move(x, y); idle(700); read(a, true); tap(Pair(x, y)); idle(700); assertTrue(fan.isOpen); fan.stop()
+        scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); fan.stop(); read(a, false); assertFalse(mark()); move(x, y); idle(700); read(a, true); assertTrue(mark()); move(x, y); idle(700); fan.stop(); read(a, false); assertFalse(mark()); state.set(a, null)
         // at the edge, and above the keyboard
         touch(0, root.width - 206f, y); touch(2, root.width - 6f, y); touch(1, root.width - 6f, y); idle(700); shot(root, "$name-fan-edge"); fan.stop()
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
@@ -610,7 +612,7 @@ class UiCheck {
         clips.forEach(svc.clips::add)
         press("Clipboard"); idle(900); shot(root, "$name-clips")
         assertEquals(clips.reversed().mapIndexed { i, c -> listOf(c, "${i + 1} / ${clips.size}") }, rows()) // newest first, each with its number
-        assertTrue(has("q")); for (k in listOf("Escape", "Control", "Page down", "Reader", "Dock", "Dictate")) assertTrue(k, has(k)); for (k in listOf("Copy", "Select all")) assertFalse(k, has(k))
+        assertTrue(has("q")); for (k in listOf("Escape", "Control", "Page down", "Dock", "Dictate")) assertTrue(k, has(k)); for (k in listOf("Copy", "Select all")) assertFalse(k, has(k))
         for (r in (scroll.getChildAt(0) as ViewGroup).let { l -> (0 until l.childCount).map(l::getChildAt).filter { it.isShown } }) { assertTrue(all(r).any { it is ImageView }); assertTrue(r.height >= 46 * a.resources.displayMetrics.density) }
         // one of them, above the trackpad, until something is typed
         fun seen() = (scroll.getChildAt(0) as ViewGroup).let { l -> (0 until l.childCount).filter { l.getChildAt(it).isShown } }
@@ -636,7 +638,7 @@ class UiCheck {
         press("Clipboard"); idle(900); list.dictate("Flight", false); list.dictate("Flight one", false); list.dictate("Flight 117.", true); idle(50); assertEquals(1, rows().size); assertTrue(has("Flight 117")); press("Backspace"); assertTrue(has("Flight 11"))
         // the four buttons of the keyboard do what they say
         press("Clipboard"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application"))
-        press("Clipboard"); idle(900); press("Reader"); idle(900); assertTrue(list.isOpen); assertTrue(root.reader); press("Pointer"); assertFalse(root.reader); press("Clipboard"); idle(900); assertFalse(list.isOpen)
+        press("Clipboard"); idle(900); read(a, true); idle(900); assertTrue(list.isOpen); assertTrue(root.reader); read(a, false); assertFalse(root.reader); press("Clipboard"); idle(900); assertFalse(list.isOpen)
         press("Clipboard"); idle(900); press("Dock"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application")); assertFalse(has("q"))
         val apps = all(root).filterIsInstance<AppList>().single(); apps.open(); idle(900); press("Clipboard"); idle(900); assertTrue(list.isOpen); assertFalse(apps.isOpen); assertTrue(has("q")); press("Control", "v"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application"))
         svc.clearDraft(); svc.dictate(clips[2], true); idle(50)
@@ -724,7 +726,7 @@ class UiCheck {
         assertTrue(says("Moving the pointer. Two fingers scroll")); assertEquals(R.drawable.ic_pointer, icon()); shot(root, "$name-hint-pointer")
         fun press(d: String) { all(root).first { it.isShown && (it.contentDescription == d || (it as? Button)?.text?.toString() == d) }.performClick(); idle(50) }
         press("Right"); assertTrue(says("No window")); assertEquals(R.drawable.ic_window_right, icon()); idle(4100); assertEquals(R.drawable.ic_pointer, icon())
-        press("Reader"); assertEquals(R.drawable.ic_reader, icon()); shot(root, "$name-hint-reader"); press("Pointer")
+        read(a, true); assertEquals(R.drawable.ic_reader, icon()); shot(root, "$name-hint-reader"); read(a, false)
         val card = all(root).filterIsInstance<DraftCard>().single()
         press("Keyboard"); assertTrue(card.isShown); assertFalse(svc.draft.inUse); assertTrue(says("Click a text field to insert")); assertEquals(R.drawable.ic_text, icon()); idle(700); shot(root, "$name-hint-draft")
         idle(3000); assertTrue(card.isShown); idle(1000); assertFalse(card.isShown); assertEquals(R.drawable.ic_pointer, icon())
@@ -833,12 +835,12 @@ class UiCheck {
         press("Clipboard"); shot(root, "$name-clips"); press("Back"); assertTrue(has("Shift"))
         val fan = all(root).filterIsInstance<Fan>().single()
         // it lasts until it is turned off, in every view, however often it is looked for a monitor that isn't there
-        fun row(is_: String, not: String) { svc.onState!!.invoke(TopcaseService.State(null)); idle(3000); assertEquals(is_ == "Pointer", fan.reader); assertTrue(has(is_)); assertFalse(has(not)) }
-        press("Reader"); row("Pointer", "Reader"); press("Pointer"); row("Reader", "Pointer"); press("Reader"); row("Pointer", "Reader")
-        press("Clipboard"); row("Pointer", "Reader"); press("Back"); row("Pointer", "Reader"); press("Dock"); row("Pointer", "Reader"); press("Clipboard"); row("Pointer", "Reader"); press("Pointer"); row("Reader", "Pointer")
+        fun row(is_: String, not: String) { svc.onState!!.invoke(TopcaseService.State(null)); idle(3000); assertEquals(is_ == "Pointer", fan.reader); assertFalse(has(is_)); assertFalse(has(not)) }
+        read(a, true); row("Pointer", "Reader"); read(a, false); row("Reader", "Pointer"); read(a, true); row("Pointer", "Reader")
+        press("Clipboard"); row("Pointer", "Reader"); press("Back"); row("Pointer", "Reader"); press("Dock"); row("Pointer", "Reader"); press("Clipboard"); row("Pointer", "Reader"); read(a, false); row("Reader", "Pointer")
         assertTrue(has("Back")); press("Back"); row("Reader", "Pointer"); press("Keyboard"); row("Reader", "Pointer") // the list stayed, as it is another matter
-        press("Reader"); svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.onState!!.invoke(TopcaseService.State(null)); assertTrue(fan.reader) // only the person ends it: not unplugging
-        val again = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); idle(1600); assertTrue(svc.reader); assertTrue(all(again.findViewById<ViewGroup>(android.R.id.content)).any { it.isShown && it.contentDescription == "Pointer" }) // nor starting anew
+        read(a, true); svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.onState!!.invoke(TopcaseService.State(null)); assertTrue(fan.reader) // only the person ends it: not unplugging
+        val again = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); idle(1600); assertTrue(svc.reader); assertTrue(all(again.findViewById<ViewGroup>(android.R.id.content)).filterIsInstance<Fan>().single().reader) // nor starting anew
     }
     /** The arrow on the monitor, on light and dark, moving and scrolling. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun pointer() {
@@ -895,11 +897,11 @@ class UiCheck {
             root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, at.size, ids, c, 0, 0, 1f, 1f, 0, 0, 0, 0)) }
         val pad = root.pad as TrackpadView; var frames = 0; val real = pad.onPadFrame; pad.onPadFrame = { frames++; real?.invoke(it) }
         // one row: nothing above or below anything else, nothing over anything else
-        val row = listOf("Clipboard", "Reader", "Left", "Center", "Right", "Add an application", "Keyboard", "Dictate").flatMap(::find).sortedBy { mid(it).first }; assertEquals(10, row.size)
+        val row = listOf("Clipboard", "Left", "Center", "Right", "Add an application", "Keyboard", "Dictate").flatMap(::find).sortedBy { mid(it).first }; assertEquals(9, row.size)
         assertEquals(1, row.map { mid(it).second.toInt() / 4 }.distinct().size); for ((l, r) in row.zipWithNext()) assertTrue(mid(l).first + l.width / 2f <= 1 + mid(r).first - r.width / 2f)
-        shot(root, "$name-side-dock"); val corner = listOf("Clipboard", "Reader", "Keyboard", "Dictate").map { mid(find(it).single()).first }
+        shot(root, "$name-side-dock"); val corner = listOf("Clipboard", "Keyboard", "Dictate").map { mid(find(it).single()).first }
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); shot(root, "$name-side-keyboard")
-        assertEquals(corner, listOf("Clipboard", "Reader", "Dock", "Dictate").map { mid(find(it).single()).first })
+        assertEquals(corner, listOf("Clipboard", "Dock", "Dictate").map { mid(find(it).single()).first })
         val bar = all(root).first { it.contentDescription == "Menu" }.parent as View; val keys = all(root).filterIsInstance<KeyboardPanel>().single()
         assertTrue("${keys.top} ${bar.bottom}", keys.top >= bar.bottom); for (k in all(keys).filterIsInstance<KeyButton>().filter { it.isShown }) assertTrue(k.text.toString(), k.width > 0 && k.height >= 55)
         // between the halves it is trackpad down to the edge; on them it is keys
@@ -1158,6 +1160,7 @@ class UiCheck {
         assertEquals(listOf("Chrome", "Calendar"), icons().take(2))
         // a covered app is brought to the front to close it; here no window ever comes, so it gives up
         act("Chrome", "Quit"); assertEquals("app.chrome", opened.nextStartedActivity.component!!.packageName); idle(4000); assertNull(opened.nextStartedActivity)
+        act("Camera", "Remove"); assertFalse("Camera" in icons()); appList(); one("Camera").performClick(); idle(400); while (opened.nextStartedActivity != null) Unit; assertEquals("Camera", icons()[2])
         for (n in 1..2) drag(icon("Calendar"), Pair(root.width / 2f, root.height * 0.15f)); assertFalse("Calendar" in icons())
         appList(); drag(tile("Camera"), Pair(mid(row).first - 300f, mid(row).second)); one("Back").performClick(); idle(50); assertEquals(setOf("Camera", "Chrome"), icons().take(2).toSet())
         appList(); for (n in listOf("Clock", "Contacts", "Drive", "Files")) { if (name == "landscape" && !tile(n).isShown) continue; drag(tile(n), after("Chrome")) }
@@ -1423,7 +1426,8 @@ class UiCheck {
         fun texts() = all(scroll()).filterIsInstance<TextView>().map { it.text.toString() }.filter { it.isNotEmpty() && it != "Off" }
         fun press(t: String) { (all(root).first { it is TextView && it.isShown && it.text.toString() == t }.parent as View).performClick(); settle() }
         val version = "Topcase ${BuildConfig.VERSION_NAME}"; val repo = "https://github.com/omarchehab98/topcase"
-        open(); assertEquals(listOf("Notifications", "Applications", "Feedback", "Record trace", version), texts()); shot(root, "$name-menu-short")
+        open(); assertEquals(listOf("Notifications", "Applications", "Reader", "Feedback", "Record trace", version), texts()); shot(root, "$name-menu-short")
+        press("Reader"); open(); assertEquals("On", all((all(scroll()).first { it is TextView && it.text.toString() == "Reader" }.parent as View)).filterIsInstance<TextView>().last().text.toString()); press("Reader"); open()
         val foot = all(root).first { it is TextView && it.text.toString() == version }.parent as View
         assertEquals((48 * a.resources.displayMetrics.density).toInt(), foot.height)
         a.onBackPressed()

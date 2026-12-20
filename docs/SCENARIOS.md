@@ -4,7 +4,7 @@ What a person does with Topcase, told from the fingers: the eyes are on the moni
 A change to how Topcase feels starts from one of these, or adds one. Where an answer is only reasoned from the code and not yet
 seen on a phone, it says so.
 
-The hand rests in the middle of the trackpad. The Dock is 5 cm below it, the row of four just above the Dock. Every trip down
+The hand rests in the middle of the trackpad. The Dock is 5 cm below it, the row of three just above the Dock. Every trip down
 costs a glance, and every wrong guess costs two trips. Most work is in two or three apps at once, so moving between them weighs the most.
 
 **Critical: know what is under the finger.** A list in the trackpad's place once had its color, and the light followed the finger there too, so strokes

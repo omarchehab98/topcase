@@ -242,7 +242,10 @@ class DockPanel(
     private fun actions(app: AppCatalog.App) = buildList {
         if (isOpen(app.id)) add(DockMenu.Item(R.drawable.ic_quit, "Quit") { onQuit(app.id) })
         if (app.id in dock.pinned) add(DockMenu.Item(R.drawable.ic_remove, "Unpin") { dock = dock.unpin(app.id); arrange() })
-        else if (dock.pinned.size < most) add(DockMenu.Item(R.drawable.ic_add, "Pin") { dock = dock.pin(app.id, dock.pinned.size, most); arrange() })
+        else {
+            if (dock.pinned.size < most) add(DockMenu.Item(R.drawable.ic_add, "Pin") { dock = dock.pin(app.id, dock.pinned.size, most); arrange() })
+            add(DockMenu.Item(R.drawable.ic_remove, "Remove") { dock = dock.remove(app.id); arrange() })
+        }
     }
 
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {

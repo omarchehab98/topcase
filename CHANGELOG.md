@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.36
+Tidying day. Reader mode moved into the menu, where it stays on until you say stop. Hold a recent app on the Dock and "Remove" shows it the door. And three fingers on the trackpad no longer scroll. They're resting up for something. 🤫
+
 ## 1.35
 Windows land where you meant. Going from a third to two thirds is one smooth move now, not a move and an "oops". A second press on the way no longer overshoots, and a width you pulled by hand goes to half first. Tapping your phone's status bar stopped clicking things on the monitor, too. 🎯
 

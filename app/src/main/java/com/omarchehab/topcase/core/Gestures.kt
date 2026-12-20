@@ -65,6 +65,8 @@ data class GestureConfig(
  *  - a down arriving within doubleTapWindow of a tap and near it, then moving or resting → DragStart/DragMove/DragEnd.
  *    As on a laptop, another finger may land and pull on when the first runs out of room: it ends as the last one lifts
  *
+ *  - 3 fingers → nothing, so they never scroll or click by mistake
+ *
  * In reader mode one finger and two change places: one scrolls, two move. Taps stay as they are, and nothing drags.
  */
 class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
@@ -87,6 +89,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private var moved = false
     private var reach = 0f // farthest from where it landed
     private var twoFinger = false
+    private var threeFinger = false // until all have lifted
     private var dragArmed = false
     /** Something is held on the monitor. */
     var dragging = false
@@ -136,6 +139,11 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             if (frame.pointerCount >= 2) twoFinger = true
             lastX = frame.x; lastY = frame.y
             dragArmed = false // multi-finger cancels a pending drag
+            if (frame.pointerCount >= 3 && !threeFinger) {
+                threeFinger = true
+                if (reading) letGo(out) else if (hadTwo) out += GestureAction.ScrollEnd
+            }
+            if (threeFinger) return
         }
         if (reading) {
             if (!twoFinger) { held = true; out += GestureAction.Catch }
@@ -151,6 +159,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             lastX = frame.newestX; lastY = frame.newestY
             return
         }
+        if (threeFinger) return
         val dx = frame.x - lastX
         val dy = frame.y - lastY
         lastX = frame.x; lastY = frame.y
@@ -187,6 +196,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private fun onUp(frame: PadFrame, out: MutableList<GestureAction>) {
         if (!active) return
         if (dragging && frame.pointerCount > 1 && !frame.cancelled) { regrip = true; return }
+        if (threeFinger) { if (frame.pointerCount <= 1 || frame.cancelled) reset(); return }
         reach = maxOf(reach, hypot(frame.x - downX, frame.y - downY))
         val duration = frame.timeMs - downTime
         val two = twoFinger || maxPointers >= 2
@@ -222,6 +232,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private fun reset() {
         active = false
         twoFinger = false
+        threeFinger = false
         dragging = false
         dragArmed = false
         maxPointers = 0

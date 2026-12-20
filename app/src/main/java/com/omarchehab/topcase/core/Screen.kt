@@ -34,16 +34,15 @@ data class Screen(
     /** Whether the keyboard is up, as the panel or for a list. */
     val keys get() = if (open != null) searching else panel == Panel.KEYBOARD
 
-    /** The row of four, the same in every view. Each button shows what pressing it does now. */
+    /** The row of three, the same in every view. Each button shows what pressing it does now. */
     fun row(listening: Boolean, next: Panel = panel.other) = listOf(
         Button.CLIPBOARD,
-        if (reader) Button.POINTER else Button.READER,
         if (next == Panel.DOCK) Button.DOCK else Button.KEYBOARD,
         if (listening) Button.STOP else Button.DICTATE,
     )
 
     enum class Button(val label: String) {
-        CLIPBOARD("Clipboard"), POINTER("Pointer"), READER("Reader"), DOCK("Dock"), KEYBOARD("Keyboard"),
+        CLIPBOARD("Clipboard"), DOCK("Dock"), KEYBOARD("Keyboard"),
         DICTATE("Dictate"), STOP("Stop dictation"),
     }
 }

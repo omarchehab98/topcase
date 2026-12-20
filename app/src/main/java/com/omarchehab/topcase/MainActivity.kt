@@ -316,7 +316,6 @@ class MainActivity : Activity() {
         service?.findPageSoon()
         root.reader = on
         fan.reader = on
-        refreshRow()
         refreshStatus()
     }
 
@@ -780,8 +779,8 @@ class MainActivity : Activity() {
     }
 
     /**
-     * The top of either panel, with everything in the same place: the clipboard and reader mode on the left, and on
-     * the right the switch and the microphone.
+     * The top of either panel, with everything in the same place: the clipboard on the left, and on the right the
+     * switch and the microphone.
      */
     private inner class Header(private val on: Panel) : LinearLayout(this@MainActivity) {
         init {
@@ -1135,12 +1134,10 @@ class MainActivity : Activity() {
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
     private fun fanButtons() = rowButtons(if (screen.keys) Panel.DOCK else Panel.KEYBOARD)
 
-    /** The four, wherever they show: on the Dock, on the keyboard, over a list and around a finger. Only the switch depends on where. */
+    /** The three, wherever they show: on the Dock, on the keyboard, over a list and around a finger. Only the switch depends on where. */
     private fun rowButtons(next: Panel) = screen.row(listening, next).map { b ->
         when (b) {
             Screen.Button.CLIPBOARD -> Fan.Button(R.drawable.ic_clipboard, b.label) { if (clipList.isOpen) clipList.close() else clipList.open() }
-            Screen.Button.POINTER -> Fan.Button(R.drawable.ic_pointer, b.label) { read(false) }
-            Screen.Button.READER -> Fan.Button(R.drawable.ic_reader, b.label) { read(true) }
             Screen.Button.DOCK -> Fan.Button(R.drawable.ic_dock, b.label) { show(Panel.DOCK) }
             Screen.Button.KEYBOARD -> Fan.Button(R.drawable.ic_keyboard, b.label) { show(Panel.KEYBOARD) }
             Screen.Button.STOP -> Fan.Button(R.drawable.ic_stop, b.label) { toggleDictation() }
@@ -1267,6 +1264,7 @@ class MainActivity : Activity() {
         menuItem(R.drawable.ic_apps, "Applications") {
             dockPanel.appList.open()
         }
+        menuItem(R.drawable.ic_reader, "Reader", if (screen.reader) "On" else "Off") { read(!screen.reader) }
         menuDivider()
         menuItem(R.drawable.ic_feedback, "Feedback") { openLink(R.drawable.ic_feedback, "$REPO/issues") }
         menuItem(R.drawable.ic_record, "Record trace", if (usage.enabled) "On" else "Off") {
