@@ -28,12 +28,18 @@ class Dictation(
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var stopping = false
+    private var again = false // asked to go on while the last words were still on their way
+    private var then: (() -> Unit)? = null
 
     /** True from [start] until the last words have arrived. */
     val active: Boolean get() = recognizer != null
 
     fun start() {
-        if (active) return
+        if (active) {
+            if (stopping && !again) { again = true; onListening(true) }
+            return
+        }
+        onWords("", true) // whatever was cut short stays, and what is said now comes after it
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
             onProblem("This phone can't dictate offline")
             return
@@ -49,20 +55,45 @@ class Dictation(
     /** Stop listening but still deliver the words already spoken. */
     fun stop() {
         if (!active) return
-        if (stopping) { cancel(); return }
+        if (stopping) { if (again) { again = false; onListening(false) }; return }
         stopping = true
         recognizer?.stopListening()
+        main.postDelayed(late, LATE_MS)
         onListening(false)
+    }
+
+    /** Stop, and do [next] once the last words have arrived. */
+    fun finish(next: () -> Unit) {
+        if (!active || then != null) { cancel(); return next() }
+        then = next
+        stop()
+    }
+
+    private val late = Runnable { onWords("", true); ended() }
+
+    /** The last words are in. */
+    private fun ended() {
+        val more = again
+        release()
+        if (more) start() else onListening(false)
     }
 
     /** Stop at once; words not yet delivered are dropped. */
     fun cancel() {
+        if (!active) return
+        release()
+        onListening(false)
+    }
+
+    private fun release() {
         val r = recognizer ?: return
-        recognizer = null
+        val next = then
+        recognizer = null; again = false; then = null
+        main.removeCallbacks(late)
         r.cancel()
         // destroy() from inside one of the recognizer's own callbacks is unsafe, so defer it.
         main.post { r.destroy() }
-        onListening(false)
+        next?.invoke()
     }
 
     private fun intent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -95,16 +126,16 @@ class Dictation(
             if (!current) return
             onWords(words(results), true)
             if (!current) return
-            if (stopping) cancel() else r.startListening(intent())
+            if (stopping) ended() else r.startListening(intent())
         }
 
         override fun onError(error: Int) {
             if (!current) return
             Log.w(TAG, "speech error $error")
             onWords("", true) // end the utterance, keeping whatever was already written
-            val wasStopping = stopping
+            if (!current) return
+            if (stopping) return ended()
             cancel()
-            if (wasStopping) return
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> onProblem("Stopped listening") // silence
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
@@ -127,6 +158,7 @@ class Dictation(
 
     private companion object {
         const val TAG = "TopcaseDictation"
+        const val LATE_MS = 1500L // longer than the last words take
         const val DOWNLOAD_MS = 10_000L // to pass the request on; the download itself is Android's
     }
 }

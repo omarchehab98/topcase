@@ -22,6 +22,12 @@ class ShiftStateTest {
         s.auto(true); s.tap(5000); s.tap(5200); assertTrue(s.locked)
     }
 
+    @Test fun `a press counts for Enter whatever it did, until the next key, and the field doesn't undo it`() {
+        s.auto(true); s.tap(1000); assertFalse(s.on); assertTrue(s.touched); s.auto(true); assertFalse(s.on); s.used(); assertFalse(s.touched)
+        s.auto(false); s.tap(5000); s.auto(false); assertTrue(s.on); assertTrue(s.touched)
+        s.tap(5200); assertTrue(s.locked && s.touched); s.used(); assertTrue(s.locked); assertFalse(s.touched) // in capitals, Enter sends
+    }
+
     @Test fun `a capital it offers by itself is not a Shift for shortcuts`() {
         s.auto(true); assertFalse(s.chosen)
         s.reset(); s.auto(false); s.tap(1000); assertTrue(s.chosen)

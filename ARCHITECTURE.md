@@ -185,7 +185,8 @@ typing is.
 
 `Dictation` wraps the `SpeechRecognizer` that works on the phone, and no other; `DictationSpan` (core) replaces each partial guess with the next,
 written through the same `ACTION_SET_TEXT` path as the keys. Text changed by the app is re-read first so it
-isn't overwritten. With no field to write to, words go to the draft.
+isn't overwritten. With no field to write to, words go to the draft. The last words arrive a moment after one stops: "Dictate" pressed meanwhile
+goes on, and Enter, or a click that takes the draft to a field, waits for them, 1.5 s at most.
 
 ### Enter that actually submits
 

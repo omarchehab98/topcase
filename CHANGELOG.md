@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.29
+Every word counts now. Pause, think, dictate again: your last sentence no longer gets overwritten. Press Enter mid-breath and it waits for you to finish. Shift and Enter always means a new line, never "oops, sent". And a multi-line paste in Termux waits politely for Enter. 🎙️
+
 ## 1.28
 The clipboard stopped overreacting. Two matches? It stays small. None? Still small. It only takes the whole stage when there's a whole cast. And search bars went to text field school: select all, copy, paste, undo, and tap and hold all work. 🎓
 

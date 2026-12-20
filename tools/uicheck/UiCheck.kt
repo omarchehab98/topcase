@@ -277,6 +277,33 @@ class UiCheck {
             press("Backspace"); assertEquals(which, "", says()); press("Escape"); idle(900); assertFalse(which, f.isOpen)
         }
     }
+    /** Nothing said is lost or written over, however it was cut short, and Enter waits for the last of it. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun spokenWordsAreKept() {
+        sixApps(); Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun mic(to: String) { all(root).first { it.isShown && it is ImageButton && it.contentDescription == to }.performClick(); idle(50) }
+        fun words(s: String) = android.os.Bundle().apply { putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(s)) }
+        fun ear() = Shadows.shadowOf(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        fun hear(s: String) { ear().triggerOnPartialResults(words(s)); idle(20) }
+        fun heard(s: String) { ear().triggerOnResults(words(s)); idle(20) }
+        mic("Dictate"); hear("One thought"); assertEquals("One thought", svc.draft.text)
+        // stopped, and no last words ever come
+        mic("Stop dictation"); idle(2000); mic("Dictate"); hear("and another"); assertEquals("One thought and another", svc.draft.text)
+        // on again before the last words are in
+        mic("Stop dictation"); mic("Dictate"); heard("and another one"); assertEquals("One thought and another one", svc.draft.text)
+        hear("and more"); assertEquals("One thought and another one and more", svc.draft.text)
+        // Enter, a new line here, comes after them
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); idle(900)
+        all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(50)
+        assertEquals("One thought and another one and more", svc.draft.text); heard("and more still"); assertEquals("One thought and another one and more still\n", svc.draft.text)
+        // or after a moment without them
+        mic("Dictate"); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
+        assertTrue(all(root).any { it.isShown && it.contentDescription == "Dictate" })
+    }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
         c.drawColor(0xFFE8EAED.toInt())

@@ -181,6 +181,8 @@ class MainActivity : Activity() {
         wiredService?.onState = null
         wiredService?.onOpenApps = null
         wiredService?.onManualInput = null
+        wiredService?.isSpeaking = null
+        wiredService?.onSpoken = null
         wiredService?.onDraft = null
         wiredService?.onFieldChange = null
         wiredService = null
@@ -355,13 +357,17 @@ class MainActivity : Activity() {
             wiredService?.onState = null
             wiredService?.onOpenApps = null
             wiredService?.onManualInput = null
+            wiredService?.isSpeaking = null
+            wiredService?.onSpoken = null
             wiredService?.onDraft = null
             wiredService?.onFieldChange = null
             wiredService = svc
             if (svc != null) {
                 svc.onManualInput = { dictation.cancel() }
+                svc.isSpeaking = { dictation.active }
+                svc.onSpoken = { dictation.stop() }
                 svc.onDraft = { refreshDraft() }
-                svc.onFieldChange = { word = null; autoShift() }
+                svc.onFieldChange = { word = null; shift.used(); autoShift() }
                 refreshDraft()
                 applyReader()
                 applyKeyboardPolicy()
@@ -438,7 +444,7 @@ class MainActivity : Activity() {
         service?.dictate("", final = true)
     }
 
-    private fun toggleDictation() = if (dictation.active) dictation.stop() else startDictation()
+    private fun toggleDictation() = if (listening) dictation.stop() else startDictation()
 
     private fun startDictation() {
         val svc = service
@@ -622,7 +628,7 @@ class MainActivity : Activity() {
         if (toFinder) { typedIn?.press(keyCode, repeat); return }
         if (!repeat) {
             heldModifiers = takeModifiers()
-            if (shift.chosen && keyCode != AndroidKey.DEL && !(keyCode == AndroidKey.ENTER && shift.locked)) {
+            if (if (keyCode == AndroidKey.ENTER) shift.touched else shift.chosen && keyCode != AndroidKey.DEL) {
                 heldModifiers = heldModifiers + Modifier.SHIFT // e.g. shift+arrow selects, and shift+enter starts a line
                 shift.used(); refreshShift()
             }
@@ -633,6 +639,8 @@ class MainActivity : Activity() {
         // Held for a while, backspace goes on by whole words.
         if (mods.isEmpty() && keyCode == AndroidKey.DEL && repeats > WORDS_AFTER && service?.inProse == true) {
             if (repeats % WORD_EVERY == 0) type(Key.Press(keyCode, setOf(Modifier.CTRL), repeat))
+        } else if (keyCode == AndroidKey.ENTER && dictation.active) {
+            if (!repeat) dictation.finish { type(Key.Press(keyCode, mods)) } // what was said goes along
         } else type(Key.Press(keyCode, mods, repeat))
         if (!repeat && (keyCode == AndroidKey.DEL || draftInUse)) autoShift()
         if (keyCode == AndroidKey.ENTER) handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) // sending empties the field

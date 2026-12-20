@@ -85,6 +85,12 @@ class TopcaseService : AccessibilityService() {
     /** Called when the user clicks or types, either of which ends a dictation in progress. */
     var onManualInput: (() -> Unit)? = null
 
+    /** Words may still come in. */
+    var isSpeaking: (() -> Boolean)? = null
+
+    /** That was all to be said; the last words are still wanted. */
+    var onSpoken: (() -> Unit)? = null
+
     /** Called once a click on the monitor has had time to focus a field. */
     var onFieldChange: (() -> Unit)? = null
 
@@ -201,9 +207,11 @@ class TopcaseService : AccessibilityService() {
             // since it is never truly input-focused while this app is foreground.
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
             val clicks = action == GestureAction.LeftClick && !pipeline.caught
+            val says = clicks && writesDraft && isSpeaking?.invoke() == true
             if (clicks || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
             if (clicks) {
-                manualInput()
+                // Spoken to the draft, all of it goes to the field now clicked. If nothing was said yet, it will be there.
+                if (!says) manualInput() else if (!draft.isEmpty) { onSpoken?.invoke(); hearUntilMs = SystemClock.uptimeMillis() + HEAR_MS }
                 followFocus = false
                 lastClick = pointer.positionFor(displayId)
                 clickedMs = SystemClock.uptimeMillis()
@@ -537,6 +545,8 @@ class TopcaseService : AccessibilityService() {
         onDraft?.invoke()
     }
 
+    private var hearUntilMs = 0L // the last words may take until then
+
     private fun stopDelivery() {
         delivering = false
         main.removeCallbacks(delivery)
@@ -556,6 +566,8 @@ class TopcaseService : AccessibilityService() {
      */
     private fun tryDeliver() {
         if (draft.isEmpty) return stopDelivery()
+        if (isSpeaking?.invoke() == true && SystemClock.uptimeMillis() < hearUntilMs) { main.postDelayed(delivery, DELIVERY_RETRY_MS); return }
+        draft.inUse = false
         val last = ++deliveryTries >= DELIVERY_TRIES
         val n = targetField() ?: focusedNode()?.takeIf { it.isEditable }?.also { followFocus = true }
         val ready = if (n != null) n.isFocused || last else inputConnection() != null
@@ -573,6 +585,7 @@ class TopcaseService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canTypeDirectly(n)) {
             val around = inputConnection()?.getSurroundingText(1, 1, 0)
             val text = around?.text ?: ""
+            if (pasteLines(draft.text)) return true
             typeDirectly(n, draft.between(text.take(around?.selectionStart ?: 0), text.drop(around?.selectionEnd ?: 0)))
             return true
         }
@@ -723,9 +736,21 @@ class TopcaseService : AccessibilityService() {
         )
     }
 
+    /** Typed into Termux, each line of [text] would run as it arrives. Pasted, they wait for Enter. */
+    private fun pasteLines(text: CharSequence): Boolean {
+        if ('\n' !in text || !inTermux) return false
+        copy(text.toString())
+        pressChar(Key.Shortcut('v', setOf(Modifier.CTRL)))
+        return true
+    }
+
+    private val inTermux get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && inputConnection() != null &&
+        inputType() == InputType.TYPE_NULL && inputMethod?.currentInputEditorInfo?.packageName == TERMUX
+
     /** Insert [insert] at the caret and push the buffer to the clicked desktop field. */
     private fun typeText(insert: CharSequence): Boolean {
         manualInput()
+        if (pasteLines(insert)) return true
         val n = targetField()
         if (canTypeDirectly(n)) { typeDirectly(n, insert); return true }
         if (n == null) return false
@@ -821,8 +846,7 @@ class TopcaseService : AccessibilityService() {
     /** Press the key that types the character, e.g. for CTRL+C. */
     private fun pressChar(asked: Key.Shortcut) {
         val terminal = inputConnection() != null && inputType() == InputType.TYPE_NULL
-        val key = if (terminal && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            inputMethod?.currentInputEditorInfo?.packageName == TERMUX) asked.inTermux else asked
+        val key = if (inTermux) asked.inTermux else asked
         // The field clicked last still has the keys, but the selection may since be somewhere else.
         if (!terminal && key.edit == Edit.COPY && !hasSelection(targetField()) && copySelection()) return
         if (key.modifiers == setOf(Modifier.CTRL) && key.char.lowercaseChar() in "cx") targetField()?.let(::rememberSelection)
@@ -1081,6 +1105,7 @@ class TopcaseService : AccessibilityService() {
         private const val SENSITIVE = "android.content.extra.IS_SENSITIVE" // has a name from Android 13 on
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
+        const val HEAR_MS = 1700L // a little longer than Dictation waits
         private const val DELIVERY_RETRY_MS = 250L
         private const val DELIVERY_TRIES = 10
         private const val MAX_NODES = 3000
