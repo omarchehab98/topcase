@@ -47,6 +47,7 @@ import com.omarchehab.topcase.core.GestureRecognizer
 import com.omarchehab.topcase.core.InputPipeline
 import com.omarchehab.topcase.core.Edit
 import com.omarchehab.topcase.core.EnterKey
+import com.omarchehab.topcase.core.Fingers
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.KeyMapper
@@ -121,7 +122,9 @@ class TopcaseService : AccessibilityService() {
 
     private var lastDesktopTouchMs = 0L
 
-    @Volatile private var targetDisplayId = INVALID
+    /** The only word on what is connected. It changes in [refreshDisplays]. */
+    @Volatile private var monitor: DisplayInfo? = null
+    private val targetDisplayId get() = monitor?.id ?: INVALID
     private var lastClick: Point? = null
 
     // Local mirror of the clicked field's text, so typing is deterministic (SET_TEXT is async, so
@@ -143,7 +146,7 @@ class TopcaseService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        overlay = PointerOverlay(this) { fingerDown || spread.isOpen }
+        overlay = PointerOverlay(this) { fingers is Fingers.Down || spread.isOpen }
         sink = AccessibilityInputSink(this, overlay) { usage.note("dragcancel") }
         pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { front?.clicked(it) }
@@ -205,27 +208,27 @@ class TopcaseService : AccessibilityService() {
 
     /** Called on the main thread (touch events). Runs the whole pipeline inline. */
     fun submitPadFrame(frame: PadFrame) {
-        val displayId = targetDisplayId
-        fingerDown = frame.phase != PadPhase.UP || frame.pointerCount > 1 && !frame.cancelled
-        if (!fingerDown) liftedMs = SystemClock.uptimeMillis()
-        if (displayId == INVALID) {
-            if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) front?.refused()
-            return
-        }
-        if (frame.phase == PadPhase.DOWN) { monitorKeys.touched(); stopWaiting(); overlay.show(); landedMs = frame.timeMs }
-        perform(displayId, gestures.onFrame(frame), frame.timeMs)
+        val touch = fingers.touch(targetDisplayId, spread.isOpen)
+        fingers = if (frame.leavesFingers) touch else Fingers.Up(SystemClock.uptimeMillis())
+        if (hasMonitor && frame.phase == PadPhase.DOWN) { monitorKeys.touched(); stopWaiting(); overlay.show(); landedMs = frame.timeMs }
+        val actions = gestures.onFrame(frame)
+        if (!hasMonitor && actions.any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) front?.refused()
+        if (!hasMonitor || touch.monitor != targetDisplayId) return // it began on another one, or on none
+        perform(touch, actions, frame.timeMs)
         main.removeCallbacks(rest)
         if (gestures.mayHold) main.postDelayed(rest, GestureRecognizer.REST_MS - (frame.timeMs - landedMs).coerceIn(0, GestureRecognizer.REST_MS))
         // Not after a scroll: it would hold up the page as it coasts.
-        if (frame.phase == PadPhase.UP && page?.first != pointer.positionFor(displayId)) findPageSoon()
+        if (frame.phase == PadPhase.UP && page?.first != pointer.positionFor(touch.monitor)) findPageSoon()
     }
 
     private var landedMs = 0L
-    private val rest = Runnable { if (hasMonitor) perform(targetDisplayId, gestures.onRest(), SystemClock.uptimeMillis()) }
+    private val rest = Runnable { (fingers as? Fingers.Down)?.takeIf { hasMonitor && it.monitor == targetDisplayId }?.let { perform(it, gestures.onRest(), SystemClock.uptimeMillis()) } }
+    private var fingers: Fingers = Fingers.Up(0)
 
-    private fun perform(displayId: Int, actions: List<GestureAction>, timeMs: Long) {
+    private fun perform(touch: Fingers.Down, actions: List<GestureAction>, timeMs: Long) {
+        val displayId = touch.monitor
         for (action in actions) {
-            if (spread.isOpen || action is GestureAction.Spread) { overWindows(displayId, action, timeMs); continue }
+            if (touch.picks || action is GestureAction.Spread) { overWindows(displayId, action, timeMs); continue }
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
@@ -298,14 +301,12 @@ class TopcaseService : AccessibilityService() {
                 front?.clicked(true)
                 pickWindow(pointer.positionFor(displayId))
             }
-            GestureAction.DragEnd, GestureAction.ScrollEnd -> pipeline.dispatch(displayId, action, timeMs) // of what began before they came
-            is GestureAction.Flick -> pipeline.dispatch(displayId, GestureAction.ScrollEnd, timeMs)
             else -> Unit
         }
     }
 
     private fun spreadWindows() {
-        val monitor = findMonitor() ?: return
+        val monitor = monitor ?: return
         val wanted = spread.ask()
         looker.post {
             val found = runCatching { windows.on(monitor.id).filter { it.app !in homes } }.getOrNull()
@@ -347,15 +348,13 @@ class TopcaseService : AccessibilityService() {
         )
     }
 
-    private var fingerDown = false
-    private var liftedMs = 0L
 
     /** Once the trackpad has been left alone for a moment, or after a while if it isn't. */
     private fun whenCalm(then: () -> Unit) {
         val since = SystemClock.uptimeMillis()
         fun look() {
             val now = SystemClock.uptimeMillis()
-            if (!fingerDown && now - liftedMs >= CALM_MS && !sink.busy || now - since >= CALM_WAIT_MS) then() else main.postDelayed(::look, CALM_LOOK_MS)
+            if ((fingers as? Fingers.Up)?.let { now - it.sinceMs >= CALM_MS } == true && !sink.busy || now - since >= CALM_WAIT_MS) then() else main.postDelayed(::look, CALM_LOOK_MS)
         }
         look()
     }
@@ -394,7 +393,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Moves the monitor's front window, or takes it to its next width there. [done] gets whether there was one. */
     fun placeWindow(place: Place, done: (Boolean) -> Unit) {
-        if (findMonitor() == null) return done(false)
+        if (!hasMonitor) return done(false)
         spread.close()
         leaveClickedField()
         pressed += place
@@ -403,7 +402,7 @@ class TopcaseService : AccessibilityService() {
         fun look() {
             waiting = null
             val late = SystemClock.uptimeMillis() - openedMs > OPENS_MS
-            val display = findMonitor()
+            val display = monitor
             val there = display != null && windows.meant(display.id, opened) != null
             if (display != null && !there && opened != null && !late) {
                 waiting = Runnable { look() }.also { main.postDelayed(it, OPENS_LOOK_MS) }
@@ -961,7 +960,7 @@ class TopcaseService : AccessibilityService() {
         MonitorKeys(
             this, sink = { sink },
             desk = {
-                (if (hasMonitor) findMonitor() else null)?.let {
+                monitor?.let {
                     MonitorKeys.Desk(it.id, it.height.toFloat(), pipeline.density, aim(it.id))
                 }
             },
@@ -1319,10 +1318,18 @@ class TopcaseService : AccessibilityService() {
     }
 
     private fun refreshDisplays() {
+        val was = monitor
         val monitor = findMonitor()
-        val was = targetDisplayId
-        targetDisplayId = monitor?.id ?: INVALID
-        if (was != INVALID && was != targetDisplayId) { sink.reset(); windows.forget() }
+        this.monitor = monitor
+        if (was != null && was.id != monitor?.id) { // nothing of the last one holds for the next
+            sink.reset()
+            pipeline.settled()
+            windows.forget()
+            spread.remove()
+            lastClick = null
+            openApps.clear()
+            front?.openAppsChanged()
+        }
         if (monitor != null) {
             pointer.setBounds(monitor.id, Bounds(monitor.width.toFloat(), monitor.height.toFloat()))
             displayManager.getDisplay(monitor.id)?.let {
@@ -1337,10 +1344,6 @@ class TopcaseService : AccessibilityService() {
             overlay.moveTo(p.x, p.y)
         } else {
             overlay.detach()
-            spread.remove()
-            lastClick = null
-            openApps.clear()
-            front?.openAppsChanged()
         }
         lookSoon()
         notifyState()
@@ -1385,7 +1388,7 @@ class TopcaseService : AccessibilityService() {
         notifyState()
     }
 
-    private fun currentState() = State(if (targetDisplayId == INVALID) null else findMonitor(), gear)
+    private fun currentState() = State(monitor, gear)
 
     private fun notifyState() {
         val s = currentState()

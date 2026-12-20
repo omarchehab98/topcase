@@ -40,12 +40,6 @@ class PointerController {
         return s.pos
     }
 
-    /** Re-centres the pointer for a display. */
-    fun reset(displayId: Int) {
-        val s = state(displayId)
-        s.pos = centre(s.bounds)
-    }
-
     private fun state(displayId: Int): State =
         states[displayId] ?: error("no bounds registered for display $displayId")
 }

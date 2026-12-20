@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.54
+New monitor, who dis? Swap screens and Topcase starts fresh, no baggage from the old one. And a touch stays with whatever you put your finger on. 🖥️
+
 ## 1.53
 Changed your mind halfway? Flip between the Dock and the keyboard over an open list, and the keys turn around mid-air instead of jumping to the end first. 🌊
 

@@ -21,7 +21,10 @@ data class PadFrame(
     val newestY: Float = y,
     /** Android took the touch away, e.g. from a palm, so it asked for nothing. */
     val cancelled: Boolean = false,
-)
+) {
+    /** Some are still down after it. */
+    val leavesFingers get() = phase != PadPhase.UP || pointerCount > 1 && !cancelled
+}
 
 /** Semantic actions the recognizer emits. */
 sealed interface GestureAction {

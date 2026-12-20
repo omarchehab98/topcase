@@ -311,7 +311,7 @@ class UiCheck {
         fun takes() = a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
         val monitor = TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false)); call("renderState", monitor)
         TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java))
-        val second = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w2560dp-h1440dp"); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, second); plug(svc)
+        val second = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w2560dp-h1440dp"); monitor(svc, second); plug(svc)
         (TopcaseService::class.java.getDeclaredField("pointer").apply { isAccessible = true }.get(svc) as com.omarchehab.topcase.core.PointerController).setBounds(second, com.omarchehab.topcase.core.Bounds(2560f, 1440f))
         // after a call, or a look at something else on the phone
         call("focus", com.omarchehab.topcase.core.Focus.Event.Taken); call("onPause"); assertTrue(takes()); call("onResume"); a.onWindowFocusChanged(true); assertFalse(takes())
@@ -325,7 +325,7 @@ class UiCheck {
             val card = all(root).filterIsInstance<DraftCard>().single(); val box = all(card).filterIsInstance<EditText>().first(); for (act in 0..1) box.dispatchTouchEvent(MotionEvent.obtain(0, 0, act, 5f, 5f, 0)); idle(20); assertTrue(takes())
             leave(); idle(50); assertFalse(takes())
         }
-        svc.clearDraft(); idle(900); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, -1)
+        svc.clearDraft(); idle(900); monitor(svc, -1)
         // why not stands where the name does
         for (i in 1..6) svc.clips.add("clip $i")
         val list = all(root).filterIsInstance<ClipList>().single(); press("Clipboard"); idle(700)
@@ -411,7 +411,7 @@ class UiCheck {
         sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
-        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, 3); plug(svc); TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java)); idle(1600); repeat(8) { Thread.sleep(40); idle(40) }
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); monitor(svc, 3); plug(svc); TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java)); idle(1600); repeat(8) { Thread.sleep(40); idle(40) }
         val apps = all(root).filterIsInstance<AppList>().single(); val clips = all(root).filterIsInstance<ClipList>().single()
         fun says(f: Finder) = all(f).filterIsInstance<EditText>().single()
         fun draft(s: String) { svc.clearDraft(); svc.useDraft(); svc.changeDraft(com.omarchehab.topcase.core.TextEdit(s)); idle(50) }
@@ -520,10 +520,10 @@ class UiCheck {
         svc.clearDraft(); hear("app store bye")
         fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
         val sent = mutableListOf<String>(); val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, m, _ -> sent += m.name; null } as com.omarchehab.topcase.core.InputSink
-        val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); field("targetDisplayId").setInt(svc, 3)
+        val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); monitor(svc, 3)
         field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val perform = TopcaseService::class.java.declaredMethods.first { it.name == "perform" }.apply { isAccessible = true }
         for (acts in with(com.omarchehab.topcase.core.GestureAction.LeftClick) { listOf(listOf(this), listOf(com.omarchehab.topcase.core.GestureAction.RightClick), listOf(com.omarchehab.topcase.core.GestureAction.DragStart, com.omarchehab.topcase.core.GestureAction.DragEnd), listOf(this, this)) }) {
-            perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.front!!.dictation.listening); idle(3500); assertTrue("$acts", svc.front!!.dictation.listening)
+            perform.invoke(svc, com.omarchehab.topcase.core.Fingers.Down(3, picks = false), acts, 0L); assertTrue("$acts", svc.front!!.dictation.listening); idle(3500); assertTrue("$acts", svc.front!!.dictation.listening)
         }
         assertTrue(sent.contains("click") && sent.contains("grab") && sent.contains("drop")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
         // what was heard while typing isn't lost by stopping and typing on
@@ -549,6 +549,11 @@ class UiCheck {
     /** As from the menu. */
     private fun read(a: MainActivity, on: Boolean) { MainActivity::class.java.getDeclaredMethod("read", Boolean::class.java).apply { isAccessible = true }.invoke(a, on); idle(50) }
     /** What the service has once it is connected. */
+    private fun monitor(svc: TopcaseService, id: Int) {
+        fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
+        field("monitor").set(svc, if (id < 0) null else com.omarchehab.topcase.core.DisplayInfo(id, 2560, 1440, false))
+        if (id >= 0) (field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController).setBounds(id, com.omarchehab.topcase.core.Bounds(2560f, 1440f))
+    }
     private fun plug(svc: TopcaseService) {
         fun set(n: String, v: Any) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }.set(svc, v)
         val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, _, _ -> null } as com.omarchehab.topcase.core.InputSink
@@ -1216,10 +1221,16 @@ class UiCheck {
         val spread = field("spread").get(svc) as Spread; val perform = TopcaseService::class.java.declaredMethods.first { it.name == "perform" }.apply { isAccessible = true }
         Spread::class.java.getDeclaredField("view").apply { isAccessible = true }.set(spread, v); v.leaving = false; to.setFloat(v, 1f); assertTrue(spread.isOpen)
         val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, m, _ -> sent += m.name; null } as com.omarchehab.topcase.core.InputSink
-        val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); field("targetDisplayId").setInt(svc, 3)
+        val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); monitor(svc, 3)
         field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val here = v.at(pointer.positionFor(3))
-        perform.invoke(svc, 3, listOf(com.omarchehab.topcase.core.GestureAction.LeftClick), 0L); assertEquals("nothing reaches the windows", emptyList<String>(), sent); assertFalse(spread.isOpen)
+        perform.invoke(svc, com.omarchehab.topcase.core.Fingers.Down(3, picks = true), listOf(com.omarchehab.topcase.core.GestureAction.LeftClick), 0L); assertEquals("nothing reaches the windows", emptyList<String>(), sent); assertFalse(spread.isOpen)
         val started = Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity; assertEquals(here?.app?.id?.substringBefore('/'), started?.component?.packageName)
+        // what was held before the windows came is let go of where it belongs
+        fun desk(vararg acts: com.omarchehab.topcase.core.GestureAction) = perform.invoke(svc, com.omarchehab.topcase.core.Fingers.Down(3, picks = false), acts.toList(), 0L)
+        desk(com.omarchehab.topcase.core.GestureAction.DragStart); v.leaving = false; assertTrue(spread.isOpen); desk(com.omarchehab.topcase.core.GestureAction.DragEnd); assertEquals(listOf("grab", "drop"), sent); spread.close(); sent.clear()
+        // a finger put down before there was a monitor clicks nothing on it
+        fun pad(p: com.omarchehab.topcase.core.PadPhase, ms: Long) = svc.submitPadFrame(com.omarchehab.topcase.core.PadFrame(p, 1, 50f, 50f, ms))
+        monitor(svc, -1); pad(com.omarchehab.topcase.core.PadPhase.DOWN, 1000); monitor(svc, 3); pad(com.omarchehab.topcase.core.PadPhase.UP, 1050); idle(300); assertEquals(emptyList<String>(), sent)
         // put away before it was there, it doesn't come
         val ways = listOf<() -> Unit>({ spread.close() }, { spread.remove() }, { svc.act(com.omarchehab.topcase.core.KeyAct.NOTHING, com.omarchehab.topcase.core.Key.Text("a")) }, { spread.ask() })
         for (w in ways) { val wanted = spread.ask(); assertTrue(wanted()); w(); assertFalse(wanted()) }
@@ -1337,7 +1348,7 @@ class UiCheck {
         fun appList() { if (!has("Back")) { one("Applications").performClick(); idle(50) } }
         appList(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
         one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertFalse(has("Back")); assertTrue(all(root).any { it is TextView && it.isShown && it.text.toString() == "Connect a monitor" }); appList() // no monitor, which it says in sight
-        field("targetDisplayId").setInt(svc, 3); plug(svc)
+        monitor(svc, 3); plug(svc)
         // opening makes recents, newest first
         for (n in listOf("Calculator", "Calendar", "Camera")) { appList(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Back")) }
         assertEquals(listOf("Camera", "Calendar", "Calculator"), icons()); assertEquals(3, places().size)
@@ -1409,7 +1420,7 @@ class UiCheck {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
-        field("instance").set(null, svc); idle(1600); field("targetDisplayId").setInt(svc, 3); plug(svc)
+        field("instance").set(null, svc); idle(1600); monitor(svc, 3); plug(svc)
         fun one(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
         fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString() == t }
@@ -1560,7 +1571,7 @@ class UiCheck {
             Shadows.shadowOf(this).setOnPerformActionListener { id, args -> if (id == android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT) written += args.getCharSequence("ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE").toString(); true }
         }
         Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(android.view.accessibility.AccessibilityWindowInfo.obtain().also { Shadows.shadowOf(it).apply { setId(1); setRoot(node); setBoundsInScreen(android.graphics.Rect(0, 0, 900, 900)) } }))
-        svc.changeDraft(com.omarchehab.topcase.core.TextEdit("all,\nhello ")); set("targetDisplayId", 3)
+        svc.changeDraft(com.omarchehab.topcase.core.TextEdit("all,\nhello ")); monitor(svc, 3)
         TopcaseService::class.java.getDeclaredMethod("deliverSoon").apply { isAccessible = true }.invoke(svc); idle(100)
         assertTrue(svc.writesDraft); set("lastClick", com.omarchehab.topcase.core.Point(50f, 50f)); idle(400)
         assertEquals(listOf("Dear all,\nhello "), written); assertTrue(svc.draft.isEmpty); assertFalse(svc.writesDraft)
@@ -1672,7 +1683,7 @@ class UiCheck {
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc)
         TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java))
-        TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, 3)
+        monitor(svc, 3)
         open(); press("Feedback"); app.nextStartedActivityForResult.let { assertEquals("$repo/issues", it.intent.dataString); assertEquals(3, it.options.getInt("android.activity.launchDisplayId")) }
         app.checkActivities(true); open(); press("Feedback"); assertTrue(all(root).any { it is TextView && it.isShown && it.text.toString() == "Couldn't open" }); shot(root, "$name-told"); assertNull(org.robolectric.shadows.ShadowToast.getLatestToast()); app.checkActivities(false)
         // recording, with logs: the longest it gets, and all of it can be reached
