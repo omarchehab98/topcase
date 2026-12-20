@@ -116,8 +116,17 @@ def calm():
     until(lambda: not re.search(r"mCurrentFocus=.*(Not Responding|ImmersiveMode|not responding)", sh("dumpsys window")), "Android's dialogs to go", 30)
 
 
+def agree():
+    """As if "Agree" was tapped on Topcase's consent card: Topcase uses the service only then. Topcase must be stopped."""
+    d = f"/data/data/{TOPCASE}/shared_prefs"; p = f"{d}/MainActivity.xml"
+    if 'name="agreed" value="true"' in sh(f"cat {p} 2>/dev/null"): return
+    sh(f"mkdir -p {d}; [ -f {p} ] || echo '<map></map>' > {p}; sed -i 's#<map */>#<map></map>#; s#</map>#<boolean name=\"agreed\" value=\"true\" /></map>#' {p}; "
+       f"u=$(stat -c %u {d}/..); chown -R $u:$u {d}; restorecon -R {d}")
+
+
 def turn_on():
-    """Turns the service on in the settings, as it is after installing. A force stop turns it off."""
+    """Turns the service on in the settings and agrees to it, as it is after installing. A force stop turns it off."""
+    agree()
     name = f"{TOPCASE}/.TopcaseService"
     a = sh("dumpsys accessibility")
     if "label=Topcase" in "".join(re.findall("Bound services:.*", a)) and "Topcase" not in "".join(re.findall("Crashed services:.*", a)): return
