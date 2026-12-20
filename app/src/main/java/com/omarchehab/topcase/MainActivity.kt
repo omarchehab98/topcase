@@ -373,16 +373,17 @@ class MainActivity : Activity() {
      * [panel], so closing leads back to it. With the keys put away the Dock is there, to drop an app on.
      */
     private fun finderChanged(f: Finder) {
+        if (f === clipList && !f.isOpen) service?.watchClips(null)
         if (!f.isOpen && finder !== f) return // another has taken its place
         val typed = keyboardPanel.visibility == View.VISIBLE
         val opens = f.isOpen && finder == null
         morph.finish()
-        if (f === clipList) { if (f.isOpen) { service?.watchClips(clipList::renew); borrowFocus() } else service?.watchClips(null) }
+        if (f === clipList) { if (f.isOpen) { service?.watchClips(clipList::renew); borrowFocus() } }
         if (finder !== f || !f.isOpen) selecting = false
         if (!f.isOpen) giveBack()
         dockPanel.menu.close()
         val was = finder
-        if (was !== f || !f.isOpen) turnDictation()
+        if (was !== f || !f.isOpen || f.typing != screen.searching) turnDictation() // what is said next goes where the keys do
         on(if (f.isOpen) Screen.Event.Opened(kind(f), f.typing) else Screen.Event.Closed(kind(f)))
         if (was !== f) was?.close()
         word = null; disarm()

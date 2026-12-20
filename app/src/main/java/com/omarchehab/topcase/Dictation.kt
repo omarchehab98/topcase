@@ -78,6 +78,7 @@ class Dictation(
     /** What is said from here on goes elsewhere. Listening goes on, so nothing is missed. */
     fun split() {
         hurry()
+        if (!listening) return // the last words are still for where they were said
         onWords("", true)
         utterance.split()
     }

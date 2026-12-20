@@ -32,6 +32,28 @@ class DraftTest {
         assertEquals("one 2 three", d.text)
     }
 
+    private val acts = mapOf<String, Draft.() -> Unit>(
+        "type" to { use(); change(TextEdit(text + "a")) }, "say" to { say("b", false) }, "leave" to { leave() }, "send" to { send() },
+        "look" to { look() }, "stay" to { stay() }, "clear" to { clear() },
+    )
+
+    /** After any five things in any order. */
+    private fun each(check: (List<String>, Draft) -> Unit) {
+        fun go(done: List<String>) {
+            check(done, Draft().also { d -> done.forEach { acts.getValue(it)(d) } })
+            if (done.size < 5) acts.keys.forEach { go(done + it) }
+        }
+        go(emptyList())
+    }
+
+    @Test fun `an empty draft has no keys and goes nowhere`() = each { did, d -> if (d.isEmpty) assertFalse("$did", d.inUse || d.onItsWay) }
+
+    @Test fun `looking for a field takes the keys from nobody`() = each { did, d -> val was = d.inUse; d.look(); assertEquals("$did", was, d.inUse) }
+
+    @Test fun `the last words after a click don't take the keys`() = each { did, d -> if (d.onItsWay) { val was = d.inUse; d.say("c", true); assertEquals("$did", was, d.inUse) } }
+
+    @Test fun `it stops looking in the end and is still there`() = each { did, d -> val was = d.text; if (d.send()) { while (!d.look()) Unit; assertFalse("$did", d.onItsWay); assertEquals(was, d.text) } }
+
     @Test fun `it is given whole, spaced from what is there`() {
         assertEquals("", d.between("a", "b"))
         d.change(TextEdit("two\n"))

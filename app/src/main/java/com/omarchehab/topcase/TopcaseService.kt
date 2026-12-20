@@ -113,8 +113,6 @@ class TopcaseService : AccessibilityService() {
     var onElsewhere: (() -> Unit)? = null
 
     val draft = Draft()
-    private var deliveryTries = 0
-    private var delivering = false // a click may be about to focus a field for the draft
     private val delivery = Runnable { tryDeliver() }
 
     private var span: DictationSpan? = null
@@ -241,17 +239,20 @@ class TopcaseService : AccessibilityService() {
             // since it is never truly input-focused while this app is foreground.
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
             val clicks = action == GestureAction.LeftClick && !pipeline.caught
+            // Somebody who clicks while speaking goes on speaking, into what is now clicked or over what is now selected. And a
+            // key that waits for the last words is for where it was pressed.
+            val ends = clicks || action == GestureAction.RightClick || action == GestureAction.DragEnd
+            if (ends || action == GestureAction.DragStart) onSplit?.invoke()
             val says = clicks && writesDraft && isSpeaking?.invoke() == true
             val listens = isListening?.invoke() == true
             if (clicks || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
-            // Somebody who clicks while speaking goes on speaking, into what is now clicked or over what is now selected.
             if (listens) when {
-                clicks || action == GestureAction.RightClick || action == GestureAction.DragEnd -> { onSplit?.invoke(); holdWords(FIELD_MS) }
-                action == GestureAction.DragStart -> { onSplit?.invoke(); holdWords(DRAG_MS) }
+                ends -> holdWords(FIELD_MS)
+                action == GestureAction.DragStart -> holdWords(DRAG_MS)
             }
             if (clicks) {
                 // Spoken to the draft, all of it goes to the field now clicked, with the last words that are still to come.
-                if (!listens) { if (!says) manualInput() else hearUntilMs = SystemClock.uptimeMillis() + HEAR_MS }
+                if (!listens && !says) manualInput()
                 followFocus = false
                 lastClick = pointer.positionFor(displayId)
                 clickedMs = SystemClock.uptimeMillis()
@@ -273,11 +274,12 @@ class TopcaseService : AccessibilityService() {
     private fun fieldTaken() {
         val now = SystemClock.uptimeMillis()
         // Topcase's own clicks and keys, an app it just opened, or a draft being written
-        if (!gear.clicks || !hasMonitor || now - maxOf(lastDesktopTouchMs, keyedMs, inputMs) < OWN_MS || now - openedMs < OPENS_MS) return
+        if (!gear.clicks || !hasMonitor || now - maxOf(lastDesktopTouchMs, ownMs) < OWN_MS || now - openedMs < OPENS_MS) return
+        onSplit?.invoke()
         val listens = isListening?.invoke() == true
         val says = writesDraft && isSpeaking?.invoke() == true
         leaveDraft()
-        if (listens) { onSplit?.invoke(); holdWords(FIELD_MS) } else if (says) hearUntilMs = now + HEAR_MS else manualInput()
+        if (listens) holdWords(FIELD_MS) else if (!says) manualInput()
         dropProof()
         lastClick = null; followFocus = true; stale = true
         onElsewhere?.invoke()
@@ -285,8 +287,7 @@ class TopcaseService : AccessibilityService() {
         deliverSoon()
     }
 
-    private var keyedMs = 0L // a key of Topcase's may have moved the focus
-    private var inputMs = 0L // something was typed on the phone
+    private var ownMs = 0L // Topcase typed, moved the focus or gave it back, other than by a touch
 
     private val spread = Spread(this) { pickWindow(it) }
 
@@ -374,9 +375,10 @@ class TopcaseService : AccessibilityService() {
      */
     fun returnFocus(then: () -> Unit) {
         if (!hasMonitor || SystemClock.uptimeMillis() - openedMs < RETURN_MS) return then() // an app just opened has it
+        ownMs = SystemClock.uptimeMillis()
         main.postDelayed({
             val until = SystemClock.uptimeMillis() + if (inputConnection() == null && monitorKeys.reach()) RETURN_MS else EDITOR_MS
-            fun look() { if (inputConnection() != null || SystemClock.uptimeMillis() >= until) then() else main.postDelayed(::look, CALM_LOOK_MS) }
+            fun look() { ownMs = SystemClock.uptimeMillis(); if (inputConnection() != null || ownMs >= until) then() else main.postDelayed(::look, CALM_LOOK_MS) }
             look()
         }, FOCUS_MS)
     }
@@ -505,6 +507,7 @@ class TopcaseService : AccessibilityService() {
     private fun leaveClickedField() {
         manualInput()
         leaveDraft()
+        draft.stay() // a click before this was for something else
         dropProof()
         lastDesktopTouchMs = SystemClock.uptimeMillis()
         lastClick = null
@@ -696,37 +699,37 @@ class TopcaseService : AccessibilityService() {
 
     /** Whether letters and words go to the draft, starting it if need be. */
     val writesDraft: Boolean
-        get() = draft.inUse || delivering || (inputConnection() == null && targetField() == null)
+        get() = draft.inUse || draft.onItsWay || (inputConnection() == null && targetField() == null)
 
     /** The person touched it. */
     fun takeDraft() {
-        stopDelivery()
+        draft.stay()
         useDraft()
     }
 
     /** Something is about to be typed into it. */
     fun useDraft() {
         manualInput()
-        draft.inUse = true
+        draft.use()
         onDraft?.invoke()
     }
 
     private fun leaveDraft() {
         if (!draft.inUse) return
-        draft.inUse = false
+        draft.leave()
         onDraft?.invoke()
     }
 
     /** The person edited it on the phone. */
     fun changeDraft(next: TextEdit) {
-        if (next.text != draft.text) manualInput()
+        if (next.text != draft.text || next.start != draft.edit.start || next.end != draft.edit.end) manualInput() // a caret moved by hand, too
         draft.change(next)
         onDraft?.invoke()
     }
 
     /** The draft, for a search that opens. It stays the draft until it has served there. */
     fun carryDraft(): String {
-        if (delivering) return "" // it is on its way to a field
+        if (draft.onItsWay) return "" // it is on its way to a field
         settleWords()
         return draft.text
     }
@@ -738,24 +741,14 @@ class TopcaseService : AccessibilityService() {
     }
 
     fun clearDraft() {
-        stopDelivery()
         draft.clear()
         onDraft?.invoke()
     }
 
-    private var hearUntilMs = 0L // the last words may take until then
-
-    private fun stopDelivery() {
-        delivering = false
-        main.removeCallbacks(delivery)
-    }
-
     private fun deliverSoon() {
-        stopDelivery()
-        if (draft.isEmpty || watching) return // with the clipboard open, the click is for a clip, and the draft out of sight
-        deliveryTries = 0
-        delivering = true
-        main.postDelayed(delivery, DELIVERY_RETRY_MS)
+        main.removeCallbacks(delivery)
+        if (watching) draft.stay() // with the clipboard open, the click is for a clip, and the draft out of sight
+        else if (draft.send()) main.postDelayed(delivery, DELIVERY_RETRY_MS)
     }
 
     /**
@@ -763,20 +756,19 @@ class TopcaseService : AccessibilityService() {
      * icon, say). That takes a moment, so retry for a while. If no field turns up, the draft stays.
      */
     private fun tryDeliver() {
-        if (draft.isEmpty) return stopDelivery()
-        if (isSpeaking?.invoke() == true && SystemClock.uptimeMillis() < hearUntilMs) { main.postDelayed(delivery, DELIVERY_RETRY_MS); return }
-        draft.inUse = false
-        val last = ++deliveryTries >= DELIVERY_TRIES
+        if (!draft.onItsWay) return
+        if (isSpeaking?.invoke() == true && isListening?.invoke() != true) { main.postDelayed(delivery, DELIVERY_RETRY_MS); return }
+        val last = draft.look()
         val n = targetField() ?: focusedNode()?.takeIf { it.isEditable }?.also { followFocus = true }
         val ready = if (n != null) n.isFocused || last else inputConnection() != null
         if (!ready) {
-            if (last) stopDelivery() else main.postDelayed(delivery, DELIVERY_RETRY_MS)
+            if (!last) main.postDelayed(delivery, DELIVERY_RETRY_MS)
             return
         }
         // Insert at the caret the click placed; an unfocused field has none, so that appends.
         if (n != null) { if (n.isFocused) stale = true else syncBuffer() }
         manualInput()
-        if (deliver(n)) clearDraft() else stopDelivery()
+        if (deliver(n)) clearDraft() else draft.stay()
     }
 
     private fun deliver(n: AccessibilityNodeInfo?): Boolean {
@@ -794,7 +786,7 @@ class TopcaseService : AccessibilityService() {
 
     /** What was said stays as it is. Listening goes on, and what is said from here on comes after what is done now. */
     private fun manualInput() {
-        inputMs = SystemClock.uptimeMillis()
+        ownMs = SystemClock.uptimeMillis()
         if (isListening?.invoke() == true) {
             if (holdUntilMs == 0L) onSplit?.invoke() // else nothing has been written since the last time
             span = null
@@ -902,7 +894,7 @@ class TopcaseService : AccessibilityService() {
 
     private fun keysGoTo() = when {
         draft.inUse -> KeysGoTo.DRAFT
-        delivering -> KeysGoTo.NOTHING // so letters typed before the draft has landed go along with it
+        draft.onItsWay -> KeysGoTo.NOTHING // so letters typed before the draft has landed go along with it
         inputConnection() != null -> if (inputType() == InputType.TYPE_NULL) KeysGoTo.TERMINAL else KeysGoTo.FIELD
         targetField() != null -> KeysGoTo.FIELD
         else -> KeysGoTo.NOTHING
@@ -978,7 +970,7 @@ class TopcaseService : AccessibilityService() {
             },
             front = { id -> WindowPicker.front(windows.on(id))?.window },
             onTouch = { lastDesktopTouchMs = SystemClock.uptimeMillis() },
-            onFocus = { followFocus = true; stale = true; keyedMs = SystemClock.uptimeMillis() },
+            onFocus = { followFocus = true; stale = true; ownMs = SystemClock.uptimeMillis() },
         )
     }
 
@@ -1054,7 +1046,7 @@ class TopcaseService : AccessibilityService() {
         }
         stale = true
         followFocus = true
-        keyedMs = now
+        ownMs = now
         return true
     }
 
@@ -1422,7 +1414,6 @@ class TopcaseService : AccessibilityService() {
         const val CALM_LOOK_MS = 60L
         const val HEAR_MS = 1700L // a little longer than Dictation waits
         private const val DELIVERY_RETRY_MS = 250L
-        private const val DELIVERY_TRIES = 10
         private const val MAX_NODES = 3000
         private const val CONNECT_MS = 250L
         private const val DRAG_MS = 10_000L // or until it ends

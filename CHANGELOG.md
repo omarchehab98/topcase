@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.46
+Your draft had a small identity crisis. Now it knows when it's being written and when it's on its way: Enter stays yours, the last words come along, and an app you only opened doesn't get your text by surprise. 🧭
+
 ## 1.45
 A click is a click, whoever makes it. Use a real mouse to pick a field and your draft goes in, your dictation follows, and your typing lands there. The spread-out windows take mouse clicks now too, instead of waving them through. 🖱️
 

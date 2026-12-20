@@ -450,7 +450,15 @@ class UiCheck {
         // into a search and out again
         val list = all(root).filterIsInstance<AppList>().single(); idle(800); list.open(); idle(900); hear("app"); list.type('s'); assertTrue(svc.isListening!!.invoke()); hear("app store"); assertTrue(list.isOpen)
         list.close(); idle(900); assertTrue(svc.isListening!!.invoke()); val kept = svc.draft.text; hear("app store bye"); assertEquals("$kept bye", svc.draft.text)
+        // an icon picked up from the list takes the keys away from the search, and what was said there stays there
+        heard(""); list.open(); idle(900); hear("clock"); list.stopTyping(); idle(20); val there = svc.draft.text; hear("clock too"); idle(800); assertFalse(svc.draft.text, svc.draft.text.drop(there.length).contains("clock")); heard("clock too"); list.close(); idle(900)
+        // a caret moved by hand while speaking doesn't say it all again
+        svc.clearDraft(); svc.useDraft(); idle(800); hear("one"); svc.changeDraft(com.omarchehab.topcase.core.TextEdit("one", 0)); idle(800); heard("one two"); idle(800); assertEquals(1, Regex("one").findAll(svc.draft.text).count())
+        // another list over the clipboard is the end of it too
+        val clips = all(root).filterIsInstance<ClipList>().single(); fun watching() = TopcaseService::class.java.getDeclaredField("watching").apply { isAccessible = true }.get(svc) as Boolean
+        clips.open(); idle(900); assertTrue(watching()); list.open(); idle(900); assertFalse(watching()); list.close(); idle(900)
         // clicks on the monitor, of either kind, and a drag
+        svc.clearDraft(); hear("app store bye")
         fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
         val sent = mutableListOf<String>(); val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, m, _ -> sent += m.name; null } as com.omarchehab.topcase.core.InputSink
         val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); field("targetDisplayId").setInt(svc, 3)
@@ -1482,13 +1490,13 @@ class UiCheck {
         assertTrue(svc.writesDraft); set("lastClick", com.omarchehab.topcase.core.Point(50f, 50f)); idle(400)
         assertEquals(listOf("Dear all,\nhello "), written); assertTrue(svc.draft.isEmpty); assertFalse(svc.writesDraft)
         // a field that gets the keys by itself was clicked only if there is a mouse, and Topcase did nothing that may have led there
-        fun delivers(): Boolean { TopcaseService::class.java.getDeclaredMethod("stopDelivery").apply { isAccessible = true }.invoke(svc); svc.draft.inUse = true
+        fun delivers(): Boolean { svc.draft.stay(); svc.draft.use()
             TopcaseService::class.java.getDeclaredMethod("fieldTaken").apply { isAccessible = true }.invoke(svc)
-            return (TopcaseService::class.java.getDeclaredField("delivering").apply { isAccessible = true }.get(svc) as Boolean).also { assertEquals(!it, svc.draft.inUse) } }
-        fun rest() { for (n in listOf("lastDesktopTouchMs", "keyedMs", "inputMs", "openedMs")) set(n, -10_000L) }
+            return svc.draft.onItsWay.also { assertEquals(!it, svc.draft.inUse) } }
+        fun rest() { for (n in listOf("lastDesktopTouchMs", "ownMs", "openedMs")) set(n, -10_000L) }
         svc.changeDraft(com.omarchehab.topcase.core.TextEdit("hi")); rest(); assertFalse(delivers())
         for (g in com.omarchehab.topcase.core.Gear.entries) { set("gear", g); rest(); assertEquals("$g", g.clicks, delivers()) }
-        for (n in listOf("lastDesktopTouchMs", "keyedMs", "inputMs", "openedMs")) { rest(); set(n, android.os.SystemClock.uptimeMillis()); assertFalse(n, delivers()) }
+        for (n in listOf("lastDesktopTouchMs", "ownMs", "openedMs")) { rest(); set(n, android.os.SystemClock.uptimeMillis()); assertFalse(n, delivers()) }
         rest(); var armed = 1; svc.onElsewhere = { armed = 0 }; assertTrue(delivers()); assertEquals(0, armed)
     }
 
