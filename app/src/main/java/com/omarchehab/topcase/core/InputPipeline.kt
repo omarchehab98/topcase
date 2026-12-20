@@ -28,6 +28,9 @@ class InputPipeline(
     /** Of the monitor, to tell how long a flick coasts there. */
     var density = 1f
 
+    /** Nothing coasts any more, so the next tap is a click. */
+    fun settled() { coastsUntil = 0L }
+
     fun dispatch(displayId: Int, action: GestureAction, timeMs: Long) {
         when (action) {
             is GestureAction.Move -> {
@@ -62,6 +65,7 @@ class InputPipeline(
                 sink.flick(displayId, p.x, p.y, speed)
             }
             GestureAction.DragStart -> {
+                settled()
                 val p = pointer.positionFor(displayId)
                 sink.button(displayId, p.x, p.y, primary = true, down = true)
                 onDrag()
@@ -85,6 +89,7 @@ class InputPipeline(
     }
 
     private fun click(displayId: Int, primary: Boolean) {
+        settled() // a touch stops the page
         val p = pointer.positionFor(displayId)
         sink.button(displayId, p.x, p.y, primary, down = true)
         sink.button(displayId, p.x, p.y, primary, down = false)

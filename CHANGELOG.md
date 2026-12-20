@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.47
+Seven little ghosts, politely shown the door. Right clicks land after a flick, the overview stays shut once you've waved it off, a window on the move no longer grabs the app you just switched to, and the keyboard always greets you with letters. 👻
+
 ## 1.46
 Your draft had a small identity crisis. Now it knows when it's being written and when it's on its way: Enter stays yours, the last words come along, and an app you only opened doesn't get your text by surprise. 🧭
 

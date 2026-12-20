@@ -67,6 +67,18 @@ class InputPipelineTest {
         assertEquals(2, sink.calls.count { it.name == "button" })
     }
 
+    @Test fun `after a click or a drag, or in another app, nothing coasts and two fingers click`() {
+        val ends = listOf<InputPipeline.() -> Unit>({ dispatch(2, GestureAction.LeftClick, 50) }, { dispatch(2, GestureAction.DragStart, 50); dispatch(2, GestureAction.DragEnd, 60) }, { settled() })
+        for (end in ends) {
+            val (pipeline, sink) = build()
+            pipeline.dispatch(2, GestureAction.Flick(5000f, 300f, 0), 0)
+            pipeline.end()
+            pipeline.dispatch(2, GestureAction.Catch, 100)
+            pipeline.dispatch(2, GestureAction.RightClick, 110)
+            assertEquals(1, sink.calls.count { it.name == "button" && it.args[3] == false && it.args[4] == false })
+        }
+    }
+
     @Test fun `in reader mode a tap stops a coasting scroll instead of clicking`() {
         val (pipeline, sink) = build()
         pipeline.dispatch(2, GestureAction.Flick(-4900f, 488f, 1000), 1000)

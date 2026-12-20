@@ -45,6 +45,12 @@ class MonitorKeys(
 
     fun stop() { turn++; whenReached = null }
 
+    /** A finger has the monitor from here on, so nothing a key began may end what it does. */
+    fun touched() {
+        stop()
+        if (main.hasCallbacks(letGo)) { main.removeCallbacks(letGo); letGo.run() }
+    }
+
     fun press(act: KeyAct, repeat: Boolean) {
         val d = desk() ?: return
         if (!repeat) stop()

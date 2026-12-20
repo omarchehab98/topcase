@@ -31,6 +31,11 @@ class Spread(private val service: Context, /** A mouse or a finger on the monito
 
     val isOpen get() = view?.leaving == false
 
+    private var asked: Any? = null
+
+    /** Finding the windows takes a moment. What is returned tells whether they are still wanted then. */
+    fun ask(): () -> Boolean { val mine = Any(); asked = mine; return { asked === mine } }
+
     /** [cards] are front to back. [above] puts what belongs on top of it there again. */
     fun open(display: Display, width: Float, height: Float, density: Float, cards: List<Card>, above: () -> Unit) {
         remove()
@@ -62,6 +67,7 @@ class Spread(private val service: Context, /** A mouse or a finger on the monito
 
     /** The cards go back to where they came from, the [picked] one over the others. */
     fun close(picked: Card? = null) {
+        asked = null
         val v = view?.takeIf { !it.leaving } ?: return
         v.leaving = true
         v.picked = picked
@@ -70,6 +76,7 @@ class Spread(private val service: Context, /** A mouse or a finger on the monito
     }
 
     fun remove() {
+        asked = null
         val v = view ?: return
         v.stop()
         runCatching { manager?.removeView(v) }

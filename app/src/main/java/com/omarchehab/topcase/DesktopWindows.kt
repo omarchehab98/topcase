@@ -41,7 +41,7 @@ class DesktopWindows(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var move: Move? = null
-    private var unpaired = 0 // how often Android joined no two windows that it should have
+    private var unpaired = 0 // how often Android joined no two windows that it should have on this monitor
 
     private var narrowest: DeskWindow? = null // where one stopped short of a third
 
@@ -52,9 +52,12 @@ class DesktopWindows(
     /** The window in front, or of the app just [opened] once it is. */
     fun meant(displayId: Int, opened: String?) = WindowPicker.meant(on(displayId), opened)
 
-    /** Goes straight to where this many [presses] lead. Returns whether there was a window to move. */
-    fun place(monitor: DisplayInfo, place: Place, presses: Int = 1): Boolean {
-        val now = move
+    /** What was learned and under way is of the last monitor. */
+    fun forget() { move = null; unpaired = 0; narrowest = null }
+
+    /** Goes straight to where this many [presses] lead, for the app just [opened] if any. Returns whether there was a window to move. */
+    fun place(monitor: DisplayInfo, place: Place, presses: Int = 1, opened: String? = null): Boolean {
+        val now = move?.takeIf { opened == null || it.app == opened }
         if (now != null && SystemClock.uptimeMillis() - now.startedMs < STALE_MS) { now.press(place, presses); return true }
         val windows = WindowPicker.titled(on(monitor.id))
         val front = windows.firstOrNull() ?: return false
@@ -66,6 +69,7 @@ class DesktopWindows(
     /** One press of a window button, carried through. It ends early if its window is no longer in front. */
     private inner class Move(private val monitor: DisplayInfo, private val place: Place, private val from: DeskWindow) {
         val startedMs = SystemClock.uptimeMillis()
+        val app get() = from.app
         private var then: Place? = null // pressed meanwhile
         private var presses = 0
         private val tiling = tiling(monitor)
@@ -126,7 +130,7 @@ class DesktopWindows(
                 val other = beside(now)
                 if (other == null || !act(service.windowsOnAllDisplays.get(monitor.id).orEmpty(), other, across)) return@settle dragEdges(now, to, 0, false)
                 // That may have brought the other one to the front, which this one was.
-                main.postDelayed({ if (move === this) raise(now[0]) { settle(now[0].window, { true }) { joined ->
+                main.postDelayed({ if (move === this) raise(now[0], other.window.app) { settle(now[0].window, { true }) { joined ->
                     if (seam(joined) == null) { unpaired++; dragEdges(joined, to, 0, false) } else { unpaired = 0; tug(joined, to, 0) }
                 } } }, BAR_MS)
             }
@@ -134,14 +138,19 @@ class DesktopWindows(
 
         /** Drags something sideways. If a touch of the person's ended that, it is done [again] from wherever things are then, once. */
         private fun pull(w: DeskWindow, x: Float, y: Float, toX: Float, bend: Float, ms: Long, again: (List<WindowPicker.Titled>) -> Unit, next: () -> Unit) = calm {
-            if (move === this) drag(monitor.id, x, y, toX, y, bend, ms) { whole ->
+            if (move === this) if (!isInFront(from.app)) failed() else drag(monitor.id, x, y, toX, y, bend, ms) { whole ->
                 if (whole) next() else if (retried) failed() else { retried = true; calm { settle(w, { true }, again) } }
             }
         }
 
-        private fun raise(w: WindowPicker.Titled, next: () -> Unit) {
-            if (WindowPicker.front(on(monitor.id))?.window?.id == w.window.id) return next()
-            val (x, y) = grip(monitor.id, w) ?: return failed()
+        /** The person may have gone to another app meanwhile, which would get the touch. */
+        private fun isInFront(vararg apps: String) = WindowPicker.front(on(monitor.id))?.window?.let { it.app in apps } != false
+
+        private fun raise(w: WindowPicker.Titled, beside: String, next: () -> Unit) = calm {
+            if (move !== this) return@calm
+            if (WindowPicker.front(on(monitor.id))?.window?.id == w.window.id) return@calm next()
+            if (!isInFront(from.app, beside)) return@calm failed()
+            val (x, y) = grip(monitor.id, w) ?: return@calm failed()
             drag(monitor.id, x, y, x + 1, y, 0f, TAP_MS) { if (it) next() else failed() }
         }
 

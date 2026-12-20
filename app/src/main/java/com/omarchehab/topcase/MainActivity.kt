@@ -361,6 +361,7 @@ class MainActivity : Activity() {
 
     private fun refreshPanel() {
         val mode = panel
+        if (mode == Panel.KEYBOARD && keyboardPanel.visibility != View.VISIBLE) turnTo(LETTERS)
         keyboardPanel.visibility = if (mode == Panel.KEYBOARD) View.VISIBLE else View.GONE
         dockPanel.visibility = if (mode == Panel.DOCK) View.VISIBLE else View.GONE
         dockPanel.menu.close()
@@ -387,7 +388,7 @@ class MainActivity : Activity() {
         on(if (f.isOpen) Screen.Event.Opened(kind(f), f.typing) else Screen.Event.Closed(kind(f)))
         if (was !== f) was?.close()
         word = null; disarm()
-        if (page != LETTERS && (f.isOpen || panel == Panel.KEYBOARD)) { page = LETTERS; populateRows() } // the Dock is made of the keys there are
+        if (f.isOpen || panel == Panel.KEYBOARD) turnTo(LETTERS) // the Dock is made of the keys there are
         if (f.typing) { shift.reset(); refreshShift() } else autoShift()
         keyboardPanel.visibility = if (screen.keys) View.VISIBLE else View.GONE
         // Keeps its place, so an icon held in the list can be dropped on it at once.
@@ -520,8 +521,6 @@ class MainActivity : Activity() {
     }
 
     private fun splitOrEnd() = if (dictation.listening) dictation.split() else dictation.cancel()
-
-    private fun toggleDictation() = if (listening) dictation.stop() else startDictation()
 
     private fun startDictation() {
         val svc = service
@@ -697,10 +696,16 @@ class MainActivity : Activity() {
 
     private fun backToLetters() {
         if (!symbol) return
-        symbol = false
-        page = LETTERS
-        populateRows()
+        turnTo(LETTERS)
         autoShift()
+    }
+
+    private fun turnTo(to: Int) {
+        if (to == page) return
+        morph.finish() // it draws the keys there were
+        page = to
+        symbol = symbol && to != LETTERS
+        populateRows()
     }
 
     /** The caret has moved by a key, which takes another way than the question where it is now. */
@@ -856,12 +861,12 @@ class MainActivity : Activity() {
             SYMBOLS -> {
                 rowsContainer.addView(keyRow("@#\$_&-+()/"))
                 rowsContainer.addView(keyRow("%^=~<>[]{}"))
-                rowsContainer.addView(lastRow("*\"':;!?") { specialKey("=\\<", it) { page = MORE_SYMBOLS; populateRows() } })
+                rowsContainer.addView(lastRow("*\"':;!?") { specialKey("=\\<", it) { turnTo(MORE_SYMBOLS) } })
             }
             MORE_SYMBOLS -> {
                 rowsContainer.addView(keyRow("~`|•√π÷×¶∆"))
                 rowsContainer.addView(keyRow("£¢€¥^°={}"))
-                rowsContainer.addView(lastRow("\\©®™℅[]") { specialKey("?123", it) { page = SYMBOLS; populateRows() } })
+                rowsContainer.addView(lastRow("\\©®™℅[]") { specialKey("?123", it) { turnTo(SYMBOLS) } })
             }
             else -> { // LETTERS — Gboard's layout with its number row on
                 rowsContainer.addView(keyRow("qwertyuiop"))
@@ -878,9 +883,9 @@ class MainActivity : Activity() {
     /** Gboard-style bottom row: mode-switch · comma · wide space · period · enter. */
     private fun bottomRow() = halves({
         if (page == LETTERS) {
-            addView(specialKey("?123", 1.5f) { page = SYMBOLS; shift.reset(); populateRows() }.pill())
+            addView(specialKey("?123", 1.5f) { shift.reset(); turnTo(SYMBOLS) }.pill())
         } else {
-            addView(specialKey("ABC", 1.5f) { page = LETTERS; populateRows(); autoShift() }.pill())
+            addView(specialKey("ABC", 1.5f) { turnTo(LETTERS); autoShift() }.pill())
         }
         addView(charKey(if (page == MORE_SYMBOLS) '<' else ',').apply { setBackgroundColor(SPECIAL_BG) })
         addView(spaceKey())
@@ -1186,8 +1191,8 @@ class MainActivity : Activity() {
             Screen.Button.CLIPBOARD -> Fan.Button(R.drawable.ic_clipboard, b.label) { if (clipList.isOpen) clipList.close() else clipList.open() }
             Screen.Button.DOCK -> Fan.Button(R.drawable.ic_dock, b.label) { show(Panel.DOCK) }
             Screen.Button.KEYBOARD -> Fan.Button(R.drawable.ic_keyboard, b.label) { show(Panel.KEYBOARD) }
-            Screen.Button.STOP -> Fan.Button(R.drawable.ic_stop, b.label) { toggleDictation() }
-            Screen.Button.DICTATE -> Fan.Button(R.drawable.ic_mic, b.label) { toggleDictation() }
+            Screen.Button.STOP -> Fan.Button(R.drawable.ic_stop, b.label) { dictation.stop() }
+            Screen.Button.DICTATE -> Fan.Button(R.drawable.ic_mic, b.label) { startDictation() }
         }
     }
 

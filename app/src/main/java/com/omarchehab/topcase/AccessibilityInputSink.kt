@@ -260,13 +260,13 @@ class AccessibilityInputSink(
     private fun clampX(v: Float) = v.coerceIn(1f, boundsW - 1f)
     private fun clampY(v: Float) = v.coerceIn(1f, boundsH - 1f)
 
-    private companion object {
-        const val TAG = "TopcaseSink"
-        const val INVALID = -1
-        const val TAP_MS = 40L
+    companion object {
+        private const val TAG = "TopcaseSink"
+        private const val INVALID = -1
+        private const val TAP_MS = 40L
         const val LONG_PRESS_MS = 700L
-        const val DRAG_SEG_MS = 45L   // per continued-drag segment; short = closely follows the finger
-        const val NOTIFICATIONS_X = 0.125f // left part of the status bar; the right part may be quick settings
-        const val PULL_MS = 350L
+        private const val DRAG_SEG_MS = 45L   // per continued-drag segment; short = closely follows the finger
+        private const val NOTIFICATIONS_X = 0.125f // left part of the status bar; the right part may be quick settings
+        private const val PULL_MS = 350L
     }
 }

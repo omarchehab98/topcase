@@ -322,6 +322,9 @@ class UiCheck {
         fun press(vararg ds: String) { for (d in ds) { all(root).first { it.isShown && (it.contentDescription == d || it is Button && it.text.toString().equals(d, true)) }.performClick(); idle(50) } }
         press("Keyboard"); idle(700); press("?123", "4", "Space"); assertFalse(has("q")); press("(", "2", "Space"); assertTrue(has("q")); assertEquals("4 (2 ", svc.draft.text)
         press("?123", "-", "Enter"); assertTrue(has("q")); svc.clearDraft()
+        // and the keyboard comes up with letters, also after a search left on symbols over the Dock
+        press("Dock"); idle(900); press("Applications"); idle(900); press("?123"); assertFalse(has("q")); press("Back"); idle(900); press("Keyboard"); idle(900); assertTrue(has("q"))
+        press("?123", "Dock"); idle(900); press("Keyboard"); idle(900); assertTrue(has("q"))
         fun letter() = all(root).first { it.isShown && it is KeyButton && it.text.toString().equals("e", true) }.let { (it as KeyButton).text.toString() }
         press("h", "i", ".", "Space"); idle(200); assertEquals("E", letter()); press("←", "←", "←"); idle(200); assertEquals("e", letter())
     }
@@ -374,7 +377,7 @@ class UiCheck {
         sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
-        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, 3); TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java)); idle(1600); repeat(8) { Thread.sleep(40); idle(40) }
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, 3); plug(svc); TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java)); idle(1600); repeat(8) { Thread.sleep(40); idle(40) }
         val apps = all(root).filterIsInstance<AppList>().single(); val clips = all(root).filterIsInstance<ClipList>().single()
         fun says(f: Finder) = all(f).filterIsInstance<EditText>().single()
         fun draft(s: String) { svc.clearDraft(); svc.useDraft(); svc.changeDraft(com.omarchehab.topcase.core.TextEdit(s)); idle(50) }
@@ -467,7 +470,9 @@ class UiCheck {
             perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.isListening!!.invoke()); idle(3500); assertTrue("$acts", svc.isListening!!.invoke())
         }
         assertTrue(sent.contains("button")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
-        mic("Stop dictation"); idle(2000); assertFalse(svc.isListening!!.invoke())
+        // a Stop that was still in sight doesn't start it
+        val late = (Fan::class.java.getDeclaredField("buttons").apply { isAccessible = true }.get(all(root).filterIsInstance<Fan>().single()) as () -> List<Fan.Button>)().single { it.label == "Stop dictation" }
+        mic("Stop dictation"); idle(2000); assertFalse(svc.isListening!!.invoke()); late.run(); idle(100); assertFalse(svc.isListening!!.invoke())
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
@@ -483,6 +488,11 @@ class UiCheck {
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }
     /** As from the menu. */
     private fun read(a: MainActivity, on: Boolean) { MainActivity::class.java.getDeclaredMethod("read", Boolean::class.java).apply { isAccessible = true }.invoke(a, on); idle(50) }
+    /** What the service has once it is connected. */
+    private fun plug(svc: TopcaseService) {
+        val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, _, _ -> null } as com.omarchehab.topcase.core.InputSink
+        TopcaseService::class.java.getDeclaredField("pipeline").apply { isAccessible = true }.set(svc, com.omarchehab.topcase.core.InputPipeline(sink, com.omarchehab.topcase.core.PointerController()))
+    }
     private fun idle(ms: Long) = Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun show(a: MainActivity, p: com.omarchehab.topcase.core.Panel) { MainActivity::class.java.declaredMethods.first { it.name == "show" }.apply { isAccessible = true }.invoke(a, p); idle(50); all(a.window.decorView).filterIsInstance<Morph>().forEach { it.finish() } }
     private fun shot(root: View, name: String) {
@@ -1148,6 +1158,9 @@ class UiCheck {
         field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val here = v.at(pointer.positionFor(3))
         perform.invoke(svc, 3, listOf(com.omarchehab.topcase.core.GestureAction.LeftClick), 0L); assertEquals("nothing reaches the windows", emptyList<String>(), sent); assertFalse(spread.isOpen)
         val started = Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity; assertEquals(here?.app?.id?.substringBefore('/'), started?.component?.packageName)
+        // put away before it was there, it doesn't come
+        val ways = listOf<() -> Unit>({ spread.close() }, { spread.remove() }, { svc.act(com.omarchehab.topcase.core.KeyAct.NOTHING, com.omarchehab.topcase.core.Key.Text("a")) }, { spread.ask() })
+        for (w in ways) { val wanted = spread.ask(); assertTrue(wanted()); w(); assertFalse(wanted()) }
         // a mouse on the monitor itself lights a card and picks it
         val picked = mutableListOf<com.omarchehab.topcase.core.Point>(); val m = SpreadView(a, 2560f, 1440f, 1.5f, cards) { picked += it }; val card = places[1]
         fun mouse(act: Int) = MotionEvent.obtain(0, 0, act, card.x, card.y, 0)
@@ -1262,7 +1275,7 @@ class UiCheck {
         fun appList() { if (!has("Back")) { one("Applications").performClick(); idle(50) } }
         appList(); assertTrue(has("Calculator")); shot(root, "$name-dock-all")
         one("Calculator").performClick(); idle(50); assertNull(opened.nextStartedActivity); assertFalse(has("Back")); assertTrue(all(root).any { it is TextView && it.isShown && it.text.toString() == "Connect a monitor" }); appList() // no monitor, which it says in sight
-        field("targetDisplayId").setInt(svc, 3)
+        field("targetDisplayId").setInt(svc, 3); plug(svc)
         // opening makes recents, newest first
         for (n in listOf("Calculator", "Calendar", "Camera")) { appList(); one(n).performClick(); idle(400); assertEquals("app.${n.lowercase()}", opened.nextStartedActivity.component!!.packageName); assertFalse(has("Back")) }
         assertEquals(listOf("Camera", "Calendar", "Calculator"), icons()); assertEquals(3, places().size)
@@ -1334,7 +1347,7 @@ class UiCheck {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
-        field("instance").set(null, svc); idle(1600); field("targetDisplayId").setInt(svc, 3)
+        field("instance").set(null, svc); idle(1600); field("targetDisplayId").setInt(svc, 3); plug(svc)
         fun one(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun has(d: String) = all(root).any { it.contentDescription == d && it.isShown }
         fun says(t: String) = all(root).any { it is TextView && it.isShown && it.text.toString() == t }

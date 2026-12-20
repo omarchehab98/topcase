@@ -221,7 +221,7 @@ class TopcaseService : AccessibilityService() {
             if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) onRefused?.invoke()
             return
         }
-        if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting(); overlay.show(); landedMs = frame.timeMs }
+        if (frame.phase == PadPhase.DOWN) { monitorKeys.touched(); stopWaiting(); overlay.show(); landedMs = frame.timeMs }
         perform(displayId, gestures.onFrame(frame), frame.timeMs)
         main.removeCallbacks(rest)
         if (gestures.mayHold) main.postDelayed(rest, GestureRecognizer.REST_MS - (frame.timeMs - landedMs).coerceIn(0, GestureRecognizer.REST_MS))
@@ -261,6 +261,7 @@ class TopcaseService : AccessibilityService() {
                 main.postDelayed({ settleFocus(); onFieldChange?.invoke() }, FIELD_MS)
                 findPageSoon()
             }
+            if (action == GestureAction.RightClick) heldUntilMs = SystemClock.uptimeMillis() + AccessibilityInputSink.LONG_PRESS_MS
             pipeline.dispatch(displayId, action, timeMs)
             usage.action(timeMs, action, pointer.positionFor(displayId))
             if (clicks) deliverSoon()
@@ -313,10 +314,11 @@ class TopcaseService : AccessibilityService() {
 
     private fun spreadWindows() {
         val monitor = findMonitor() ?: return
+        val wanted = spread.ask()
         looker.post {
             val found = runCatching { windows.on(monitor.id).filter { it.app !in homes } }.getOrNull()
             main.post {
-                if (monitor.id != targetDisplayId) return@post
+                if (monitor.id != targetDisplayId || !wanted()) return@post
                 if (found != null) openApps.see(found)
                 val apps = AppCatalog.of(this).apps.groupBy { it.id.substringBefore('/') }
                 val cards = openApps.windows.mapNotNull { w ->
@@ -358,13 +360,14 @@ class TopcaseService : AccessibilityService() {
 
     private var fingerDown = false
     private var liftedMs = 0L
+    private var heldUntilMs = 0L // a right click is a long touch
 
     /** Once the trackpad has been left alone for a moment, or after a while if it isn't. */
     private fun whenCalm(then: () -> Unit) {
         val since = SystemClock.uptimeMillis()
         fun look() {
             val now = SystemClock.uptimeMillis()
-            if (!fingerDown && now - liftedMs >= CALM_MS || now - since >= CALM_WAIT_MS) then() else main.postDelayed(::look, CALM_LOOK_MS)
+            if (!fingerDown && now - liftedMs >= CALM_MS && now >= heldUntilMs || now - since >= CALM_WAIT_MS) then() else main.postDelayed(::look, CALM_LOOK_MS)
         }
         look()
     }
@@ -416,8 +419,9 @@ class TopcaseService : AccessibilityService() {
             }
             val last = pressed.last()
             val presses = pressed.takeLastWhile { it == last }.size
+            val app = opened
             stopWaiting()
-            done(display != null && there && windows.place(display, last, presses))
+            done(display != null && there && windows.place(display, last, presses, app))
         }
         look()
     }
@@ -454,14 +458,14 @@ class TopcaseService : AccessibilityService() {
         val app = ComponentName.unflattenFromString(id)?.packageName
         if (app == null || !hasMonitor) return done(false)
         leaveClickedField()
-        if (windows.close(targetDisplayId, app)) { opened = null; return done(true) } // a window button pressed next is for what is left
+        if (windows.close(targetDisplayId, app)) { if (opened == app) opened = null; return done(true) } // a window button pressed next is for what is left
         // Behind other windows: bring it to the front first.
         if (!openApp(id)) return done(false)
         var tries = CLOSE_TRIES
         fun retry() {
             main.postDelayed({
                 if (!hasMonitor) done(false)
-                else if (windows.close(targetDisplayId, app)) { opened = null; done(true) }
+                else if (windows.close(targetDisplayId, app)) { if (opened == app) opened = null; done(true) }
                 else if (--tries > 0) retry() else done(false)
             }, CLOSE_RETRY_MS)
         }
@@ -479,6 +483,7 @@ class TopcaseService : AccessibilityService() {
         return try {
             startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle())
             leaveClickedField()
+            pipeline.settled()
             stopWaiting()
             opened = component.packageName
             openedMs = SystemClock.uptimeMillis()
@@ -902,7 +907,9 @@ class TopcaseService : AccessibilityService() {
 
     /** Returns false if it didn't work: a field should have taken the text, or nothing is selected to copy. */
     fun act(act: KeyAct, key: Key): Boolean {
-        if (spread.isOpen) { spread.close(); if (key is Key.Press && key.code == KeyEvent.KEYCODE_ESCAPE) return true }
+        val open = spread.isOpen
+        spread.close()
+        if (open && key is Key.Press && key.code == KeyEvent.KEYCODE_ESCAPE) return true
         when (act) {
             KeyAct.FIELD -> return toField(key)
             KeyAct.LEAVE_DRAFT -> { manualInput(); leaveDraft() }
@@ -1325,7 +1332,7 @@ class TopcaseService : AccessibilityService() {
         val monitor = findMonitor()
         val was = targetDisplayId
         targetDisplayId = monitor?.id ?: INVALID
-        if (was != INVALID && was != targetDisplayId) sink.reset()
+        if (was != INVALID && was != targetDisplayId) { sink.reset(); windows.forget() }
         if (monitor != null) {
             pointer.setBounds(monitor.id, Bounds(monitor.width.toFloat(), monitor.height.toFloat()))
             displayManager.getDisplay(monitor.id)?.let {
