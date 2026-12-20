@@ -126,7 +126,9 @@ middle of a key always types that key. Backspace gets more than its share, since
 microphone.
 
 What is typed or said before a field is chosen is a draft, right above the Dock or the keyboard: close to the fingers that write
-it, and growing upwards, so the line being written stays where it is.
+it, and growing upwards, so the line being written stays where it is. It goes wherever the person goes next: into the field
+they click, or into the search they open, selected there so that typing replaces it. It is never lost: where it finds nothing
+or the search is closed, it is still the draft.
 When the keyboard opens, an empty one shows for as long as the fan would, unless a field on the monitor is what gets the typing.
 
 ## On its side

@@ -75,6 +75,9 @@ class ClipList(
         return found.isNotEmpty()
     }
 
+    /** A clip pasted into the draft comes along as itself, when another is wanted. */
+    override fun tells(words: String) = found.any { it.trim().replace(Regex("\\s+"), " ") != words }
+
     private fun row(clip: String, number: String, words: List<String>) = LinearLayout(context).apply {
         gravity = Gravity.TOP
         setPadding(dp(12), dp(14), dp(12), dp(14))

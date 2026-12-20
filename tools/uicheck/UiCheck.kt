@@ -365,6 +365,36 @@ class UiCheck {
             press("Backspace"); assertEquals(which, "", says()); press("Escape"); idle(900); assertFalse(which, f.isOpen)
         }
     }
+    /** The draft comes along into a search, and is still there unless it has served. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun draftComesAlong() {
+        sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, 3); TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java)); idle(1600); repeat(8) { Thread.sleep(40); idle(40) }
+        val apps = all(root).filterIsInstance<AppList>().single(); val clips = all(root).filterIsInstance<ClipList>().single()
+        fun says(f: Finder) = all(f).filterIsInstance<EditText>().single()
+        fun draft(s: String) { svc.clearDraft(); svc.useDraft(); svc.changeDraft(com.omarchehab.topcase.core.TextEdit(s)); idle(50) }
+        val names = "abcdef".map { c -> "$c" }
+        fun tiles() = all(apps).filter { it.isShown && it.contentDescription in names }
+        listOf("first one", "second two").forEach(svc.clips::add)
+        // a message that finds nothing: it is there, all apps are too, and typing replaces it
+        draft("See you\nat noon"); apps.open(); idle(900); assertEquals("See you at noon", says(apps).text.toString()); assertEquals(0 to 15, says(apps).selectionStart to says(apps).selectionEnd)
+        assertEquals(6, tiles().size); shot(root, "draft-along"); assertFalse("nothing to take", apps.press(android.view.KeyEvent.KEYCODE_ENTER, false))
+        apps.type('b'); idle(50); assertEquals("b", says(apps).text.toString()); assertEquals(listOf("b"), tiles().map { it.contentDescription })
+        tiles().single().performClick(); idle(900); assertFalse(apps.isOpen); assertEquals("See you\nat noon", svc.draft.text)
+        // closed again, or erased there, it is still the draft
+        apps.open(); idle(900); apps.press(android.view.KeyEvent.KEYCODE_DEL, false); assertEquals("", says(apps).text.toString()); apps.close(); idle(900); assertEquals("See you\nat noon", svc.draft.text)
+        assertTrue(all(root).filterIsInstance<DraftCard>().single().isShown)
+        // what finds the app has served
+        draft("c"); apps.open(); idle(900); assertEquals(listOf("c"), tiles().map { it.contentDescription }); assertTrue(apps.press(android.view.KeyEvent.KEYCODE_ENTER, false)); idle(900); assertFalse(apps.isOpen); assertEquals("", svc.draft.text)
+        // the same with clips: one that isn't found joins the draft, one that is found goes alone
+        draft("Meet at "); clips.open(); idle(900); assertEquals("Meet at", says(clips).text.toString()); shot(root, "draft-along-clips"); clips.press(android.view.KeyEvent.KEYCODE_ENTER, false); idle(1500); assertEquals("Meet at second two", svc.draft.text)
+        draft("first"); clips.open(); idle(900); clips.press(android.view.KeyEvent.KEYCODE_ENTER, false); idle(1500); assertEquals("first one", svc.draft.text)
+        // what is copied there keeps its lines
+        draft("One\ntwo"); clips.open(); idle(900); assertTrue(clips.shortcut(com.omarchehab.topcase.core.Key.Shortcut('c', setOf(com.omarchehab.topcase.core.Modifier.CTRL)))); assertEquals("One\ntwo", svc.clips.items.first()); clips.close(); idle(900); assertEquals("One\ntwo", svc.draft.text)
+        // without a draft nothing comes along
+        svc.clearDraft(); apps.open(); idle(900); assertEquals("", says(apps).text.toString()); assertEquals(6, tiles().size)
+    }
     /** Nothing said is lost or written over, however it was cut short, and Enter waits for the last of it. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun spokenWordsAreKept() {
         sixApps(); Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
@@ -1379,7 +1409,7 @@ class UiCheck {
         svc.dictate("them", false); svc.dictate("them all", true); idle(20); assertEquals("See them all\nA", text()); at(12)
         tap("Control", "a"); at(0, 14); tap("Control", "x"); assertEquals("", text()); assertFalse(field.isShown); assertEquals("See them all\nA", svc.clips.items.first())
         tap("Control", "v"); assertEquals("See them all\nA", text()); tap("Control", "Backspace"); assertEquals("See them all\n", text()); tap("Backspace")
-        byDesc("Clipboard").performClick(); idle(50); tap("Control", "a", "Control", "c"); at(0, 12); tap("Control", "v"); assertEquals("See them all", text()); at(12)
+        byDesc("Clipboard").performClick(); idle(50); tap("Control", "a", "Control", "c"); assertEquals("See them all", svc.clips.items.first()); byDesc("Clipboard").performClick(); idle(50); assertEquals("See them all", text()); at(12) // what came along is what is copied
         // a finger chooses the place
         fun touch(act: Int, x: Float, y: Float) { val t = android.os.SystemClock.uptimeMillis(); root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, x, y, 0)) }
         val o = IntArray(2).also(field::getLocationInWindow); val x = o[0] + field.totalPaddingLeft + field.layout.getPrimaryHorizontal(3) + 2f; val y = o[1] + field.totalPaddingTop + 10f

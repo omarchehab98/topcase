@@ -54,6 +54,19 @@ abstract class Finder(
     /** Something was typed or erased by hand. */
     var onEdit: () -> Unit = {}
 
+    /** The draft, which comes along as what to search for. */
+    var carried: () -> String = { "" }
+
+    /** The draft found what was then taken, so it has served. */
+    var onServed: () -> Unit = {}
+    private var whole = "" // what came along, with its lines
+    private val landed get() = whole.trim().replace(SPACES, " ")
+    private var idle = false // it finds nothing here, so all there is stays in sight until something is typed over it
+    private val asked get() = if (idle) "" else query.trim()
+
+    /** Something here is being taken. */
+    fun served() { if (isOpen && landed.isNotEmpty() && asked == landed) onServed() }
+
     var listening = false
         set(value) { field = value; refreshField() }
 
@@ -89,6 +102,9 @@ abstract class Finder(
     /** Puts the rows for [query] in [list] and [items], and says whether there are any. */
     protected abstract fun show(query: String): Boolean
 
+    /** Whether what was found for [words] is more than the person has already. */
+    protected open fun tells(words: String) = true
+
     /** Enter was pressed with [items] number [at] lit. */
     protected abstract fun take(at: Int)
 
@@ -107,10 +123,12 @@ abstract class Finder(
         private set
 
     /** Nothing is asked for, so of all there is it shows one at a time. */
-    protected val single get() = compact && query.isBlank()
+    protected val single get() = compact && asked.isEmpty()
 
     open fun open() {
-        isOpen = true; typing = true; edit = TextEdit(); said = null
+        whole = carried()
+        edit = TextEdit(landed, 0, landed.length) // selected, so typing replaces it
+        isOpen = true; typing = true; said = null
         visibility = VISIBLE
         alpha = 0f; animate().alpha(1f).setDuration(APPEAR_MS).start()
         onChange(this)
@@ -192,7 +210,7 @@ abstract class Finder(
             Edit.PASTE -> if (single) { if (lit > 0) { take(lit); return true } else false } else field.copied() != null // the clip in sight
             null -> Modifier.CTRL in key.modifiers && key.char.lowercaseChar() == 'z' && query.isNotEmpty()
         }
-        if (here) field.type(key)
+        if (here && key.edit == Edit.COPY && landed.isNotEmpty() && field.selected() == landed) field.copy(whole) else if (here) field.type(key)
         return here
     }
 
@@ -200,7 +218,7 @@ abstract class Finder(
     fun dictate(words: String, final: Boolean) {
         val heard = words.trim().trimEnd('.', ',', '?', '!')
         if (heard.isNotEmpty()) {
-            val before = said ?: query.trim().also { said = it }
+            val before = said ?: (if (query == landed) "" else query.trim()).also { said = it }
             changeTo(TextEdit(if (before.isEmpty()) heard else "$before $heard"))
         }
         if (final) said = null
@@ -277,10 +295,12 @@ abstract class Finder(
     /** Shows what there is now, with number [at] lit. */
     fun fill(at: Int = 0) {
         compact = strips
-        some = show(query.trim())
-        if (compact && !single && !fits()) { compact = false; show(query.trim()) }
+        idle = false
+        some = show(asked)
+        if (landed.isNotEmpty() && query == landed && (!some || !tells(landed))) { idle = true; some = show(asked) }
+        if (compact && !single && !fits()) { compact = false; show(asked) }
         shape()
-        light(if (offers || query.isNotBlank()) at.coerceIn(0, maxOf(0, items.size - 1)) else -1)
+        light(if (offers || asked.isNotEmpty()) at.coerceIn(0, maxOf(0, items.size - 1)) else -1)
         nothing.text = if (query.isBlank()) none else "Nothing like it"
         nothing.visibility = if (some) GONE else VISIBLE
         refreshField()
@@ -290,5 +310,5 @@ abstract class Finder(
 
     protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private companion object { const val APPEAR_MS = 150L }
+    private companion object { const val APPEAR_MS = 150L; val SPACES = Regex("\\s+") }
 }

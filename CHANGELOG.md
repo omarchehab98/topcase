@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.41
+Your words now travel with you. Type something, open Applications or the clipboard, and it's already in the search. Changed your mind? Close it and your draft is right where you left it. 🧳
+
 ## 1.40
 Dictation learned to multitask. Type, backspace, click, open a search or press Enter, and it keeps listening. It stops when you say so, after a minute of silence, or when something really goes wrong. 🎙️
 

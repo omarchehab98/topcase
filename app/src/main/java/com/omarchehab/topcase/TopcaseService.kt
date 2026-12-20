@@ -662,6 +662,19 @@ class TopcaseService : AccessibilityService() {
         onDraft?.invoke()
     }
 
+    /** The draft, for a search that opens. It stays the draft until it has served there. */
+    fun carryDraft(): String {
+        if (delivering) return "" // it is on its way to a field
+        settleWords()
+        return draft.text
+    }
+
+    /** It found something, so it doesn't go to a field too. If it may have been more than a search, it can still be had as a clip. */
+    fun useUpDraft() {
+        if (draft.text.trim().any(Char::isWhitespace)) clips.add(draft.text)
+        clearDraft()
+    }
+
     fun clearDraft() {
         stopDelivery()
         draft.clear()

@@ -781,6 +781,7 @@ class MainActivity : Activity() {
     }
 
     private fun paste(clip: String) {
+        clipList.served()
         clipList.close()
         returnFocus()
         type(Key.Text(clip)); autoShift()
@@ -1133,6 +1134,8 @@ class MainActivity : Activity() {
 
     private fun connect(f: Finder) {
         f.onEdit = { splitOrEnd() }
+        f.carried = { service?.carryDraft().orEmpty() }
+        f.onServed = { service?.useUpDraft() }
         f.field.copy = { service?.copy(it) }
         f.field.copied = { service?.copied() }
         f.field.onTouch = { selecting = true; borrowFocus() }

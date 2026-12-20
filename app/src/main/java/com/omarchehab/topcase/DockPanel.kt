@@ -106,6 +106,7 @@ class DockPanel(
 
     private fun open(app: AppCatalog.App, purposes: Set<String> = emptySet()) {
         if (!onOpen(app.id)) return appList.close() // or it would cover the reason
+        appList.served()
         dock = dock.opened(app.id)
         use = use.opened(app.id, purposes, System.currentTimeMillis())
         appList.close()
