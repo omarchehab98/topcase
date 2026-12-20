@@ -28,6 +28,12 @@ class RowScroll(context: Context, private val rowHeight: Int) : ScrollView(conte
 
     private val end get() = ((getChildAt(0)?.height ?: 0) + paddingTop + paddingBottom - height).coerceAtLeast(0)
 
+    /**
+     * Without what lies under the Dock. Android counts that as seen, and takes a list that reaches a little under it for
+     * one that fits: dragging it would then press an app instead.
+     */
+    override fun computeVerticalScrollExtent() = height - paddingTop - paddingBottom
+
     /** The end is a whole row down too. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val list = getChildAt(0)
