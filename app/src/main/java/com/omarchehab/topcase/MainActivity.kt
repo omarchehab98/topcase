@@ -49,11 +49,13 @@ import com.omarchehab.topcase.Look.TEXT
 import com.omarchehab.topcase.Look.WARN
 import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Edit
+import com.omarchehab.topcase.core.Find
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.Panel
 import com.omarchehab.topcase.core.LongPressSymbols
 import com.omarchehab.topcase.core.Modifier
+import com.omarchehab.topcase.core.Screen
 import com.omarchehab.topcase.core.ShiftState
 import com.omarchehab.topcase.core.TextEdit
 import com.omarchehab.topcase.core.WordOdds
@@ -85,7 +87,8 @@ class MainActivity : Activity() {
     private var listening = false
     private var draftInUse = false
     private lateinit var clipList: ClipList
-    private var finder: Finder? = null // the one that is open
+    /** The list that is open. */
+    private val finder get() = screen.open?.let { open -> finders().first { kind(it) == open } }
     private val typedIn get() = finder?.takeIf { it.typing }
     private var toFinder = false // where the special key held now goes
     private val split get() = Look.onSide(resources.configuration) // the keys are in two halves
@@ -232,26 +235,34 @@ class MainActivity : Activity() {
 
     private val prefs by lazy { getPreferences(MODE_PRIVATE) }
 
-    /** Remembered between runs. */
-    private var panel: Panel
-        get() = Panel.of(prefs.getInt(PREF_PANEL, 0))
-        set(value) = prefs.edit().putInt(PREF_PANEL, value.saved).apply()
+    /** What shows, all of it. It changes here and nowhere else; the panel and reader mode are remembered between runs. */
+    private var changed: Screen? = null
+    private val screen get() = changed ?: Screen(Panel.of(prefs.getInt(PREF_PANEL, 0)), prefs.getBoolean(PREF_READER, false)).also { changed = it }
+    private val panel get() = screen.panel
 
-    /**
-     * One finger scrolls and two move the pointer. Looking at the phone's other apps doesn't end the reading; unplugging
-     * the monitor does, since a trackpad that moves no pointer is a surprise later on.
-     */
-    private var reader = false
-        set(on) {
-            if (on != field) usage.note(if (on) "reader" else "pointer")
-            field = on
-            service?.reader = on
-            service?.findPageSoon()
-            root.reader = on
-            fan.reader = on
-            refreshRow()
-            refreshStatus()
-        }
+    private fun on(event: Screen.Event) {
+        val next = screen.on(event)
+        if (next.panel != panel || next.reader != screen.reader)
+            prefs.edit().putInt(PREF_PANEL, next.panel.saved).putBoolean(PREF_READER, next.reader).apply()
+        changed = next
+    }
+
+    /** One finger scrolls and two move the pointer. */
+    private fun read(on: Boolean) {
+        if (on != screen.reader) usage.note(if (on) "reader" else "pointer")
+        on(Screen.Event.Read(on))
+        applyReader()
+    }
+
+    private fun applyReader() {
+        val on = screen.reader
+        service?.reader = on
+        service?.findPageSoon()
+        root.reader = on
+        fan.reader = on
+        refreshRow()
+        refreshStatus()
+    }
 
     private fun show(next: Panel) = change(next, root.fingerX, root.fingerY)
 
@@ -259,7 +270,7 @@ class MainActivity : Activity() {
     private fun change(next: Panel, x: Float, y: Float) {
         finder?.close()
         val turns = next != panel
-        panel = next
+        on(Screen.Event.Show(next))
         refreshPanel()
         if (turns) morph.turn(next == Panel.KEYBOARD, x, y)
         if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift(); if (turns) offerDraft() }
@@ -287,12 +298,12 @@ class MainActivity : Activity() {
         dockPanel.menu.close()
         val was = finder
         if (was !== f || !f.isOpen) endDictation() // what is said next is for somewhere else
-        finder = f.takeIf { it.isOpen }
+        on(if (f.isOpen) Screen.Event.Opened(kind(f), f.typing) else Screen.Event.Closed(kind(f)))
         if (was !== f) was?.close()
         word = null; armed.clear(); refreshModifiers()
         if (page != LETTERS && (f.isOpen || panel == Panel.KEYBOARD)) { page = LETTERS; populateRows() } // the Dock is made of the keys there are
         if (f.typing) { shift.reset(); refreshShift() } else autoShift()
-        keyboardPanel.visibility = if (f.typing || !f.isOpen && panel == Panel.KEYBOARD) View.VISIBLE else View.GONE
+        keyboardPanel.visibility = if (screen.keys) View.VISIBLE else View.GONE
         // Keeps its place, so an icon held in the list can be dropped on it at once.
         dockPanel.visibility = if (f.typing) View.INVISIBLE else if (f.isOpen || panel == Panel.DOCK) View.VISIBLE else View.GONE
         if (f.isOpen) coverFinder(f)
@@ -322,7 +333,7 @@ class MainActivity : Activity() {
                 svc.onDraft = { refreshDraft() }
                 svc.onFieldChange = { word = null; autoShift() }
                 refreshDraft()
-                reader = reader || svc.reader // Android makes this screen anew, e.g. as night falls
+                applyReader()
                 applyKeyboardPolicy()
                 guardTop()
                 svc.onClick = { root.clicked(it) }
@@ -340,7 +351,6 @@ class MainActivity : Activity() {
     private fun renderState(s: TopcaseService.State) {
         val ready = s.monitor != null
         if (!ready) yieldFocus(false)
-        if (!ready && state?.monitor != null) reader = false // it was unplugged, which is not the same as not being there
         state = s
         refreshStatus()
     }
@@ -365,7 +375,7 @@ class MainActivity : Activity() {
         state == null -> Hint(R.drawable.ic_power, "Tap to turn on", missing = true)
         state?.monitor == null -> Hint(R.drawable.ic_monitor, "Connect a monitor", missing = true)
         draftCard.visibility == View.VISIBLE -> Hint(R.drawable.ic_text, "Click a text field to insert")
-        reader -> Hint(R.drawable.ic_reader, "Scrolling. Two fingers move the pointer")
+        screen.reader -> Hint(R.drawable.ic_reader, "Scrolling. Two fingers move the pointer")
         usage.enabled -> Hint(0, "Recording") // its light is the icon
         else -> Hint(R.drawable.ic_pointer, "Moving the pointer. Two fingers scroll")
     }
@@ -957,19 +967,23 @@ class MainActivity : Activity() {
     private fun panels() = listOf(keyboardPanel, dockPanel)
 
     private fun finders() = listOf(dockPanel.appList, clipList)
+    private fun kind(f: Finder) = if (f === clipList) Find.CLIPS else Find.APPS
 
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
     private fun fanButtons() = rowButtons(panel.other)
 
     /** The four, wherever they show: on the Dock, on the keyboard, over a list and around a finger. Only the switch depends on where. */
-    private fun rowButtons(next: Panel) = listOf(
-        Fan.Button(R.drawable.ic_clipboard, "Clipboard") { if (clipList.isOpen) clipList.close() else clipList.open() },
-        if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { finder?.close(); reader = false }
-        else Fan.Button(R.drawable.ic_reader, "Reader") { finder?.close(); reader = true },
-        Fan.Button(icon(next), next.label) { show(next) },
-        if (listening) Fan.Button(R.drawable.ic_stop, "Stop dictation") { toggleDictation() }
-        else Fan.Button(R.drawable.ic_mic, "Dictate") { toggleDictation() },
-    )
+    private fun rowButtons(next: Panel) = screen.row(listening, next).map { b ->
+        when (b) {
+            Screen.Button.CLIPBOARD -> Fan.Button(R.drawable.ic_clipboard, b.label) { if (clipList.isOpen) clipList.close() else clipList.open() }
+            Screen.Button.POINTER -> Fan.Button(R.drawable.ic_pointer, b.label) { read(false) }
+            Screen.Button.READER -> Fan.Button(R.drawable.ic_reader, b.label) { read(true) }
+            Screen.Button.DOCK -> Fan.Button(R.drawable.ic_dock, b.label) { show(Panel.DOCK) }
+            Screen.Button.KEYBOARD -> Fan.Button(R.drawable.ic_keyboard, b.label) { show(Panel.KEYBOARD) }
+            Screen.Button.STOP -> Fan.Button(R.drawable.ic_stop, b.label) { toggleDictation() }
+            Screen.Button.DICTATE -> Fan.Button(R.drawable.ic_mic, b.label) { toggleDictation() }
+        }
+    }
 
     private fun refreshRow() = headers.values.forEach { it.refresh() }
 
@@ -1000,8 +1014,6 @@ class MainActivity : Activity() {
         onFull = ::refuse,
         header = header,
     )
-
-    private fun icon(p: Panel) = if (p == Panel.DOCK) R.drawable.ic_dock else R.drawable.ic_keyboard
 
     /** The panels differ in height, so the switch moves away as it is pressed. For a moment its old place still works. */
     private fun switchAt(pressed: View, to: Panel) {
@@ -1163,6 +1175,7 @@ class MainActivity : Activity() {
         const val FOCUS_MOVE_MS = 1000L
         const val REQUEST_MIC = 1
         const val PREF_PANEL = "keyboard_mode"
+        const val PREF_READER = "reader"
         const val AFTER_ENTER_MS = 400L
         const val DOUBLE_SPACE_MS = 700L
         const val WORDS_AFTER = 24 // repeats, a bit over a second

@@ -26,6 +26,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 ```
 com.omarchehab.topcase
 ├── core/                     ← pure Kotlin. NO android.* imports. JUnit tests.
+│   ├── Screen.kt             what the phone shows and what each press makes of it: panel, reader mode, open list, the row
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls

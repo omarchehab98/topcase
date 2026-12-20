@@ -332,7 +332,7 @@ class UiCheck {
         press("Clipboard"); idle(900); list.dictate("Flight", false); list.dictate("Flight one", false); list.dictate("Flight 117.", true); idle(50); assertEquals(1, rows().size); assertTrue(has("Flight 117")); press("Backspace"); assertTrue(has("Flight 11"))
         // the four buttons of the keyboard do what they say
         press("Clipboard"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application"))
-        press("Clipboard"); idle(900); press("Reader"); idle(900); assertFalse(list.isOpen); assertTrue(root.reader); press("Pointer"); assertFalse(root.reader)
+        press("Clipboard"); idle(900); press("Reader"); idle(900); assertTrue(list.isOpen); assertTrue(root.reader); press("Pointer"); assertFalse(root.reader); press("Clipboard"); idle(900); assertFalse(list.isOpen)
         press("Clipboard"); idle(900); press("Dock"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application")); assertFalse(has("q"))
         val apps = all(root).filterIsInstance<AppList>().single(); apps.open(); idle(900); press("Clipboard"); idle(900); assertTrue(list.isOpen); assertFalse(apps.isOpen); assertTrue(has("q")); press("Control", "v"); idle(900); assertFalse(list.isOpen); assertTrue(has("Add an application"))
         svc.clearDraft(); svc.dictate(clips[2], true); idle(50)
@@ -512,8 +512,9 @@ class UiCheck {
         fun row(is_: String, not: String) { svc.onState!!.invoke(TopcaseService.State(null)); idle(3000); assertEquals(is_ == "Pointer", fan.reader); assertTrue(has(is_)); assertFalse(has(not)) }
         press("Reader"); row("Pointer", "Reader"); press("Pointer"); row("Reader", "Pointer"); press("Reader"); row("Pointer", "Reader")
         press("Clipboard"); row("Pointer", "Reader"); press("Back"); row("Pointer", "Reader"); press("Dock"); row("Pointer", "Reader"); press("Clipboard"); row("Pointer", "Reader"); press("Pointer"); row("Reader", "Pointer")
-        press("Clipboard"); row("Reader", "Pointer"); press("Back"); press("Keyboard"); row("Reader", "Pointer")
-        press("Reader"); svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.onState!!.invoke(TopcaseService.State(null)); assertFalse(fan.reader) // unplugged
+        assertTrue(has("Back")); press("Back"); row("Reader", "Pointer"); press("Keyboard"); row("Reader", "Pointer") // the list stayed, as it is another matter
+        press("Reader"); svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.onState!!.invoke(TopcaseService.State(null)); assertTrue(fan.reader) // only the person ends it: not unplugging
+        val again = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); idle(1600); assertTrue(svc.reader); assertTrue(all(again.findViewById<ViewGroup>(android.R.id.content)).any { it.isShown && it.contentDescription == "Pointer" }) // nor starting anew
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockWhileReading() {
         val app = RuntimeEnvironment.getApplication(); val pm = Shadows.shadowOf(app.packageManager)

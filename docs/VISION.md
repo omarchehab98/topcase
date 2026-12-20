@@ -79,7 +79,7 @@ a tap or stroke that comes at once is the trackpad's, as if they weren't there (
 expects of any app: that is the default for a new view, not something to add to it.
 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Scrolling" in place
-of "Moving the pointer". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
+of "Moving the pointer". A mode lasts until the person ends it: never by itself, whatever else they open, close or unplug. A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 
 **The clipboard** is a list, the one used last on top, each with its number, which it keeps in a search. Nothing is hidden behind
 anything: a person finds by looking, and has to know how far there is to look. Copy, cut and paste are Control with C, X and V, as anywhere.

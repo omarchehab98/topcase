@@ -1,0 +1,49 @@
+package com.omarchehab.topcase.core
+
+/** The lists that cover the screen while something is picked from them. */
+enum class Find { CLIPS, APPS }
+
+/**
+ * What the phone shows, in full: one value, changed only by [on]. Three things that know nothing of each other: which
+ * [panel] is at the bottom, whether one finger scrolls ([reader]), and the list that is [open] over it, if any. A list leads back to what was
+ * there, and reader mode ends only when the person ends it.
+ */
+data class Screen(
+    val panel: Panel = Panel.DOCK,
+    val reader: Boolean = false,
+    val open: Find? = null,
+    /** The keys are up to search in the [open] list, not put away to look at it. */
+    val searching: Boolean = false,
+) {
+    sealed interface Event {
+        /** The switch. */
+        data class Show(val panel: Panel) : Event
+        data class Read(val on: Boolean) : Event
+        /** A list opened, in place of another if need be, or put its keys away or back. */
+        data class Opened(val list: Find, val searching: Boolean) : Event
+        data class Closed(val list: Find) : Event
+    }
+
+    fun on(event: Event): Screen = when (event) {
+        is Event.Show -> copy(panel = event.panel, open = null, searching = false)
+        is Event.Read -> copy(reader = event.on)
+        is Event.Opened -> copy(open = event.list, searching = event.searching)
+        is Event.Closed -> if (open == event.list) copy(open = null, searching = false) else this // another has taken its place
+    }
+
+    /** Whether the keyboard is up, as the panel or for a list. */
+    val keys get() = if (open != null) searching else panel == Panel.KEYBOARD
+
+    /** The row of four, the same in every view. Each button shows what pressing it does now. */
+    fun row(listening: Boolean, next: Panel = panel.other) = listOf(
+        Button.CLIPBOARD,
+        if (reader) Button.POINTER else Button.READER,
+        if (next == Panel.DOCK) Button.DOCK else Button.KEYBOARD,
+        if (listening) Button.STOP else Button.DICTATE,
+    )
+
+    enum class Button(val label: String) {
+        CLIPBOARD("Clipboard"), POINTER("Pointer"), READER("Reader"), DOCK("Dock"), KEYBOARD("Keyboard"),
+        DICTATE("Dictate"), STOP("Stop dictation"),
+    }
+}

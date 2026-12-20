@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.20
+Reader mode has accepted a permanent position. It used to wander off whenever you opened the clipboard, changed views or simply waited a few seconds. Now it stays until you, personally, let it go. Same four buttons, one shared brain, every view. 📖
+
 ## 1.19
 One keyboard, everywhere. The clipboard's private row of buttons has been let go, and the regular team is back in full: four buttons, two rows, same seats. The arrows now walk through your clips and your apps, and the microphone searches both. Humbled and excited for this next chapter. ⌨️
 
