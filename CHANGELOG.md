@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1
+Paste a clip and it goes back to the top of the pile. Recognition matters.
+The clipboard keeps 20 clips or 20 MB, whichever comes first. Copy something bigger and it still copies; we just won't hang it on the wall. 🖼️
+
 ## 1.12
 The clipboard is live: copy something and it walks right in. Your clips are cards now, and Copy, Cut, Paste and Select all sit below the line, so nobody gets mistaken for the help.
 Holding a clip asks before it removes. No more accidental firings. 📋

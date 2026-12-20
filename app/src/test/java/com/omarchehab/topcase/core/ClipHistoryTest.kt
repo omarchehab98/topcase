@@ -28,4 +28,18 @@ class ClipHistoryTest {
         h.add("b"); h.add("a"); assertEquals(3, told); assertEquals(listOf("a", "b"), h.items)
         h.remove("c"); assertEquals(3, told); h.remove("a"); assertEquals(4, told)
     }
+
+    @Test fun `the oldest go when all together are too large`() {
+        val h = ClipHistory(maxBytes = 10)
+        h.add("1234"); h.add("5678"); assertEquals(2, h.items.size)
+        h.add("abc"); assertEquals(listOf("abc", "5678"), h.items)
+        h.add("ééééé"); assertEquals(listOf("ééééé"), h.items) // two bytes each
+    }
+
+    @Test fun `one too large on its own isn't kept, and costs no other its place`() {
+        val h = ClipHistory(maxBytes = 10)
+        h.add("1234"); h.add("12345678901"); h.add("€€€€"); assertEquals(listOf("1234"), h.items)
+        h.add("1234567890"); assertEquals(listOf("1234567890"), h.items)
+        val large = "x".repeat(20_000_001); ClipHistory().run { add("a"); add(large); assertEquals(listOf("a"), items); add(large.drop(1)); assertEquals(1, items.size) }
+    }
 }

@@ -313,6 +313,7 @@ class UiCheck {
         (a.getSystemService("clipboard") as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(null, "From an app")); idle(400); assertTrue(has("From an app"))
         svc.clips.remove("From an app"); svc.takeCopied(); idle(50); assertFalse(has("From an app")) // and stays removed
         press(clip); assertTrue(has("Add an application")); assertEquals(clip, svc.draft.text)
+        val kept = svc.clips.items.size; press("Clipboard"); press("Flight 117, seat 14C"); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertEquals(kept, svc.clips.items.size) // used last, so first
         press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
         press("Clipboard"); shot(root, "$name-clips"); press("Close clipboard"); assertTrue(has("Shift"))

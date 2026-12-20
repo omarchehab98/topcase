@@ -592,7 +592,7 @@ class MainActivity : Activity() {
             { service?.clips?.items.orEmpty() },
             // Copy and cut stay, so the new clip shows; paste goes back.
             onAction = { type(it); if (it == Key.Edit.PASTE) pasted() },
-            onPaste = { type(Key.Text(it)); pasted() },
+            onPaste = { type(Key.Text(it)); pasted(); service?.clips?.add(it) }, // used last, so first
             onHold = ::holdClip,
         )
 
