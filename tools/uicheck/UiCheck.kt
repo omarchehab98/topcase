@@ -389,8 +389,9 @@ class UiCheck {
         all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(50)
         assertEquals("One thought and another one and more", svc.draft.text); heard("and more still"); assertEquals("One thought and another one and more still\n", svc.draft.text)
         // or after a moment without them
-        mic("Dictate"); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
-        assertTrue(all(root).any { it.isShown && it.contentDescription == "Dictate" })
+        // and it goes on listening
+        assertTrue(svc.isListening!!.invoke()); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
+        assertTrue(svc.isListening!!.invoke()); mic("Stop dictation"); idle(2000)
         // what plays is asked to pause while it listens, and no longer
         val audio = Shadows.shadowOf(a.getSystemService(android.media.AudioManager::class.java)); fun asked() = audio.lastAudioFocusRequest?.audioFocusRequest
         fun given() = audio.lastAbandonedAudioFocusRequest
@@ -398,13 +399,33 @@ class UiCheck {
         // silence, as while looking for a field, doesn't end it, and neither does a click: what was said stays, the rest comes after
         hear("buy milk"); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_NO_MATCH); idle(200); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200)
         assertTrue(all(root).any { it.isShown && it.contentDescription == "Stop dictation" }); hear("and call"); svc.onSplit!!.invoke(); assertTrue(svc.isListening!!.invoke())
-        val before = svc.draft.text; svc.changeDraft(com.omarchehab.topcase.core.TextEdit("")); hear("and call Sam"); assertEquals("buy milk and call", before); assertEquals("Sam", svc.draft.text); heard("and call Sam today"); assertEquals("Sam today", svc.draft.text)
+        val before = svc.draft.text; svc.changeDraft(com.omarchehab.topcase.core.TextEdit("")); hear("and call Sam"); idle(800); assertEquals("buy milk and call", before); assertEquals("Sam", svc.draft.text); heard("and call Sam today"); assertEquals("Sam today", svc.draft.text)
         hear("at noon"); assertEquals("Sam today at noon", svc.draft.text)
         // nobody there for long
         idle(61_000); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200); assertTrue(all(root).any { it.isShown && it.contentDescription == "Dictate" }); assertTrue(asked() === given()); assertEquals("Sam today at noon", svc.draft.text)
         // just after a click, words wait for the field
         mic("Dictate"); TopcaseService::class.java.getDeclaredMethod("holdWords", Long::class.java).apply { isAccessible = true }.invoke(svc, 400L); svc.clearDraft()
         hear("one"); hear("one two"); svc.onSplit!!.invoke(); hear("one two three"); assertEquals("", svc.draft.text); idle(500); assertEquals("one two three", svc.draft.text)
+        // typing doesn't end it: what was said stays, and what is said meanwhile comes after what is typed, whole
+        fun key(s: String) { all(root).first { it.isShown && it is KeyButton && (it.contentDescription == s || it.text.toString().equals(s, true)) }.performClick(); idle(20) }
+        idle(800); svc.clearDraft(); heard("one two three"); svc.clearDraft(); hear("call"); key("Space"); key("m"); hear("call them"); key("e"); hear("call them now"); assertEquals("call me", svc.draft.text)
+        assertTrue(svc.isListening!!.invoke()); idle(800); assertEquals("call me them now", svc.draft.text)
+        key("Backspace"); heard("call them now please"); idle(800); assertEquals("call me them no please", svc.draft.text)
+        // Enter right after a typed letter has what was said meanwhile before it, and a letter right after Enter comes after it
+        key("x"); hear("yes"); key("Enter"); key("y"); assertEquals("call me them no pleasex yes\ny", svc.draft.text); assertTrue(svc.isListening!!.invoke())
+        // into a search and out again
+        val list = all(root).filterIsInstance<AppList>().single(); idle(800); list.open(); idle(900); hear("app"); list.type('s'); assertTrue(svc.isListening!!.invoke()); hear("app store"); assertTrue(list.isOpen)
+        list.close(); idle(900); assertTrue(svc.isListening!!.invoke()); val kept = svc.draft.text; hear("app store bye"); assertEquals("$kept bye", svc.draft.text)
+        // clicks on the monitor, of either kind, and a drag
+        fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
+        val sent = mutableListOf<String>(); val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, m, _ -> sent += m.name; null } as com.omarchehab.topcase.core.InputSink
+        val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); field("targetDisplayId").setInt(svc, 3)
+        field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val perform = TopcaseService::class.java.declaredMethods.first { it.name == "perform" }.apply { isAccessible = true }
+        for (acts in with(com.omarchehab.topcase.core.GestureAction.LeftClick) { listOf(listOf(this), listOf(com.omarchehab.topcase.core.GestureAction.RightClick), listOf(com.omarchehab.topcase.core.GestureAction.DragStart, com.omarchehab.topcase.core.GestureAction.DragEnd), listOf(this, this)) }) {
+            perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.isListening!!.invoke()); idle(3500); assertTrue("$acts", svc.isListening!!.invoke())
+        }
+        assertTrue(sent.contains("button")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
+        mic("Stop dictation"); idle(2000); assertFalse(svc.isListening!!.invoke())
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)

@@ -77,6 +77,7 @@ class Dictation(
 
     /** What is said from here on goes elsewhere. Listening goes on, so nothing is missed. */
     fun split() {
+        hurry()
         onWords("", true)
         utterance.split()
     }
@@ -99,12 +100,20 @@ class Dictation(
         listen(false)
     }
 
-    /** Stop, and do [next] once the last words have arrived. */
+    /** Do [next] once the words said so far have arrived, and go on listening. */
     fun finish(next: () -> Unit) {
-        if (!active || then != null) { cancel(); return next() }
+        hurry()
+        if (!active) return next()
         then = next
-        stop()
+        if (stopping) return
+        stopping = true
+        again = true
+        recognizer?.stopListening()
+        main.postDelayed(late, LATE_MS)
     }
+
+    /** Something else is done already, so what waits for the last words waits no longer. */
+    fun hurry() { if (then != null) late.run() }
 
     private val late = Runnable { onWords("", true); ended() }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.40
+Dictation learned to multitask. Type, backspace, click, open a search or press Enter, and it keeps listening. It stops when you say so, after a minute of silence, or when something really goes wrong. 🎙️
+
 ## 1.39
 Three fingers up, and every app you have open spreads out to be seen, even the ones hiding in the back. Tap one and it comes forward. Three fingers down, and nothing happened here. 🪟
 

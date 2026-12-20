@@ -85,7 +85,7 @@ class TopcaseService : AccessibilityService() {
     private lateinit var displayManager: DisplayManager
     private val main = Handler(Looper.getMainLooper())
 
-    /** Called when the user types, which ends a dictation in progress. */
+    /** Called when the user types while the last words after a dictation are still to come. */
     var onManualInput: (() -> Unit)? = null
 
     /** Words may still come in. */
@@ -465,7 +465,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Windows are moving, so the last click no longer says where to type. The focus does. */
     private fun leaveClickedField() {
-        splitOrEnd()
+        manualInput()
         leaveDraft()
         dropProof()
         lastDesktopTouchMs = SystemClock.uptimeMillis()
@@ -536,7 +536,7 @@ class TopcaseService : AccessibilityService() {
         edit = TextEdit(text, if (n.isFocused && n.textSelectionEnd in 0..text.length) n.textSelectionEnd else text.length)
     }
 
-    // What is said just after a click waits until the field clicked is there to take it.
+    // What is said just after a click waits until the field clicked is there to take it, and while typing, until that pauses.
     private val heldWords = ArrayList<Pair<String, Boolean>>()
     private var holdUntilMs = 0L
     private val releaseWords = Runnable {
@@ -550,9 +550,15 @@ class TopcaseService : AccessibilityService() {
         main.postDelayed(releaseWords, ms + 1) // after the field has been settled on
     }
 
+    /** Writes what has been said by now, ahead of what comes next. */
+    fun settleWords() {
+        main.removeCallbacks(releaseWords)
+        releaseWords.run()
+    }
+
     /** Write the recognizer's current guess for this utterance, replacing its previous guess. */
     fun dictate(words: String, final: Boolean) {
-        if (SystemClock.uptimeMillis() < holdUntilMs) {
+        if (holdUntilMs != 0L) {
             if (words.isBlank() && !final) return
             if (words.isNotBlank() && heldWords.lastOrNull()?.second == false) heldWords.removeAt(heldWords.size - 1)
             heldWords += words to final
@@ -651,6 +657,7 @@ class TopcaseService : AccessibilityService() {
 
     /** The person edited it on the phone. */
     fun changeDraft(next: TextEdit) {
+        if (next.text != draft.text) manualInput()
         draft.change(next)
         onDraft?.invoke()
     }
@@ -693,7 +700,7 @@ class TopcaseService : AccessibilityService() {
         }
         // Insert at the caret the click placed; an unfocused field has none, so that appends.
         if (n != null) { if (n.isFocused) stale = true else syncBuffer() }
-        splitOrEnd()
+        manualInput()
         if (deliver(n)) clearDraft() else stopDelivery()
     }
 
@@ -710,10 +717,15 @@ class TopcaseService : AccessibilityService() {
         return write(n, edit.insert(draft.between(edit.text.take(edit.start), edit.text.drop(edit.end))))
     }
 
-    /** What was said is done with. What is still being said goes to what comes now. */
-    private fun splitOrEnd() { if (isListening?.invoke() == true) onSplit?.invoke() else manualInput() }
-
+    /** What was said stays as it is. Listening goes on, and what is said from here on comes after what is done now. */
     private fun manualInput() {
+        if (isListening?.invoke() == true) {
+            if (holdUntilMs == 0L) onSplit?.invoke() // else nothing has been written since the last time
+            span = null
+            spoken = null
+            draft.endUtterance()
+            return holdWords(maxOf(TYPING_MS, holdUntilMs - SystemClock.uptimeMillis()))
+        }
         main.removeCallbacks(releaseWords); heldWords.clear(); holdUntilMs = 0
         span = null
         spoken = null
@@ -1298,6 +1310,7 @@ class TopcaseService : AccessibilityService() {
         private const val CONNECT_MS = 250L
         private const val DRAG_MS = 10_000L // or until it ends
         private const val FIELD_MS = 400L
+        private const val TYPING_MS = 700L // longer than between two keys, so that no word lands inside another
         private const val LOOK_MS = 200L
         private const val OPENS_MS = 3000L
         private const val OPENS_LOOK_MS = 100L

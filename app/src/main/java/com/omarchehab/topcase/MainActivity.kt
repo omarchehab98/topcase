@@ -357,7 +357,7 @@ class MainActivity : Activity() {
         if (!f.isOpen) giveBack()
         dockPanel.menu.close()
         val was = finder
-        if (was !== f || !f.isOpen) endDictation() // what is said next is for somewhere else
+        if (was !== f || !f.isOpen) turnDictation()
         on(if (f.isOpen) Screen.Event.Opened(kind(f), f.typing) else Screen.Event.Closed(kind(f)))
         if (was !== f) was?.close()
         word = null; disarm()
@@ -482,12 +482,14 @@ class MainActivity : Activity() {
         for (f in finders()) f.listening = listening
     }
 
-    /** Keeps what was written so far. */
-    private fun endDictation() {
+    /** Keeps what was written so far. What is said next goes wherever the keys do then. */
+    private fun turnDictation() {
         if (!dictation.active) return
-        dictation.cancel()
+        splitOrEnd()
         service?.dictate("", final = true)
     }
+
+    private fun splitOrEnd() = if (dictation.listening) dictation.split() else dictation.cancel()
 
     private fun toggleDictation() = if (listening) dictation.stop() else startDictation()
 
@@ -613,6 +615,7 @@ class MainActivity : Activity() {
             if (key !is Key.Press || !key.repeat) openAccessibilitySettings()
             return
         }
+        dictation.hurry() // an Enter that waits goes first
         if (returning && !svc.draft.inUse) { held += key; return }
         val act = svc.actFor(key)
         val done = act != KeyAct.DRAFT && svc.act(act, key)
@@ -716,7 +719,7 @@ class MainActivity : Activity() {
         if (mods.isEmpty() && keyCode == AndroidKey.DEL && repeats > WORDS_AFTER && service?.inProse == true) {
             if (repeats % WORD_EVERY == 0) type(Key.Press(keyCode, setOf(Modifier.CTRL), repeat))
         } else if (keyCode == AndroidKey.ENTER && dictation.active) {
-            if (!repeat) dictation.finish { type(Key.Press(keyCode, mods)) } // what was said goes along
+            if (!repeat) dictation.finish { service?.settleWords(); type(Key.Press(keyCode, mods)) } // what was said goes along
         } else type(Key.Press(keyCode, mods, repeat))
         if (!repeat && (keyCode == AndroidKey.DEL || draftInUse)) autoShift()
         if (keyCode == AndroidKey.ENTER) { backToLetters(); handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) } // sending empties the field
@@ -1129,7 +1132,7 @@ class MainActivity : Activity() {
     private fun finders() = listOf(dockPanel.appList, clipList)
 
     private fun connect(f: Finder) {
-        f.onEdit = { dictation.cancel() }
+        f.onEdit = { splitOrEnd() }
         f.field.copy = { service?.copy(it) }
         f.field.copied = { service?.copied() }
         f.field.onTouch = { selecting = true; borrowFocus() }
