@@ -20,6 +20,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.textclassifier.TextClassifier
 import android.widget.EditText
 import android.widget.ImageButton
@@ -159,6 +160,12 @@ abstract class TextBox(context: Context, icon: Int, private val name: String, pr
             })
             ready = true
         }
+
+        /**
+         * Topcase writes here itself, from its own keys and from a real keyboard's alike. Without a connection the system
+         * keyboard has nothing to attach to, so it puts none of its buttons over the trackpad.
+         */
+        override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? = null
 
         private fun report() {
             if (ready && !showing && selectionStart >= 0) onChange(TextEdit(text.toString(), selectionStart, selectionEnd))

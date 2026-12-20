@@ -25,6 +25,7 @@ import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -66,6 +67,7 @@ import com.omarchehab.topcase.core.Gear
 import com.omarchehab.topcase.core.Panel
 import com.omarchehab.topcase.core.LongPressSymbols
 import com.omarchehab.topcase.core.Modifier
+import com.omarchehab.topcase.core.RealKey
 import com.omarchehab.topcase.core.Screen
 import com.omarchehab.topcase.core.ShiftState
 import com.omarchehab.topcase.core.TextEdit
@@ -716,6 +718,37 @@ class MainActivity : Activity() {
         if (!repeat && (keyCode == AndroidKey.DEL || draftInUse)) autoShift()
         if (keyCode == AndroidKey.ENTER) { backToLetters(); handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) } // sending empties the field
         else autoShiftSoon()
+    }
+
+    /**
+     * A real keyboard's keys go to the window with input focus. Before anything was clicked on the monitor, or over a list, that
+     * is this one, and they do what Topcase's own do.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val key = if (event.device?.isExternal != true || event.isMetaPressed || menu.isOpen || dockPanel.menu.isOpen) null else {
+            val modifiers = buildSet {
+                if (event.isCtrlPressed) add(Modifier.CTRL)
+                if (event.isAltPressed) add(Modifier.ALT)
+                if (event.isShiftPressed) add(Modifier.SHIFT)
+            }
+            RealKey.of(event.keyCode, event.unicodeChar, event.getUnicodeChar(0), modifiers, event.repeatCount > 0)
+        } ?: return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) onRealKey(key)
+        return true
+    }
+
+    private fun onRealKey(key: Key) {
+        finder?.let { f ->
+            when (key) {
+                is Key.Text -> { f.type(); return key.text.forEach(f::type) } // typing searches
+                is Key.Press -> return f.press(key.code, key.repeat).let {}
+                is Key.Shortcut -> if (f.shortcut(key)) return
+                is Key.Caret -> Unit
+            }
+        }
+        if (key is Key.Press && key.code == AndroidKey.ENTER && dictation.active) { if (!key.repeat) dictation.press(key) }
+        else type(key)
+        word = null
     }
 
     private fun enterAgain() { linger(::enterAgain); type(Key.Press(AndroidKey.ENTER, emptySet())) }

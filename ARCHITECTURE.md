@@ -38,6 +38,7 @@ com.omarchehab.topcase
 │   ├── KeyMapper.kt          character/modifier mapping helpers
 │   ├── KeyPicker.kt          which key a touch meant; WordOdds.kt and LetterOdds.kt have the odds
 │   ├── KeyRoute.kt           what each key does: in a field, in the draft, or on the monitor without either
+│   ├── RealKey.kt            a real keyboard's key, as the same key on Topcase's
 │   ├── Draft.kt              text waiting on the phone for a field
 │   ├── ShiftState.kt         shift, caps lock and automatic capitals
 │   ├── WindowPicker.kt       which window on the monitor the Dock moves
@@ -91,7 +92,8 @@ com.omarchehab.topcase
 
 Everything in `core/` is framework-free, so `./gradlew testDebugUnitTest` exercises the gesture
 recognition, pointer math and pipeline routing with plain JUnit — no emulator, no
-Robolectric. `tools/uicheck/run.sh` draws and taps through the screens separately.
+Robolectric. `tools/uicheck/run.sh` draws and taps through the screens separately, and `tools/e2e` runs Topcase on an
+emulator with a monitor, a Bluetooth keyboard and a mouse.
 
 ## Data flow
 
@@ -156,7 +158,13 @@ One window across all displays has input focus, and keys go to it. When a click 
 to the desktop, `MainActivity` sets `FLAG_NOT_FOCUSABLE` on itself so trackpad touches don't take focus
 back. The flag is cleared when the activity pauses, the display goes away, or phone
 system UI takes focus or a finger touches the draft, since key events sent to an app with no focusable window cause an ANR. While Topcase is
-open, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`; leaving sets it back to `AUTO`.
+open, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`; leaving sets it back to `AUTO`. Not beside a real keyboard
+(`Gear`): its keys pass through the system keyboard on their way to a field, and one that may not show itself keeps all
+but Escape. Android leaves it down beside a real keyboard anyway. Topcase's own text fields offer it no input connection,
+so it puts none of its buttons over the trackpad.
+
+A real keyboard's keys go to the window with input focus. While that is Topcase's, before a click on the monitor or over
+a list, `MainActivity.dispatchKeyEvent` hands them to `RealKey`, and they do what Topcase's own keys do.
 
 Topcase takes focus back for a while to see what was copied, over a whole-screen list (only a window with focus gets Android's
 "back") and after it was away. Setting the flag again isn't enough to return it: the phone stays the display in use until something

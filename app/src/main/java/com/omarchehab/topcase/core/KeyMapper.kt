@@ -13,7 +13,7 @@ object AndroidKey {
     const val COMMA = 55; const val PERIOD = 56; const val MINUS = 69; const val SLASH = 76
 
     const val ESCAPE = 111; const val MOVE_HOME = 122; const val MOVE_END = 123
-    const val PAGE_UP = 92; const val PAGE_DOWN = 93
+    const val PAGE_UP = 92; const val PAGE_DOWN = 93; const val FORWARD_DEL = 112
 
     // With the bit for the left key, as a keyboard sends it: a terminal looks for that one.
     const val META_SHIFT_ON = 0x1 or 0x40

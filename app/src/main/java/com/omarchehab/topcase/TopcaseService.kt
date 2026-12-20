@@ -557,11 +557,19 @@ class TopcaseService : AccessibilityService() {
             .any { it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.isFocused }
 
     /**
-     * Keep the system keyboard (Gboard) off every display, or hand control back to Android, which
-     * then re-shows it if a focused field still wants it. Android resets this if the service stops.
+     * Keep the system keyboard (Gboard) off every display, unless what lies beside the phone needs it, or hand control
+     * back to Android, which then re-shows it if a focused field still wants it. Android resets this if the service stops.
      */
     fun setSystemKeyboardHidden(hidden: Boolean) {
-        softKeyboardController.setShowMode(if (hidden) SHOW_MODE_HIDDEN else SHOW_MODE_AUTO)
+        hidesSystemKeyboard = hidden
+        applySystemKeyboard(lookAtDevices())
+    }
+
+    private var hidesSystemKeyboard = false
+
+    private fun applySystemKeyboard(beside: Gear) {
+        val mode = if (hidesSystemKeyboard && beside.hidesSystemKeyboard) SHOW_MODE_HIDDEN else SHOW_MODE_AUTO
+        if (softKeyboardController.showMode != mode) softKeyboardController.setShowMode(mode)
     }
 
     // ---- keyboard (accessibility edits on the focused desktop field) ----
@@ -1403,23 +1411,26 @@ class TopcaseService : AccessibilityService() {
 
     /** A receiver comes as several devices, one after the other. */
     private fun gearSoon() {
+        applySystemKeyboard(lookAtDevices()) // at once: a keyboard that dozed off comes back with a key already pressed
         main.removeCallbacks(lookAtGear)
         main.postDelayed(lookAtGear, GEAR_MS)
     }
 
     private fun seeGear() {
-        val now = Gear.of(inputs.inputDeviceIds.toList().mapNotNull(inputs::getInputDevice).map {
-            Gear.Device(
-                external = it.isExternal,
-                letters = it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC,
-                points = it.supportsSource(InputDevice.SOURCE_MOUSE) || it.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE),
-            )
-        })
+        val now = lookAtDevices()
         if (now == gear) return
         gear = now
         overlay.stays = now.pointerStays
         notifyState()
     }
+
+    private fun lookAtDevices() = Gear.of(inputs.inputDeviceIds.toList().mapNotNull(inputs::getInputDevice).map {
+        Gear.Device(
+            external = it.isExternal,
+            letters = it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC,
+            points = it.supportsSource(InputDevice.SOURCE_MOUSE) || it.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE),
+        )
+    })
 
     private fun currentState() = State(monitor, gear)
 

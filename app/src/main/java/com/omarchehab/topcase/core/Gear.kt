@@ -12,11 +12,16 @@ enum class Gear(
     val pointerStays: Boolean,
     /** Somebody may click on the monitor without Topcase: a field there that gets the keys by itself was chosen. */
     val clicks: Boolean,
+    /**
+     * The system keyboard is kept away while Topcase is open. Not beside a real keyboard: its keys pass through the system
+     * keyboard on their way to a field, and one that may not show itself keeps them. Android leaves it down then anyway.
+     */
+    val hidesSystemKeyboard: Boolean,
 ) {
-    NONE(panel = null, pointerStays = true, clicks = false),
-    KEYBOARD(panel = Panel.DOCK, pointerStays = true, clicks = false),
-    MOUSE(panel = null, pointerStays = false, clicks = true),
-    BOTH(panel = Panel.DOCK, pointerStays = false, clicks = true);
+    NONE(panel = null, pointerStays = true, clicks = false, hidesSystemKeyboard = true),
+    KEYBOARD(panel = Panel.DOCK, pointerStays = true, clicks = false, hidesSystemKeyboard = false),
+    MOUSE(panel = null, pointerStays = false, clicks = true, hidesSystemKeyboard = true),
+    BOTH(panel = Panel.DOCK, pointerStays = false, clicks = true, hidesSystemKeyboard = false);
 
     /** An input device, as far as it matters here. */
     data class Device(val external: Boolean, val letters: Boolean, val points: Boolean)

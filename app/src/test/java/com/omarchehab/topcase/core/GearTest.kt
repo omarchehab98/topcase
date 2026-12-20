@@ -18,4 +18,8 @@ class GearTest {
         assertEquals(Gear.BOTH, Gear.of(listOf(phone, mouse, keyboard)))
         assertEquals("a keyboard with a trackpad", Gear.BOTH, Gear.of(listOf(Device(external = true, letters = true, points = true))))
     }
+
+    @Test fun `the system keyboard is there for real keys to pass through, and for nothing else`() {
+        assertEquals(listOf(Gear.KEYBOARD, Gear.BOTH), Gear.entries.filterNot { it.hidesSystemKeyboard })
+    }
 }

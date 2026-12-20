@@ -68,6 +68,13 @@ Check this first for anything new that covers it.
 **Work in a terminal.** Control, Alt, Tab, arrows.
 - Alt with a letter arrives as from a real keyboard.
 
+**Bring a keyboard.** A real one on Bluetooth, the phone as trackpad, and sometimes a mouse.
+- Its keys reach the field that was clicked, by the trackpad or by a mouse, Escape included. They once got only Escape there.
+- Typed before any click, letters go to the draft, and Escape stays on the monitor rather than leaving Topcase.
+- Android's own keyboard stays down. Its small button for a real keyboard may show, on the phone or the monitor. *Where, to confirm on a phone.*
+- A key in the half second after the click that takes the draft may land before it.
+- `tools/e2e/desk.py check` plays all of this on an emulator.
+
 **Watch, then go on.** Scroll a feed, open something, come back.
 - Nothing the hand does on the trackpad leads out of the app by itself. One did, in a web feed; it hasn't happened again and its cause isn't known.
 
