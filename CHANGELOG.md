@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.57
+Big news for keyboards that live in the real world. Bring one over Bluetooth and it types where you clicked, not just Escape. Type before you click and your words wait in the draft. ⌨️
+
 ## 1.56
 Before you hand over the keys, we talk. Topcase now tells you what it does, what it can see and what it keeps, and waits for a yes. It also stops looking at your windows the moment you leave. Healthy boundaries, finally in writing. 🤝
 
