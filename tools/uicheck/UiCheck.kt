@@ -61,7 +61,7 @@ class UiCheck {
         val svc = Robolectric.buildService(TopcaseService::class.java).get(); val shadow = Shadows.shadowOf(svc); var cancelled = 0
         val sink = AccessibilityInputSink(svc, PointerOverlay(svc)) { cancelled++ }; sink.setDisplayBounds(2560f, 1902f, 1.6f)
         fun ends(i: Int) = shadow.gesturesDispatched[i].description().getStroke(0).path.let { PathMeasure(it, false) }.let { m -> listOf(0f, m.length).map { d -> FloatArray(2).also { p -> m.getPosTan(d, p, null) }.toList() } }
-        sink.button(3, 1712.9f, 914.8f, true, true)
+        sink.grab(3, 1712.9f, 914.8f)
         for (i in 1..40) { sink.movePointer(3, 1712.9f - i * 0.3f, 914.8f + i * 0.1f); shadow.gesturesDispatched.last().let { it.callback()!!.onCompleted(it.description()) } }
         val n = shadow.gesturesDispatched.size; assertTrue(n > 40)
         for (i in 1 until n) {
@@ -72,11 +72,23 @@ class UiCheck {
         shadow.gesturesDispatched.last().let { it.callback()!!.onCancelled(it.description()) }; assertEquals(1, cancelled)
         // taken away by Android, it goes on from there, or clicks nothing
         val last = ends(n - 1)[1]; sink.movePointer(3, 1690f, 920f); assertEquals(n + 1, shadow.gesturesDispatched.size); assertEquals(last[0], ends(n)[0][0], 2f)
-        shadow.gesturesDispatched.last().let { it.callback()!!.onCancelled(it.description()) }; sink.button(3, 1690f, 920f, true, false); assertEquals(n + 1, shadow.gesturesDispatched.size)
+        shadow.gesturesDispatched.last().let { it.callback()!!.onCancelled(it.description()) }; sink.drop(1690f, 920f); assertEquals(n + 1, shadow.gesturesDispatched.size)
         // the monitor goes in the middle of one: what is still to be heard of it is nothing to the next monitor, where a tap is a tap
-        sink.button(3, 100f, 100f, true, true); sink.movePointer(3, 110f, 100f); val gone = shadow.gesturesDispatched.last(); sink.reset()
+        sink.grab(3, 100f, 100f); sink.movePointer(3, 110f, 100f); val gone = shadow.gesturesDispatched.last(); sink.reset()
         gone.callback()!!.onCompleted(gone.description()); gone.callback()!!.onCancelled(gone.description()); assertEquals(n + 2, shadow.gesturesDispatched.size); assertEquals(2, cancelled)
-        sink.button(4, 50f, 50f, true, true); sink.button(4, 50f, 50f, true, false); assertEquals(n + 3, shadow.gesturesDispatched.size); assertFalse(shadow.gesturesDispatched.last().description().getStroke(0).willContinue())
+        sink.grab(4, 50f, 50f); sink.drop(50f, 50f); assertEquals(n + 3, shadow.gesturesDispatched.size); assertFalse(shadow.gesturesDispatched.last().description().getStroke(0).willContinue())
+    }
+    /** A click right after a drop comes when that is over, and what ended without having begun touches nothing. */
+    @Test fun aDropIsNotCutShort() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get(); val shadow = Shadows.shadowOf(svc); val sent = shadow.gesturesDispatched
+        val sink = AccessibilityInputSink(svc, PointerOverlay(svc)); sink.setDisplayBounds(2560f, 1902f, 1.6f)
+        fun done(i: Int = sent.size - 1) = sent[i].let { it.callback()!!.onCompleted(it.description()) }
+        fun ms(i: Int) = sent[i].description().getStroke(0).duration
+        sink.drop(50f, 50f); sink.scrollEnd(); assertEquals(0, sent.size); assertFalse(sink.busy)
+        sink.grab(3, 100f, 100f); assertEquals(0, sent.size); sink.movePointer(3, 300f, 100f); done(); sink.drop(300f, 100f); sink.click(3, 300f, 100f, true); sink.scroll(3, 300f, 100f, 0f, 90f)
+        assertEquals("held, and on its way", 2, sent.size); done(); assertEquals("the lift", 3, sent.size); assertFalse(sent[2].description().getStroke(0).willContinue()); done(2); assertEquals("the click, and nothing in its way", 4, sent.size); assertEquals(40L, ms(3))
+        // a right click is busy until it is over, and an answer to what is long gone changes nothing
+        sink.reset(); val n = sent.size; sink.click(3, 5f, 5f, false); assertTrue(sink.busy); done(0); done(2); assertTrue(sink.busy); done(n); assertFalse(sink.busy)
     }
     /** Android 16's title bar: two parts offer the same three actions, do them, and answer false. */
     @Test fun windowButtonsActOnce() {
@@ -503,7 +515,7 @@ class UiCheck {
         for (acts in with(com.omarchehab.topcase.core.GestureAction.LeftClick) { listOf(listOf(this), listOf(com.omarchehab.topcase.core.GestureAction.RightClick), listOf(com.omarchehab.topcase.core.GestureAction.DragStart, com.omarchehab.topcase.core.GestureAction.DragEnd), listOf(this, this)) }) {
             perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.dictation!!.listening); idle(3500); assertTrue("$acts", svc.dictation!!.listening)
         }
-        assertTrue(sent.contains("button")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
+        assertTrue(sent.contains("click") && sent.contains("grab") && sent.contains("drop")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
         // what was heard while typing isn't lost by stopping and typing on
         val mine = svc.draft.text; svc.clearDraft(); svc.useDraft(); idle(800); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); idle(900)
         key("x"); hear("${"app store bye for now"} yes"); mic("Stop dictation"); key("y"); idle(2500); assertTrue(svc.draft.text, svc.draft.text.equals("xy yes", true))

@@ -13,9 +13,9 @@ class InputPipelineTest {
         override fun movePointer(displayId: Int, x: Float, y: Float) {
             calls += Call("movePointer", listOf(displayId, x, y))
         }
-        override fun button(displayId: Int, x: Float, y: Float, primary: Boolean, down: Boolean) {
-            calls += Call("button", listOf(displayId, x, y, primary, down))
-        }
+        override fun click(displayId: Int, x: Float, y: Float, primary: Boolean) { calls += Call("click", listOf(displayId, x, y, primary)) }
+        override fun grab(displayId: Int, x: Float, y: Float) { calls += Call("grab", listOf(displayId, x, y)) }
+        override fun drop(x: Float, y: Float) { calls += Call("drop", listOf(x, y)) }
         override fun catchScroll(displayId: Int, x: Float, y: Float) { calls += Call("catch", emptyList()) }
         override fun scrollEnd() { calls += Call("scrollEnd", emptyList()) }
         override fun flick(displayId: Int, x: Float, y: Float, speed: Float) {
@@ -38,11 +38,11 @@ class InputPipelineTest {
         assertEquals(1, sink.calls.count { it.name == "movePointer" })
     }
 
-    @Test fun leftClickIsButtonDownThenUp() {
+    @Test fun `a tap is one click, and a drag is held from its start to its end`() {
         val (pipeline, sink) = build()
         pipeline.dispatch(2, GestureAction.LeftClick, 0)
-        val downs = sink.calls.filter { it.name == "button" }.map { it.args[4] }
-        assertEquals(listOf(true, false), downs)
+        for (a in listOf(GestureAction.DragStart, GestureAction.DragMove(5f, 0f), GestureAction.DragEnd)) pipeline.dispatch(2, a, 10)
+        assertEquals(listOf("click", "grab", "movePointer", "drop"), sink.calls.map { it.name })
     }
 
     @Test fun flingForwards() {
@@ -59,12 +59,12 @@ class InputPipelineTest {
         pipeline.dispatch(2, GestureAction.Catch, 1800)
         pipeline.dispatch(2, GestureAction.RightClick, 1900)
         assertEquals(1, sink.calls.count { it.name == "catch" })
-        assertEquals(0, sink.calls.count { it.name == "button" })
+        assertEquals(0, sink.calls.count { it.name == "click" })
         // At rest, the same tap is a right click.
         pipeline.dispatch(2, GestureAction.Catch, 2500)
         pipeline.dispatch(2, GestureAction.RightClick, 2600)
         assertEquals(1, sink.calls.count { it.name == "catch" })
-        assertEquals(2, sink.calls.count { it.name == "button" })
+        assertEquals(1, sink.calls.count { it.name == "click" })
     }
 
     @Test fun `after a click or a drag, or in another app, nothing coasts and two fingers click`() {
@@ -75,7 +75,7 @@ class InputPipelineTest {
             pipeline.end()
             pipeline.dispatch(2, GestureAction.Catch, 100)
             pipeline.dispatch(2, GestureAction.RightClick, 110)
-            assertEquals(1, sink.calls.count { it.name == "button" && it.args[3] == false && it.args[4] == false })
+            assertEquals(1, sink.calls.count { it.name == "click" && it.args[3] == false })
         }
     }
 
@@ -85,10 +85,10 @@ class InputPipelineTest {
         pipeline.dispatch(2, GestureAction.Catch, 1500)
         assertTrue(pipeline.caught)
         pipeline.dispatch(2, GestureAction.LeftClick, 1560)
-        assertEquals(0, sink.calls.count { it.name == "button" }); assertEquals("scrollEnd", sink.calls.last().name)
+        assertEquals(0, sink.calls.count { it.name == "click" }); assertEquals("scrollEnd", sink.calls.last().name)
         pipeline.dispatch(2, GestureAction.Catch, 2000)
         pipeline.dispatch(2, GestureAction.LeftClick, 2060)
-        assertEquals(2, sink.calls.count { it.name == "button" })
+        assertEquals(1, sink.calls.count { it.name == "click" })
     }
 
     @Test fun `scrolls where it is told to, and clicks at the pointer`() {

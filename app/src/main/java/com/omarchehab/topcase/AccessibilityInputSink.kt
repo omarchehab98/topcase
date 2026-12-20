@@ -5,9 +5,11 @@ import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.graphics.Path
 import android.util.Log
+import com.omarchehab.topcase.core.Drag
 import com.omarchehab.topcase.core.InputSink
+import com.omarchehab.topcase.core.OneTouch
+import com.omarchehab.topcase.core.Point
 import com.omarchehab.topcase.core.ScrollTouch
-import kotlin.math.roundToInt
 
 /**
  * Drives the monitor: pointer movement repositions the drawn [PointerOverlay];
@@ -33,23 +35,14 @@ class AccessibilityInputSink(
     private var boundsW = Float.MAX_VALUE
     private var boundsH = Float.MAX_VALUE
 
-    private var pressing = false
-    private var lost = false // Android took the held touch away
-    private var startX = 0f
-    private var startY = 0f
+    /** Whatever touches the monitor does it through [send], so nothing is in doubt about whose touch it is. */
+    private val one = OneTouch()
+    val busy get() = one.busy
 
-    // Live drag state.
-    private var dragging = false
-    private var era = 0                // a piece from before the monitor went says nothing about the next one
-    private var dragInFlight = false
-    private var dragEnd = false        // release requested; the next segment lifts the touch
-    private var closing = false        // a willContinue=false (lifting) segment has been dispatched
+    private var drag: Drag = Drag.Off
     private var dragDisplayId = INVALID
-    private var dragStroke: StrokeDescription? = null
-    private var dragLastX = 0f         // where the current stroke ends (start of the next)
-    private var dragLastY = 0f
-    private var dragToX = 0f           // latest finger position to continue toward
-    private var dragToY = 0f
+    private var held: StrokeDescription? = null // to be continued
+    private var afterDrop: (() -> Unit)? = null
 
     // Scroll state.
     private val scroll = ScrollTouch()
@@ -68,101 +61,47 @@ class AccessibilityInputSink(
 
     override fun movePointer(displayId: Int, x: Float, y: Float) {
         overlay.moveTo(x, y)
-        // While a primary press is held, pointer movement means a drag (the pipeline only calls
-        // movePointer during a press for DragMove) — so start the drag on the first move, then follow.
-        if (pressing) {
-            if (!dragging) beginDrag(dragDisplayId, startX, startY)
-            dragToX = x; dragToY = y
-            if (!dragInFlight) advanceDrag()
-        }
+        drag(Drag.Event.To(clamp(x, y)))
     }
 
-    override fun button(displayId: Int, x: Float, y: Float, primary: Boolean, down: Boolean) {
+    override fun click(displayId: Int, x: Float, y: Float, primary: Boolean) {
         overlay.moveTo(x, y)
-        if (primary) {
-            if (down) {
-                pressing = true; lost = false; startX = x; startY = y; dragDisplayId = displayId
-            } else {
-                pressing = false
-                if (dragging) {
-                    dragToX = x; dragToY = y; dragEnd = true
-                    if (!dragInFlight) advanceDrag()
-                } else if (!lost) {
-                    dispatchStroke(displayId, x, y, x, y, TAP_MS) // press with no movement = a click
-                }
-            }
-        } else if (!down) {
-            dispatchStroke(displayId, x, y, x, y, LONG_PRESS_MS) // right-click = long-press
-        }
+        val at = clamp(x, y)
+        settled { send(displayId, stroke(at, Point(at.x + 1, at.y + 1), if (primary) TAP_MS else LONG_PRESS_MS)) {} }
     }
 
     // ---- live drag (continued gesture strokes) ----
 
-    private fun beginDrag(displayId: Int, x: Float, y: Float) {
-        dragging = true; dragEnd = false; closing = false
-        dragLastX = x; dragLastY = y; dragToX = x; dragToY = y
-        // The initial stroke presses down and must be non-degenerate; it stays down (willContinue).
-        val path = Path().apply { moveTo(clampX(x), clampY(y)); lineTo(clampX(x) + 1f, clampY(y) + 1f) }
-        dragLastX = clampX(x) + 1f; dragLastY = clampY(y) + 1f
-        dispatchDrag(displayId, StrokeDescription(path, 0L, DRAG_SEG_MS, true))
-    }
+    override fun grab(displayId: Int, x: Float, y: Float) { dragDisplayId = displayId; drag(Drag.Event.Grab(clamp(x, y))) }
 
-    private fun advanceDrag() {
-        val prev = dragStroke ?: return
-        val willContinue = !dragEnd
-        if (!willContinue) closing = true
-        // In whole px: while the finger crept along by fractions of one, a divider kept jumping back to where the
-        // drag began. Holding still never did that.
-        val endX = clampX(dragToX.roundToInt().toFloat()); val endY = clampY(dragToY.roundToInt().toFloat())
-        // A continuation must start exactly where the previous stroke ended. If the finger hasn't
-        // moved, nudge the endpoint by 1px so the path is non-degenerate, and remember that endpoint.
-        val degenerate = endX == dragLastX && endY == dragLastY
-        val tx = if (degenerate) endX + 1f else endX
-        val ty = if (degenerate) endY else endY
-        val path = Path().apply { moveTo(dragLastX, dragLastY); lineTo(tx, ty) }
-        val stroke = prev.continueStroke(path, 0L, DRAG_SEG_MS, willContinue)
-        dragLastX = tx; dragLastY = ty
-        dispatchDrag(dragDisplayId, stroke)
-    }
+    override fun drop(x: Float, y: Float) { drag(Drag.Event.Drop(clamp(x, y))) }
 
-    private fun dispatchDrag(displayId: Int, stroke: StrokeDescription) {
-        dragStroke = stroke
-        val gesture = GestureDescription.Builder().addStroke(stroke).setDisplayId(displayId).build()
-        dragInFlight = true
-        val mine = era
-        val started = try {
-            service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
-                override fun onCompleted(d: GestureDescription?) { if (mine == era) { dragInFlight = false; onDragSegmentDone() } }
-                override fun onCancelled(d: GestureDescription?) {
-                    if (mine != era) return
-                    dragInFlight = false; endDragState(); lost = true; startX = dragLastX; startY = dragLastY; onDragCancelled()
-                }
-            }, null)
-        } catch (t: Throwable) {
-            Log.e(TAG, "drag gesture failed", t); false
+    private fun drag(e: Drag.Event) {
+        val was = drag
+        drag = was.on(e)
+        if (was is Drag.Ready && was.taps && drag == Drag.Off) return click(dragDisplayId, was.at.x, was.at.y, primary = true)
+        val old = (was as? Drag.Held)?.piece
+        val piece = (drag as? Drag.Held)?.piece
+        if (piece != null && piece !== old) {
+            val next = held?.takeIf { old != null }?.continueStroke(line(piece.from, piece.to), 0L, DRAG_SEG_MS, !piece.lift) ?: stroke(piece.from, piece.to, DRAG_SEG_MS, holds = !piece.lift)
+            held = next
+            send(dragDisplayId, next) { whole ->
+                if (!whole && drag is Drag.Held) onDragCancelled()
+                drag(if (whole) Drag.Event.Done else Drag.Event.Taken)
+            }
         }
-        if (!started) { dragInFlight = false; endDragState() }
+        if (was is Drag.Held && was.drops && drag !is Drag.Held) afterDrop.also { afterDrop = null }?.invoke() ?: pumpScroll()
     }
 
-    private fun onDragSegmentDone() {
-        if (!dragging) return
-        when {
-            closing -> endDragState()          // the lifting segment finished — drag is over
-            dragEnd -> advanceDrag()           // release requested — dispatch the lifting segment
-            else -> advanceDrag()              // follow the finger, or hold in place to stay down
-        }
-    }
+    /** A drop is never cut short: what comes right after it waits the moment that takes. */
+    private val dropping get() = (drag as? Drag.Held)?.drops == true
+    private fun settled(run: () -> Unit) { if (dropping) afterDrop = run else run() }
 
     /** The monitor is gone, and with it whatever was held down there. */
     fun reset() {
-        era++
-        pressing = false; lost = false; dragInFlight = false
-        endDragState()
+        drag = Drag.Off; afterDrop = null
+        one.end()
         dropScroll()
-    }
-
-    private fun endDragState() {
-        dragging = false; dragEnd = false; closing = false; dragStroke = null
     }
 
     // ---- two-finger scroll (one held touch, planned by ScrollTouch) ----
@@ -192,7 +131,7 @@ class AccessibilityInputSink(
 
     /** Sends the next piece of the scroll, if the last one is done. Each piece's completion calls this again. */
     private fun pumpScroll() {
-        if (scrollInFlight) return
+        if (scrollInFlight || dropping) return
         val piece = scroll.next() ?: return
         val held = scrollStroke
         val fromX = if (held == null) clampX(scrollX) else scrollStrokeX
@@ -204,11 +143,7 @@ class AccessibilityInputSink(
         scrollStroke = if (piece.lift) null else stroke
         scrollStrokeX = toX
         scrollInFlight = true
-        val started = dispatch(scrollDisplayId, stroke, object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(d: GestureDescription?) { scrollInFlight = false; pumpScroll() }
-            override fun onCancelled(d: GestureDescription?) = dropScroll()
-        })
-        if (!started) dropScroll()
+        send(scrollDisplayId, stroke) { whole -> if (whole) { scrollInFlight = false; pumpScroll() } else dropScroll() }
     }
 
     private fun dropScroll() {
@@ -219,54 +154,43 @@ class AccessibilityInputSink(
     /** A swipe down from the top edge, where the same drag by hand opens the notifications. */
     fun pullDown(displayId: Int) {
         val x = boundsW * NOTIFICATIONS_X
-        val path = Path().apply { moveTo(x, 1f); lineTo(x, boundsH * 0.6f) }
-        dispatch(displayId, StrokeDescription(path, 0L, PULL_MS), null)
+        settled { send(displayId, stroke(Point(x, 1f), Point(x, boundsH * 0.6f), PULL_MS)) {} }
     }
 
     /** One drag by itself, e.g. of a title bar. [done] gets whether it ran to its end. */
     fun drag(displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, bend: Float, ms: Long, done: (Boolean) -> Unit) {
         val path = Path().apply { moveTo(clampX(fromX), clampY(fromY)); if (bend > 0) lineTo(clampX(fromX), clampY(fromY + bend)); lineTo(clampX(toX), clampY(toY + bend)) }
-        val started = dispatch(displayId, StrokeDescription(path, 0L, ms), object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(d: GestureDescription?) = done(true)
-            override fun onCancelled(d: GestureDescription?) = done(false)
-        })
-        if (!started) done(false)
+        settled { send(displayId, StrokeDescription(path, 0L, ms), done) }
     }
 
-    private fun dispatch(displayId: Int, stroke: StrokeDescription, done: AccessibilityService.GestureResultCallback?) = try {
-        service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).setDisplayId(displayId).build(), done, null)
-    } catch (t: Throwable) {
-        Log.e(TAG, "gesture failed", t); false
-    }
+    private fun line(from: Point, to: Point) = Path().apply { moveTo(from.x, from.y); lineTo(to.x, to.y) }
+    private fun stroke(from: Point, to: Point, ms: Long, holds: Boolean = false) = StrokeDescription(line(from, to), 0L, ms, holds)
 
-    // ---- one-shot strokes (tap / right-click) ----
-
-    private fun dispatchStroke(displayId: Int, x1: Float, y1: Float, x2: Float, y2: Float, durMs: Long) {
-        val path = Path().apply {
-            moveTo(clampX(x1), clampY(y1))
-            lineTo(clampX(x2 + 1f), clampY(y2 + 1f)) // +1 so a tap is a non-degenerate stroke
-        }
-        val gesture = GestureDescription.Builder()
-            .addStroke(StrokeDescription(path, 0, durMs))
-            .setDisplayId(displayId)
-            .build()
-        try {
-            service.dispatchGesture(gesture, null, null)
+    /** [done] gets whether it ran to its end. */
+    private fun send(displayId: Int, stroke: StrokeDescription, done: (Boolean) -> Unit) {
+        val answer = one.begin(done)
+        val started = try {
+            service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).setDisplayId(displayId).build(), object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(d: GestureDescription?) = answer(true)
+                override fun onCancelled(d: GestureDescription?) = answer(false)
+            }, null)
         } catch (t: Throwable) {
-            Log.e(TAG, "dispatchGesture failed", t)
+            Log.e(TAG, "gesture failed", t); false
         }
+        if (!started) answer(false)
     }
 
+    private fun clamp(x: Float, y: Float) = Point(clampX(x), clampY(y))
     private fun clampX(v: Float) = v.coerceIn(1f, boundsW - 1f)
     private fun clampY(v: Float) = v.coerceIn(1f, boundsH - 1f)
 
-    companion object {
-        private const val TAG = "TopcaseSink"
-        private const val INVALID = -1
-        private const val TAP_MS = 40L
+    private companion object {
+        const val TAG = "TopcaseSink"
+        const val INVALID = -1
+        const val TAP_MS = 40L
         const val LONG_PRESS_MS = 700L
-        private const val DRAG_SEG_MS = 45L   // per continued-drag segment; short = closely follows the finger
-        private const val NOTIFICATIONS_X = 0.125f // left part of the status bar; the right part may be quick settings
-        private const val PULL_MS = 350L
+        const val DRAG_SEG_MS = 45L   // per continued-drag segment; short = closely follows the finger
+        const val NOTIFICATIONS_X = 0.125f // left part of the status bar; the right part may be quick settings
+        const val PULL_MS = 350L
     }
 }

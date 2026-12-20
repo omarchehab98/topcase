@@ -6,7 +6,11 @@ package com.omarchehab.topcase.core
  */
 interface InputSink {
     fun movePointer(displayId: Int, x: Float, y: Float)
-    fun button(displayId: Int, x: Float, y: Float, primary: Boolean, down: Boolean)
+    fun click(displayId: Int, x: Float, y: Float, primary: Boolean)
+    /** Takes hold of what is there. It goes with the pointer from then on, until [drop]. */
+    fun grab(displayId: Int, x: Float, y: Float)
+    /** Means nothing without a [grab]. */
+    fun drop(x: Float, y: Float)
     fun scroll(displayId: Int, x: Float, y: Float, hScroll: Float, vScroll: Float)
     /** Take hold of content that is still coasting, which stops it. [scroll] or [scrollEnd] follows. */
     fun catchScroll(displayId: Int, x: Float, y: Float)

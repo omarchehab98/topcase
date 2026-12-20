@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.51
+One touch at a time, please. Drop something and click right away, and both happen, in that order. Nothing stays stuck to your pointer, and nothing gets clicked that you didn't click. 🎯
+
 ## 1.50
 The monitor and the phone used to play tug-of-war over your keyboard. Now they share. Touch your draft, clear it, and your typing is right back where it was, bold text and @mentions intact. 🤝
 

@@ -252,7 +252,6 @@ class TopcaseService : AccessibilityService() {
                 main.postDelayed({ settleFocus(); onFieldChange?.invoke() }, FIELD_MS)
                 findPageSoon()
             }
-            if (action == GestureAction.RightClick) heldUntilMs = SystemClock.uptimeMillis() + AccessibilityInputSink.LONG_PRESS_MS
             pipeline.dispatch(displayId, action, timeMs)
             usage.action(timeMs, action, pointer.positionFor(displayId))
             if (clicks) deliverSoon()
@@ -299,6 +298,8 @@ class TopcaseService : AccessibilityService() {
                 onClick?.invoke(true)
                 pickWindow(pointer.positionFor(displayId))
             }
+            GestureAction.DragEnd, GestureAction.ScrollEnd -> pipeline.dispatch(displayId, action, timeMs) // of what began before they came
+            is GestureAction.Flick -> pipeline.dispatch(displayId, GestureAction.ScrollEnd, timeMs)
             else -> Unit
         }
     }
@@ -351,14 +352,13 @@ class TopcaseService : AccessibilityService() {
 
     private var fingerDown = false
     private var liftedMs = 0L
-    private var heldUntilMs = 0L // a right click is a long touch
 
     /** Once the trackpad has been left alone for a moment, or after a while if it isn't. */
     private fun whenCalm(then: () -> Unit) {
         val since = SystemClock.uptimeMillis()
         fun look() {
             val now = SystemClock.uptimeMillis()
-            if (!fingerDown && now - liftedMs >= CALM_MS && now >= heldUntilMs || now - since >= CALM_WAIT_MS) then() else main.postDelayed(::look, CALM_LOOK_MS)
+            if (!fingerDown && now - liftedMs >= CALM_MS && !sink.busy || now - since >= CALM_WAIT_MS) then() else main.postDelayed(::look, CALM_LOOK_MS)
         }
         look()
     }

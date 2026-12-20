@@ -67,7 +67,7 @@ class InputPipeline(
             GestureAction.DragStart -> {
                 settled()
                 val p = pointer.positionFor(displayId)
-                sink.button(displayId, p.x, p.y, primary = true, down = true)
+                sink.grab(displayId, p.x, p.y)
                 onDrag()
             }
             is GestureAction.DragMove -> {
@@ -77,7 +77,7 @@ class InputPipeline(
             is GestureAction.Spread -> Unit // not for an app
             GestureAction.DragEnd -> {
                 val p = pointer.positionFor(displayId)
-                sink.button(displayId, p.x, p.y, primary = true, down = false)
+                sink.drop(p.x, p.y)
             }
         }
     }
@@ -91,8 +91,7 @@ class InputPipeline(
     private fun click(displayId: Int, primary: Boolean) {
         settled() // a touch stops the page
         val p = pointer.positionFor(displayId)
-        sink.button(displayId, p.x, p.y, primary, down = true)
-        sink.button(displayId, p.x, p.y, primary, down = false)
+        sink.click(displayId, p.x, p.y, primary)
         onClick(primary)
     }
 
