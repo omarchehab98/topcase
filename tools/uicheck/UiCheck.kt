@@ -508,9 +508,12 @@ class UiCheck {
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
         press("Clipboard"); shot(root, "$name-clips"); press("Back"); assertTrue(has("Shift"))
         val fan = all(root).filterIsInstance<Fan>().single()
-        // looking for a monitor, which isn't here, would end reader mode
-        (MainActivity::class.java.getDeclaredField("handler").apply { isAccessible = true }.get(a) as android.os.Handler).removeCallbacksAndMessages(null)
-        press("Reader"); assertTrue(fan.reader); press("Clipboard"); press("Back"); assertTrue(fan.reader)
+        // it lasts until it is turned off, in every view, however often it is looked for a monitor that isn't there
+        fun row(is_: String, not: String) { svc.onState!!.invoke(TopcaseService.State(null)); idle(3000); assertEquals(is_ == "Pointer", fan.reader); assertTrue(has(is_)); assertFalse(has(not)) }
+        press("Reader"); row("Pointer", "Reader"); press("Pointer"); row("Reader", "Pointer"); press("Reader"); row("Pointer", "Reader")
+        press("Clipboard"); row("Pointer", "Reader"); press("Back"); row("Pointer", "Reader"); press("Dock"); row("Pointer", "Reader"); press("Clipboard"); row("Pointer", "Reader"); press("Pointer"); row("Reader", "Pointer")
+        press("Clipboard"); row("Reader", "Pointer"); press("Back"); press("Keyboard"); row("Reader", "Pointer")
+        press("Reader"); svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false))); assertTrue(fan.reader); svc.onState!!.invoke(TopcaseService.State(null)); assertFalse(fan.reader) // unplugged
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockWhileReading() {
         val app = RuntimeEnvironment.getApplication(); val pm = Shadows.shadowOf(app.packageManager)

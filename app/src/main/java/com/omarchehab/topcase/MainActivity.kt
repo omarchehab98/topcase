@@ -79,8 +79,6 @@ class MainActivity : Activity() {
     private lateinit var menu: Menu
     private lateinit var menuScroll: ScrollView
     private lateinit var menuCard: LinearLayout
-    private val mics = mutableListOf<ImageButton>() // one on each panel
-    private val readers = mutableListOf<ImageButton>() // the same
     private lateinit var again: View
     private val headers = mutableMapOf<Panel, Header>()
     private lateinit var keysArea: KeySurface
@@ -251,14 +249,9 @@ class MainActivity : Activity() {
             service?.findPageSoon()
             root.reader = on
             fan.reader = on
-            readers.forEach(::showReader)
+            refreshRow()
             refreshStatus()
         }
-
-    private fun showReader(b: ImageButton) {
-        b.setImageResource(if (reader) R.drawable.ic_pointer else R.drawable.ic_reader)
-        b.contentDescription = if (reader) "Pointer" else "Reader"
-    }
 
     private fun show(next: Panel) = change(next, root.fingerX, root.fingerY)
 
@@ -329,7 +322,7 @@ class MainActivity : Activity() {
                 svc.onDraft = { refreshDraft() }
                 svc.onFieldChange = { word = null; autoShift() }
                 refreshDraft()
-                svc.reader = reader
+                reader = reader || svc.reader // Android makes this screen anew, e.g. as night falls
                 applyKeyboardPolicy()
                 guardTop()
                 svc.onClick = { root.clicked(it) }
@@ -346,7 +339,8 @@ class MainActivity : Activity() {
 
     private fun renderState(s: TopcaseService.State) {
         val ready = s.monitor != null
-        if (!ready) { yieldFocus(false); reader = false }
+        if (!ready) yieldFocus(false)
+        if (!ready && state?.monitor != null) reader = false // it was unplugged, which is not the same as not being there
         state = s
         refreshStatus()
     }
@@ -389,11 +383,7 @@ class MainActivity : Activity() {
     // ---- dictation ----
 
     private fun refreshDictation() {
-        for (b in mics) {
-            b.setImageResource(if (listening) R.drawable.ic_stop else R.drawable.ic_mic)
-            b.setColorFilter(if (listening) WARN else MUTED)
-            b.contentDescription = if (listening) "Stop dictation" else "Dictate"
-        }
+        refreshRow()
         for (f in finders()) f.listening = listening
     }
 
@@ -638,18 +628,25 @@ class MainActivity : Activity() {
     private inner class Header(private val on: Panel) : LinearLayout(this@MainActivity) {
         init {
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconButton(R.drawable.ic_clipboard, "Clipboard") { if (clipList.isOpen) clipList.close() else clipList.open() })
-            addView(iconButton(R.drawable.ic_reader, "Reader") { finder?.close(); reader = !reader }.also { readers += it; showReader(it) })
-            addView(android.widget.Space(context), LayoutParams(0, 0, 1f))
-            val switch = iconButton(icon(on.other), on.other.label) {}
-            switch.setOnClickListener { switchAt(it, on.other) }
-            addView(switch)
-            addView(iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }.also { mics += it })
+            val row = rowButtons(on.other)
+            for ((n, b) in row.withIndex()) {
+                if (n == row.size / 2) addView(android.widget.Space(context), LayoutParams(0, 0, 1f))
+                addView(iconButton(b.icon, b.label) {})
+            }
+            refresh()
             for (b in buttons) b.layoutParams.height = keyHeight(TOOLBAR_DP)
             headers[on] = this
         }
 
-        val buttons get() = (0 until childCount).map(::getChildAt).filter { it is ImageButton }
+        val buttons get() = (0 until childCount).map(::getChildAt).filterIsInstance<ImageButton>()
+
+        fun refresh() {
+            for ((v, b) in buttons.zip(rowButtons(on.other))) {
+                v.setImageResource(b.icon); v.contentDescription = b.label
+                v.setColorFilter(if (b.icon == R.drawable.ic_stop) WARN else MUTED)
+                v.setOnClickListener { if (b.label == on.other.label) switchAt(it, on.other) else b.run() }
+            }
+        }
     }
 
     /** Every page has the same number of rows, so switching pages doesn't resize the keyboard. */
@@ -942,7 +939,6 @@ class MainActivity : Activity() {
         endAgain.run()
         finder?.close()
         morph.finish()
-        mics.clear(); readers.clear()
         val index = root.indexOfChild(finders().first())
         for (p in panels() + finders() + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
@@ -963,17 +959,19 @@ class MainActivity : Activity() {
     private fun finders() = listOf(dockPanel.appList, clipList)
 
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
-    private fun fanButtons(): List<Fan.Button> {
-        val next = panel.other
-        return listOf(
-            Fan.Button(R.drawable.ic_clipboard, "Clipboard") { clipList.open() },
-            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { reader = false }
-            else Fan.Button(R.drawable.ic_reader, "Reader") { reader = true },
-            Fan.Button(icon(next), next.label) { show(next) },
-            if (listening) Fan.Button(R.drawable.ic_stop, "Stop dictation") { toggleDictation() }
-            else Fan.Button(R.drawable.ic_mic, "Dictate") { toggleDictation() },
-        )
-    }
+    private fun fanButtons() = rowButtons(panel.other)
+
+    /** The four, wherever they show: on the Dock, on the keyboard, over a list and around a finger. Only the switch depends on where. */
+    private fun rowButtons(next: Panel) = listOf(
+        Fan.Button(R.drawable.ic_clipboard, "Clipboard") { if (clipList.isOpen) clipList.close() else clipList.open() },
+        if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { finder?.close(); reader = false }
+        else Fan.Button(R.drawable.ic_reader, "Reader") { finder?.close(); reader = true },
+        Fan.Button(icon(next), next.label) { show(next) },
+        if (listening) Fan.Button(R.drawable.ic_stop, "Stop dictation") { toggleDictation() }
+        else Fan.Button(R.drawable.ic_mic, "Dictate") { toggleDictation() },
+    )
+
+    private fun refreshRow() = headers.values.forEach { it.refresh() }
 
     /** There is trackpad between two halves of the keyboard. */
     private val gapOpen get() = keyboardPanel.visibility == View.VISIBLE && split
