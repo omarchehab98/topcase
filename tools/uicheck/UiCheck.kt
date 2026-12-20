@@ -158,7 +158,7 @@ class UiCheck {
             val front = desk.keys.first(); val seen = if (desk[front]!!.width() == 2560 && late == null) listOf(front) else desk.keys.toList()
             fun window(id: Int, app: String, r: Rect) = android.view.accessibility.AccessibilityWindowInfo.obtain().also {
                 val root = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = app }
-                if (id % 2 == 1) {
+                if (id % 2 == 1 && id == front.hashCode() * 2 + 1) {
                     listOf("Resize app window left", "Resize app window right", "Maximize or restore window size").forEachIndexed { i, n -> root.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x7f0a0001 + i, n)) }
                     Shadows.shadowOf(root).setOnPerformActionListener { a, _ ->
                         snaps++; desk[front] = when (a) { 0x7f0a0001 -> Rect(0, 38, 1280, 1813); 0x7f0a0002 -> Rect(1280, 38, 2560, 1813); else -> Rect(0, 38, 2560, 1813) }; show(); false
@@ -182,8 +182,8 @@ class UiCheck {
         }, { it.run() }, { open.behind(it) })
         fun go(p: String): List<Int> { drags = 0; snaps = 0; assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(p))); repeat(80) { idle(60) }; return desk.values.first().let { listOf(it.left, it.right, snaps, drags) } }
         desk["chat"] = Rect(0, 38, 858, 1813); show()
-        open("code"); assertEquals("the room beside a third, in one move", listOf(854, 2560, 0, 1), go("RIGHT"))
-        open("chat"); assertEquals("and the other way round", listOf(0, 853, 0, 1), go("LEFT"))
+        open("code"); assertEquals("the room beside a third", listOf(854, 2560, 1, 1), go("RIGHT"))
+        open("chat"); assertEquals("and the other way round", listOf(0, 853, 1, 1), go("LEFT"))
         desk.clear(); desk["code"] = Rect(1707, 38, 2560, 1813); desk["chat"] = Rect(0, 38, 858, 1813); show()
         open("terminal"); assertEquals("between the two, each edge once", listOf(858, 1707, 0, 2), go("CENTER"))
         assertEquals(listOf(0, 2560, 1, 0), go("CENTER")); assertEquals(listOf(858, 1707, 0, 2), go("CENTER"))
@@ -191,6 +191,64 @@ class UiCheck {
         go("CENTER"); min = 1000; assertEquals(listOf(858, 1858, 0, 2), go("CENTER")); assertEquals(2560, go("CENTER")[1])
         // alone it is in the middle, where each edge goes by the other: by where that is, not by where it was said to be
         min = 600; desk.clear(); open.clear(); open("terminal"); assertEquals(listOf(427, 2133, 0, 2), go("CENTER")); assertEquals(listOf(853, 1707, 0, 2), go("CENTER"))
+    }
+    /**
+     * Android 16 as its source has it: what it puts at a side itself it keeps beside the other one, with a bar between them. The
+     * bar takes a drag only from where it has passed the slop. A corner dragged parts them.
+     */
+    @Test fun windowButtonsKeepThePair() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
+        val desk = LinkedHashMap<String, Rect>(); val kept = HashMap<Boolean, String>() // at the left, or not
+        var seam = 1280; var min = 600; var joins = true; var raises = true; var tugs = 0; var corners = 0; var snaps = 0
+        val open = com.omarchehab.topcase.core.OpenApps()
+        fun pair() = joins && kept.size == 2
+        fun front(app: String) { val r = desk.remove(app)!!; val rest = LinkedHashMap(desk); desk.clear(); desk[app] = r; desk.putAll(rest) }
+        fun lay() { kept[true]?.let { desk[it] = Rect(0, 38, seam - 10, 1813) }; kept[false]?.let { desk[it] = Rect(seam + 10, 38, 2560, 1813) } }
+        fun show() {
+            val first = desk.keys.first(); val seen = if (desk[first]!!.width() == 2560) listOf(first) else desk.keys.toList()
+            fun window(id: Int, app: String, of: String, r: Rect) = android.view.accessibility.AccessibilityWindowInfo.obtain().also {
+                val root = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = app }
+                if (app != of) {
+                    listOf("Resize app window left", "Resize app window right", "Maximize or restore window size").forEachIndexed { i, n -> root.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(0x7f0a0001 + i, n)) }
+                    Shadows.shadowOf(root).setOnPerformActionListener { a, _ ->
+                        snaps++; val left = a == 0x7f0a0001; kept.values.remove(of)
+                        if (a == 0x7f0a0003) desk[of] = Rect(0, 38, 2560, 1813) else { if (!pair() && kept[!left] == null) seam = 1280; kept[left] = of; if (!joins) kept.remove(!left); lay() }
+                        if (raises) front(of); show(); false
+                    }
+                }
+                Shadows.shadowOf(it).apply { setId(id); setRoot(root); setBoundsInScreen(r) }
+            }
+            Shadows.shadowOf(svc).setWindowsOnDisplay(3, seen.flatMap { app -> val r = desk[app]!!; val id = app.hashCode() * 2; listOf(window(id + 1, "com.android.systemui", app, Rect(r.left, r.top, r.right, r.top + 75)), window(id, app, app, r)) })
+            open.see(seen.map { val r = desk[it]!!; com.omarchehab.topcase.core.DeskWindow(it.hashCode() * 2, it, r.left, r.top, r.right, r.bottom) })
+        }
+        fun open(app: String) { desk.remove(app); kept.values.remove(app); desk[app] = Rect(0, 38, 2560, 1813); front(app); show() }
+        val windows = DesktopWindows(svc, { _, x1, y1, x2, _, _, done ->
+            val hit = desk.entries.firstOrNull { it.value.contains(x1.toInt(), y1.toInt()) }?.key
+            if (pair() && x1.toInt() in seam - 10 until seam + 10) {
+                tugs++; assertEquals("by its middle", 925f, y1, 60f); val lost = if (x2 > x1) 28 else -28
+                seam = (seam + (x2 - x1).toInt() - lost).coerceIn(min + 10, 2560 - min - 10); lay()
+            } else if (hit == null) Unit // between the two, where nothing is
+            else if (y1 < 38 + 75) front(hit) else {
+                corners++; assertTrue("never inside an app", y1 > 1813 - 35); val r = desk[hit]!!; val by = (x2 - x1).toInt(); kept.values.remove(hit)
+                desk[hit] = if (x1 - r.left < 35) Rect(minOf(r.left + by, r.right - min), 38, r.right, 1813) else Rect(r.left, 38, maxOf(r.right + by, r.left + min), 1813)
+            }
+            show(); done(true)
+        }, { it.run() }, { open.behind(it) })
+        fun go(p: String): String { tugs = 0; corners = 0; snaps = 0; assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(p))); repeat(120) { idle(60) }; return desk.keys.first() }
+        fun at(app: String, left: Int, right: Int) { val r = desk[app]!!; assertEquals("$app $r", left.toFloat(), r.left.toFloat(), 40f); assertEquals("$app $r", right.toFloat(), r.right.toFloat(), 40f) }
+        for (r in listOf(true, false)) {
+            raises = r; desk.clear(); kept.clear(); open.clear()
+            open("chat"); go("LEFT"); go("LEFT"); at("chat", 0, 853) // alone, by its corner
+            open("code"); assertEquals("code", go("RIGHT")); at("code", 853, 2560); at("chat", 0, 853); assertTrue("raises $r", pair())
+            // from here on the bar does it all, and both fit
+            for ((l, x) in listOf(1280 to 1280, 1707 to 1707, 853 to 853)) { assertEquals("code", go("RIGHT")); at("chat", 0, l); at("code", x, 2560); assertTrue(pair()); assertEquals(0, corners + snaps); assertTrue("$tugs", tugs in 1..2) }
+        }
+        // one that can't get narrower goes on to the next width
+        min = 1000; go("RIGHT"); at("code", 1280, 2560); go("RIGHT"); assertTrue("${desk["code"]}", desk["code"]!!.width() >= 1000); min = 600
+        // where Android joins none, it is tried twice and then left
+        joins = false; desk.clear(); kept.clear(); open.clear(); open("chat"); go("LEFT"); go("LEFT"); open("code")
+        repeat(2) { go("RIGHT") }; go("RIGHT"); at("code", 1707, 2560)
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)

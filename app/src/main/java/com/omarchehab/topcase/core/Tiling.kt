@@ -120,6 +120,26 @@ class Tiling(private val width: Int, private val height: Int) {
             abs(if (place == Place.LEFT) it.left - w.right else w.left - it.right) <= width * NEAR
     }
 
+    /** The window at the other side, in sight or not. [others] go from front to back. */
+    fun <T> beside(w: DeskWindow, place: Place, others: List<T>, window: (T) -> DeskWindow): T? {
+        val across = when (place) { Place.LEFT -> Place.RIGHT; Place.RIGHT -> Place.LEFT; Place.CENTER -> return null }
+        return others.firstOrNull { o -> window(o).let { it.id != w.id && isAt(it, across) && !isAt(it, place) } }
+    }
+
+    /**
+     * The middle of the gap between a window at [place] and the one [beside] it. Android leaves one, no wider than [most],
+     * between two it has paired, and its resize bar is in it. No window is, so a touch there can't be meant for an app.
+     */
+    fun seam(w: DeskWindow, beside: DeskWindow, place: Place, most: Int): Int? {
+        if (!isAt(w, place) || !isTall(beside)) return null
+        val from = if (place == Place.LEFT) w.right else beside.right
+        val to = if (place == Place.LEFT) beside.left else w.left
+        return ((from + to) / 2).takeIf { to - from in SEAM..most }
+    }
+
+    /** The edge that the seam is at. */
+    fun inner(place: Place, to: Goal) = if (place == Place.LEFT) Edge(false, to.right) else Edge(true, to.left)
+
     private fun part(w: DeskWindow) = (w.right - w.left) / width.toFloat()
 
     /** The status bar and taskbar take up the rest. */
@@ -135,6 +155,7 @@ class Tiling(private val width: Int, private val height: Int) {
     private companion object {
         const val NEAR = 0.04f
         const val EXACT = 0.01f
+        const val SEAM = 3
         const val TALL = 0.8f
         const val ROOM = 0.25f // apps hardly go narrower
     }

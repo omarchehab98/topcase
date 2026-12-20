@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.27
+Windows placed side by side are now officially a couple. Thirds and two thirds get the resize bar that only halves used to have, and when one window gives a little, the other takes it. Teamwork! 🤝
+
 ## 1.26
 The clipboard learned to share a desk. It opens as a slim strip up top with your latest copy, and the trackpad keeps working right below. Flip back through time with the arrow keys, or start typing and it rolls out the full list. 📋
 

@@ -26,6 +26,8 @@ Nobody labels their own mistakes, so they are inferred from what happens next:
 - **Slow aim:** many tiny movements just before a click.
 - **Scroll trouble:** several flicks in a row, or scrolling back straight after one.
 - **No effect:** a window button asked for one width and the window took another, or passed a third on the way.
+- **Wrong surface:** a stroke on a list where the one before was on the trackpad.
+- **Given up:** the same button or drag three times in a few seconds, each slower than the last.
 - **Wrong gesture:** a tap that became a move, or a scroll that became a right click.
 
 These are guesses. A double click also looks like a missed click, so check each rule against real recordings

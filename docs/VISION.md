@@ -109,7 +109,8 @@ onto. A search there finds an app by its name, however it is shortened or misspe
 Holding an icon opens its actions, and moving on
 drags it instead, so one gesture serves both. A window button puts the app just opened, or else the one in front, at that side, in the room
 its neighbor leaves, or half. Pressing it again takes the next width: half, a third, two thirds at the sides; full screen, two thirds, a third in the center. Between two
-windows the center goes to and fro between full screen and the room they leave. Neighbors count even while the window lies over them. Window lists stay out until daily use asks for them.
+windows the center goes to and fro between full screen and the room they leave. Neighbors count even while the window lies over them. Two side by side are joined the way Android joins
+them, so its own resize bar is between them and one press sizes both. Window lists stay out until daily use asks for them.
 
 The two are one material. Pressing the switch sends a wave from the finger: icons and buttons come apart into keys, or
 gather again, lit as it passes. It takes a third of a second, never makes anyone wait, and turns round when pressed again.

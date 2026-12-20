@@ -66,8 +66,7 @@ class DraftCard(
     override fun dispatchTouchEvent(e: MotionEvent) =
         if (e.actionMasked == MotionEvent.ACTION_DOWN && untouchable) false else super.dispatchTouchEvent(e)
 
-    /** [offered]: it shows with nothing in it yet, as the place where typing goes. */
-    /** [aside]: kept, but out of sight while the keys type elsewhere. */
+    /** [offered]: it shows with nothing in it yet, as the place where typing goes. [aside]: kept, but out of sight while the keys type elsewhere. */
     fun show(draft: TextEdit, inUse: Boolean, listening: Boolean, offered: Boolean, aside: Boolean) {
         val shown = !aside && (draft.text.isNotEmpty() || listening || offered)
         if (shown && visibility == GONE) { alpha = 0f; ObjectAnimator.ofFloat(this, View.ALPHA, 1f).setDuration(APPEAR_MS).start() }

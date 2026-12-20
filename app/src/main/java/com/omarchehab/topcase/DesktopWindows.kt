@@ -22,6 +22,9 @@ import kotlin.math.roundToInt
  *
  * Those know only halves and full screen. For other widths it drags the window's bottom corners, the only part
  * of its border that takes touch. Each step waits for the last and goes by where the window really is.
+ *
+ * Two windows side by side are a pair to Android only if it put both in their halves itself. Then they have a resize
+ * bar between them, and stay together. So with a neighbor it is left to do that, and then the bar is dragged.
  */
 class DesktopWindows(
     private val service: AccessibilityService,
@@ -34,6 +37,7 @@ class DesktopWindows(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var move: Move? = null
+    private var unpaired = 0 // how often Android joined no two windows that it should have
 
     /** The window in front, or of the app just [opened] once it is. */
     fun meant(displayId: Int, opened: String?) = WindowPicker.meant(on(displayId), opened)
@@ -46,7 +50,7 @@ class DesktopWindows(
         val front = windows.firstOrNull() ?: return false
         val sight = windows.map { it.window }
         val to = Tiling(monitor.width, monitor.height).goal(front.window, place, sight + behind(sight), presses)
-        return Move(monitor, place, front.window).also { move = it }.go(windows, to)
+        return Move(monitor, place, front.window).also { move = it }.go(windows, to, sight + behind(sight))
     }
 
     /** One press of a window button, carried through. It ends early if its window is no longer in front. */
@@ -63,11 +67,13 @@ class DesktopWindows(
         }
 
         /** [windows] are those with a title bar, the one to move first. */
-        fun go(windows: List<WindowPicker.Titled>, to: Tiling.Goal): Boolean {
+        fun go(windows: List<WindowPicker.Titled>, to: Tiling.Goal, known: List<DeskWindow>): Boolean {
             val w = windows[0].window
             val snaps = to.step == place.steps[0]
             asked = ((to.right - to.left) * 100f / monitor.width).roundToInt()
             if (snaps && tiling.isThere(w, to)) { end(); return true } // full screen is a toggle
+            if (seam(windows) != null) { tug(windows, to, 0); return true }
+            if (!snaps && canPair(windows, known) && snap(monitor.id, monitor.width, place)) { pair(w, to); return true }
             if (!snaps && !tiling.isAt(w, place)) { // it has to be there before it can be sized
                 if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
                 settle(w, { tiling.isThere(it, tiling.goal(place, place.steps[0])) }) { now ->
@@ -80,6 +86,52 @@ class DesktopWindows(
             if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
             settle(w, { tiling.isThere(it, to) }) { arrived(it, to) }
             return true
+        }
+
+        /** There is a window to join this one to. One that is covered can't be asked yet. */
+        private fun canPair(windows: List<WindowPicker.Titled>, known: List<DeskWindow>): Boolean {
+            if (unpaired >= TRIES) return false
+            val other = beside(windows) ?: return tiling.beside(windows[0].window, place, known) { it } != null
+            return actions(service.windowsOnAllDisplays.get(monitor.id).orEmpty(), other) != null
+        }
+
+        private fun beside(windows: List<WindowPicker.Titled>) = tiling.beside(windows[0].window, place, windows.drop(1)) { it.window }
+
+        private fun seam(windows: List<WindowPicker.Titled>) = beside(windows)?.let { tiling.seam(windows[0].window, it.window, place, windows[0].titleBar.run { bottom - top } / 2) }
+
+        /** The window is on its way to its half. Once there, and the other one in its own, Android has them joined. */
+        private fun pair(w: DeskWindow, to: Tiling.Goal) {
+            val across = if (place == Place.LEFT) Place.RIGHT else Place.LEFT
+            settle(w, { tiling.isThere(it, tiling.goal(place, place.steps[0])) }) { now ->
+                if (seam(now) != null) return@settle tug(now, to, 0)
+                val other = beside(now)
+                if (other == null || !act(service.windowsOnAllDisplays.get(monitor.id).orEmpty(), other, across)) return@settle dragEdges(now, to, 0, false)
+                // That may have brought the other one to the front, which this one was.
+                main.postDelayed({ if (move === this) raise(now[0]) { settle(now[0].window, { true }) { joined ->
+                    if (seam(joined) == null) { unpaired++; dragEdges(joined, to, 0, false) } else { unpaired = 0; tug(joined, to, 0) }
+                } } }, BAR_MS)
+            }
+        }
+
+        private fun raise(w: WindowPicker.Titled, next: () -> Unit) {
+            if (WindowPicker.front(on(monitor.id))?.window?.id == w.window.id) return next()
+            val (x, y) = grip(monitor.id, w) ?: return failed()
+            drag(monitor.id, x, y, x + 1, y, TAP_MS) { if (it) next() else failed() }
+        }
+
+        /** Drags Android's resize bar. The first bit of a drag is lost on it, the more the faster it goes, so it may take another. */
+        private fun tug(windows: List<WindowPicker.Titled>, to: Tiling.Goal, times: Int) {
+            val (w, bar) = windows[0]
+            val edge = tiling.inner(place, to)
+            val x = seam(windows)
+            if (x == null || times == TUGS || tiling.isThere(w, edge)) return arrived(windows, to)
+            val y = (w.top + w.bottom) / 2f
+            val slop = (bar.bottom - bar.top) / 5f * if (edge.to < x) -1 else 1
+            drag(monitor.id, x.toFloat(), y, edge.to + slop, y, BAR_DRAG_MS) { whole ->
+                if (!whole) failed() else settle(w, { tiling.isThere(it, edge) }) { now ->
+                    if (times == 0 && sameSpot(now[0].window, w)) dragEdges(now, to, 0, false) else tug(now, to, times + 1)
+                }
+            }
         }
 
         /** Full screen parts a window from the one it is joined to. A big jump to look at, so only where its edge won't give. */
@@ -109,7 +161,7 @@ class DesktopWindows(
         private fun arrived(windows: List<WindowPicker.Titled>, to: Tiling.Goal) {
             val w = windows[0].window
             val wider = if (to.step != null && tiling.same(w, from)) tiling.instead(w, place, to.step) else null
-            if (wider != null) go(windows, tiling.goal(place, wider)) else end()
+            if (wider != null) go(windows, tiling.goal(place, wider), windows.map { it.window }) else end()
         }
 
         /**
@@ -164,35 +216,45 @@ class DesktopWindows(
         val windows = service.windowsOnAllDisplays.get(displayId).orEmpty()
         val r = Rect()
         val front = WindowPicker.front(describe(windows)) ?: return false
+        if (act(windows, front, place)) return true
         val bar = parts(windows, front)
-
-        for (n in bar) {
-            // The title bar's own actions, always in this order. Ids of Android's standard ones start differently.
-            val own = n.actionList.filter { it.id ushr 24 == 0x7f && it.label != null }
-            if (own.size != 3) continue
-            val action = when (place) {
-                Place.LEFT -> own.firstOrNull { "left" in it.label.toString().lowercase() } ?: own[0]
-                Place.RIGHT -> own.firstOrNull { "right" in it.label.toString().lowercase() } ?: own[1]
-                Place.CENTER -> own[2]
-            }
-            // Android does it but answers false. Trying anything else would undo it: full screen is a toggle.
-            n.performAction(action.id)
-            return true
-        }
-
         val buttons = bar.filter { it.isClickable }.sortedBy { it.getBoundsInScreen(r); r.left }
         if (place == Place.CENTER) {
             val maximize = buttons.lastOrNull { it.isLongClickable } ?: return false
             return maximize.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
-        // Grab it in the widest gap between its buttons.
-        val t = front.titleBar
-        val edges = buttons.map { b -> Rect().also(b::getBoundsInScreen) }.map { it.left to it.right }
+        val (x, y) = grip(displayId, front) ?: return false
+        drag(displayId, x, y, if (place == Place.LEFT) 1f else width - 1f, y + front.titleBar.bottom - front.titleBar.top, TITLE_MS) {}
+        return true
+    }
+
+    /** The title bar's own actions, always in this order. Ids of Android's standard ones start differently. */
+    private fun actions(windows: List<AccessibilityWindowInfo>, w: WindowPicker.Titled) = parts(windows, w).firstNotNullOfOrNull { n ->
+        n.actionList.filter { it.id ushr 24 == 0x7f && it.label != null }.takeIf { it.size == 3 }?.let { n to it }
+    }
+
+    private fun act(windows: List<AccessibilityWindowInfo>, w: WindowPicker.Titled, place: Place): Boolean {
+        val (n, own) = actions(windows, w) ?: return false
+        val action = when (place) {
+            Place.LEFT -> own.firstOrNull { "left" in it.label.toString().lowercase() } ?: own[0]
+            Place.RIGHT -> own.firstOrNull { "right" in it.label.toString().lowercase() } ?: own[1]
+            Place.CENTER -> own[2]
+        }
+        // Android does it but answers false. Trying anything else would undo it: full screen is a toggle.
+        n.performAction(action.id)
+        return true
+    }
+
+    /** Where to take hold of a title bar: in the widest gap between its buttons. */
+    private fun grip(displayId: Int, w: WindowPicker.Titled): Pair<Float, Float>? {
+        val windows = service.windowsOnAllDisplays.get(displayId).orEmpty()
+        if (windows.none { it.id == w.titleBar.id }) return null
+        val r = Rect()
+        val t = w.titleBar
+        val edges = parts(windows, w).filter { it.isClickable }.map { it.getBoundsInScreen(r); r.left to r.right }.sortedBy { it.first }
         val gaps = (listOf(t.left to t.left) + edges + listOf(t.right to t.right)).zipWithNext { a, b -> a.second to b.first }
         val (from, to) = gaps.maxBy { it.second - it.first }
-        val y = (t.top + t.bottom) / 2f
-        drag(displayId, (from + to) / 2f, y, if (place == Place.LEFT) 1f else width - 1f, y + t.bottom - t.top, TITLE_MS) {}
-        return true
+        return (from + to) / 2f to (t.top + t.bottom) / 2f
     }
 
     /** Closes an app's windows with their close button. False if none is in sight: covered ones aren't reported. */
@@ -230,6 +292,11 @@ class DesktopWindows(
     private companion object {
         const val TITLE_MS = 450L
         const val EDGE_MS = 180L
+        const val BAR_MS = 400L // Android fades the bar in
+        const val BAR_DRAG_MS = 300L
+        const val TAP_MS = 40L
+        const val TUGS = 3
+        const val TRIES = 2
         const val LOOK_MS = 60L
         const val UNMOVED_MS = 800L // longer than Android takes to begin
         const val STOOD_MS = 300L // longer than its place comes late

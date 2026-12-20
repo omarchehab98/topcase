@@ -164,4 +164,13 @@ class TilingTest {
         assertEquals(listOf(THIRD, TWO_THIRDS, HALF), (1..3).map { tiling.next(at(0, w), RIGHT, beside, it) })
         assertEquals(TWO_THIRDS, tiling.next(at(0, 1280), LEFT, presses = 2))
     }
+
+    @Test fun `the resize bar is in the gap between two, and nowhere else`() {
+        val a = at(0, 1270); val b = at(1290, w).copy(id = 2)
+        assertEquals(1280, tiling.seam(a, b, LEFT, 37)); assertEquals(1280, tiling.seam(b, a, RIGHT, 37))
+        assertNull(tiling.seam(at(0, 1280), at(1280, w).copy(id = 2), LEFT, 37)) // edge to edge: a touch would be an app's
+        assertNull(tiling.seam(at(0, 1300), b, LEFT, 37)); assertNull(tiling.seam(at(0, 853), b, LEFT, 37))
+        assertEquals(b, tiling.beside(a, LEFT, listOf(a, at(0, w).copy(id = 3), b)) { it }) // one over the whole screen is beside nothing
+        assertNull(tiling.beside(a, CENTER, listOf(a, b)) { it })
+    }
 }
