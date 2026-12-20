@@ -26,6 +26,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.EditorInfo
 import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Bounds
 import com.omarchehab.topcase.core.ClipHistory
@@ -40,6 +41,7 @@ import com.omarchehab.topcase.core.GestureAction
 import com.omarchehab.topcase.core.GestureRecognizer
 import com.omarchehab.topcase.core.InputPipeline
 import com.omarchehab.topcase.core.Edit
+import com.omarchehab.topcase.core.EnterKey
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.KeyMapper
@@ -230,7 +232,7 @@ class TopcaseService : AccessibilityService() {
                 clickedMs = SystemClock.uptimeMillis()
                 dropProof()
                 syncBuffer()
-                main.postDelayed({ onFieldChange?.invoke() }, FIELD_MS)
+                main.postDelayed({ settleFocus(); onFieldChange?.invoke() }, FIELD_MS)
                 findPageSoon()
             }
             pipeline.dispatch(displayId, action, timeMs)
@@ -533,7 +535,7 @@ class TopcaseService : AccessibilityService() {
             if (before.toString().replace('\u00A0', ' ') != so.text) { // a web page keeps some spaces as hard ones
                 n?.refresh()
                 if (n != null && so.was != null && currentText(n) == so.was) { // nothing ever arrived
-                    direct[n.packageName?.toString()] = false
+                    if (!inWebPage(n)) direct[n.packageName?.toString()] = false
                     spoken = null
                     return false
                 }
@@ -665,7 +667,8 @@ class TopcaseService : AccessibilityService() {
 
     private fun typeDirectly(n: AccessibilityNodeInfo?, insert: CharSequence) {
         val app = n?.packageName?.toString()
-        val check = app != null && app !in direct && !n.isPassword
+        // A page may change what is typed, which proves nothing, and the mark would be on every page of that browser.
+        val check = app != null && app !in direct && !n.isPassword && !inWebPage(n)
         if (check && unproven.isEmpty()) {
             stale = true
             refreshIfStale(n)
@@ -683,6 +686,14 @@ class TopcaseService : AccessibilityService() {
         }
         if (check) unproven.append(insert)
         commitText(insert)
+    }
+
+    /** Whether the field says that Enter does something of its own in it, such as go or search. */
+    private val hasAction: Boolean get() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        val options = inputMethod?.currentInputEditorInfo?.imeOptions ?: return true
+        val action = options and EditorInfo.IME_MASK_ACTION
+        return options and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
     }
 
     private fun inputType(): Int =
@@ -748,7 +759,28 @@ class TopcaseService : AccessibilityService() {
         return true
     }
 
-    private fun toField(key: Key): Boolean {
+    private val early = ArrayList<Key>() // typed right after a click into a page that isn't ready for them
+
+    /** Written the old way, a page would lose its mentions and the caret, so there the first keys wait until it can take them. */
+    private fun isEarly(key: Key): Boolean {
+        if (early.isEmpty()) {
+            if (SystemClock.uptimeMillis() - clickedMs > PAGE_READY_MS) return false
+            val n = targetField() ?: return false
+            if (canTypeDirectly(n) || !inWebPage(n)) return false
+            fun look() {
+                if (SystemClock.uptimeMillis() - clickedMs <= PAGE_READY_MS && !canTypeDirectly(targetField())) { main.postDelayed(::look, CALM_LOOK_MS); return }
+                val keys = early.toList(); early.clear()
+                keys.forEach(::put)
+            }
+            main.postDelayed(::look, CALM_LOOK_MS)
+        }
+        early += key
+        return true
+    }
+
+    private fun toField(key: Key): Boolean = isEarly(key) || put(key)
+
+    private fun put(key: Key): Boolean {
         when (key) {
             is Key.Text -> return typeText(key.text)
             is Key.Caret -> pressKey(if (key.right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet(), key)
@@ -895,7 +927,7 @@ class TopcaseService : AccessibilityService() {
     }
 
     /**
-     * Enter submits the field (send / go / search), like pressing Enter on a real keyboard.
+     * Enter submits the field (send / go / search), like pressing Enter on a real keyboard. [EnterKey] says when it does not.
      *
      * The editor action only fires on an input-focused field with a bound IME, and the desktop field
      * is neither while this app is foreground. So, outside web pages, we try in order:
@@ -908,11 +940,17 @@ class TopcaseService : AccessibilityService() {
         manualInput()
         dropProof()
         val n = targetField() ?: return sendKey(AndroidKey.ENTER, emptySet())
-        // A web page knows best what Enter is for: to send, or to take what it suggests.
-        if (inWebPage(n) && canTypeDirectly(n) && sendKey(AndroidKey.ENTER, emptySet())) return true
+        n.refresh()
+        val text = currentText(n)
+        if (EnterKey.of(text, n.textSelectionEnd.takeIf { it >= 0 } ?: text.length, inWebPage(n)) == EnterKey.KEY) {
+            pressKey(AndroidKey.ENTER, emptySet(), Key.Press(AndroidKey.ENTER))
+            return true
+        }
         // 1) A send/submit button on the field's own row (chat, search) — the most reliable submit,
         //    and it needs no input focus.
         if (clickSubmitNear(n)) { syncBuffer(); return true }
+        // With nothing to submit it starts a line, at once, or the next letter would come before it.
+        if (!hasAction && canTypeDirectly(n) && sendKey(AndroidKey.ENTER, emptySet())) return true
         // 2) Otherwise (e.g. a browser address bar with no button) give the field input focus, let the
         //    IME bind, then fire its editor action. IME_ENTER's return value is unreliable — it reports
         //    success even on an unfocused field where nothing happens — so we always focus first and
@@ -1069,14 +1107,27 @@ class TopcaseService : AccessibilityService() {
         val displayId = targetDisplayId
         if (displayId == INVALID) return null
         val all = windowsOnAllDisplays
+        val around = Rect()
         for (i in 0 until all.size()) {
             if (all.keyAt(i) != displayId) continue
             for (w in all.valueAt(i)) {
                 val hit = w.root?.let { editableAtPoint(it, p.x.toInt(), p.y.toInt()) }
                 if (hit != null) return hit
+                w.getBoundsInScreen(around)
+                val app = w.root?.packageName
+                // What lies behind an app's window wasn't clicked.
+                if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION && app != "com.android.systemui" && app != packageName && around.contains(p.x.toInt(), p.y.toInt())) return null
             }
         }
         return null
+    }
+
+    /** Once the field clicked has the focus, the focus leads: the page may scroll, and another field be where the click was. */
+    private fun settleFocus() {
+        val p = lastClick ?: return
+        val n = focusedNode()?.takeIf { it.isEditable } ?: return
+        val r = Rect().also(n::getBoundsInScreen)
+        if (r.contains(p.x.toInt(), p.y.toInt())) followFocus = true
     }
 
     /** Whatever has input focus on the monitor, editable or not. */
@@ -1151,6 +1202,7 @@ class TopcaseService : AccessibilityService() {
         private const val SENSITIVE = "android.content.extra.IS_SENSITIVE" // has a name from Android 13 on
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
+        const val PAGE_READY_MS = 600L
         const val FOCUS_MS = 120L // until Android has settled who has it
         const val EDITOR_MS = 300L
         const val RETURN_MS = 700L // with the touch that it takes

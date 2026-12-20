@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.33
+Picking a name with @ and Enter no longer fires off half a message. On web pages, Enter is always just Enter. In notes, the next letter stays behind the new line, where it belongs. Capitals stay out of the middle of words, and after a symbol and a space your letters come back by themselves. ⌨️
+
 ## 1.32
 Back from a phone call? Your keys still go to the monitor. The clipboard hands them back too, so pasting into a terminal lands in the terminal. Enter twice pastes and sends, tapping twice opens once, and deleting a clip keeps your place. If something can't be done, the search field tells you why. 🔑
 

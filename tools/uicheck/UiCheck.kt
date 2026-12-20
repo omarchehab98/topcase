@@ -304,6 +304,19 @@ class UiCheck {
         // Enter pastes, and Enter again is Enter, though the Dock is back
         press("Clipboard"); idle(700); val enter = mid(find("Enter")); tap(enter); assertEquals("clip 6", svc.draft.text); tap(enter); assertEquals("clip 6\n", svc.draft.text); svc.clearDraft()
     }
+    /** After a symbol and a space the letters are back, after a number they aren't, and a capital goes with the caret. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun lettersComeBack() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun has(d: String) = all(root).any { it.isShown && it is KeyButton && (it.contentDescription == d || it.text.toString().equals(d, true)) }
+        fun press(vararg ds: String) { for (d in ds) { all(root).first { it.isShown && (it.contentDescription == d || it is Button && it.text.toString().equals(d, true)) }.performClick(); idle(50) } }
+        press("Keyboard"); idle(700); press("?123", "4", "Space"); assertFalse(has("q")); press("(", "2", "Space"); assertTrue(has("q")); assertEquals("4 (2 ", svc.draft.text)
+        press("?123", "-", "Enter"); assertTrue(has("q")); svc.clearDraft()
+        fun letter() = all(root).first { it.isShown && it is KeyButton && it.text.toString().equals("e", true) }.let { (it as KeyButton).text.toString() }
+        press("h", "i", ".", "Space"); idle(200); assertEquals("E", letter()); press("←", "←", "←"); idle(200); assertEquals("e", letter())
+    }
     /** A search is a text field like any other: Control with A, C, X, V and Z, a caret to move, and a finger to select with. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun searchesAreTextFields() {
         sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

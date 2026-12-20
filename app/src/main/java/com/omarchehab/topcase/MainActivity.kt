@@ -119,6 +119,7 @@ class MainActivity : Activity() {
     @Volatile private var wordOdds: WordOdds? = null
     private var spacedMs = 0L            // when space was last typed right after a letter
     private var repeats = 0              // of the key being held
+    private var symbol = false          // one was typed, so a space leads back to the letters
     private var page = LETTERS // LETTERS, SYMBOLS, or MORE_SYMBOLS
     private var shiftKey: KeyButton? = null
     private val armed = mutableSetOf<Modifier>() // CTRL / ALT waiting for the next key
@@ -607,6 +608,7 @@ class MainActivity : Activity() {
             shift.used()
             return refreshShift()
         }
+        symbol = page != LETTERS && (symbol || !c.isLetterOrDigit() && c != ' ')
         val mods = takeModifiers()
         val capital = if (mods.isEmpty()) shift.on else shift.chosen
         val ch = if (capital && c in 'a'..'z') c.uppercaseChar() else c
@@ -629,7 +631,24 @@ class MainActivity : Activity() {
             return
         }
         onKey(' ')
+        backToLetters()
         spacedMs = if (!after.isNullOrEmpty()) now else 0L
+    }
+
+    private fun backToLetters() {
+        if (!symbol) return
+        symbol = false
+        page = LETTERS
+        populateRows()
+        autoShift()
+    }
+
+    /** The caret has moved by a key, which takes another way than the question where it is now. */
+    private val askShift = Runnable { autoShift() }
+
+    private fun autoShiftSoon() {
+        handler.removeCallbacks(askShift)
+        handler.postDelayed(askShift, ASK_MS)
     }
 
     /** Capital for a new sentence, where the field asks for it. */
@@ -673,7 +692,8 @@ class MainActivity : Activity() {
             if (!repeat) dictation.finish { type(Key.Press(keyCode, mods)) } // what was said goes along
         } else type(Key.Press(keyCode, mods, repeat))
         if (!repeat && (keyCode == AndroidKey.DEL || draftInUse)) autoShift()
-        if (keyCode == AndroidKey.ENTER) handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) // sending empties the field
+        if (keyCode == AndroidKey.ENTER) { backToLetters(); handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) } // sending empties the field
+        else autoShiftSoon()
     }
 
     private fun enterAgain() { linger(::enterAgain); type(Key.Press(AndroidKey.ENTER, emptySet())) }
@@ -706,6 +726,7 @@ class MainActivity : Activity() {
         keysArea = KeySurface(this, odds = ::odds, moveCaret = { right ->
             word = null
             typedIn?.moveCaret(right) ?: type(Key.Caret(right))
+            autoShiftSoon()
         })
         root.keys = keysArea
         for (r in extraKeyRows()) keysArea.addView(r)
@@ -1309,6 +1330,7 @@ class MainActivity : Activity() {
         const val REQUEST_MIC = 1
         const val PREF_PANEL = "keyboard_mode"
         const val PREF_READER = "reader"
+        const val ASK_MS = 120L
         const val AFTER_ENTER_MS = 400L
         const val DOUBLE_SPACE_MS = 700L
         const val WORDS_AFTER = 24 // repeats, a bit over a second
