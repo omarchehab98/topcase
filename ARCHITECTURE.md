@@ -59,7 +59,7 @@ com.omarchehab.topcase
     ├── TrackpadView.kt        captures phone touches → PadFrames
     ├── LivingSurface.kt       the whole screen: who owns a touch, press feel, light
     ├── TouchGlow.kt           light under the fingers, colored by interaction
-    ├── Fan.kt                the panel switch and reader mode, brought to a finger as it lifts
+    ├── Fan.kt                the panel switch, dictation and reader mode, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
     ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar

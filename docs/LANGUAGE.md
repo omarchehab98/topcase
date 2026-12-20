@@ -28,7 +28,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Place | Where a window button puts the front window: left, center, right. Each press there takes the next width | |
 | Menu | The card under the top left button. A Dock icon has its own | popover |
 | Quit | Close an app's windows on the monitor | close app |
-| Fan | The buttons that open around a finger as it lifts after moving the pointer, or scrolling in reader mode | radial menu |
+| Fan | The buttons that open around a finger as it lifts after moving the pointer, clicking, or scrolling in reader mode | radial menu |
 | Feedback | What the person tells the project, as a GitHub issue | |
 | Draft | Text on the phone with no field to go to yet, typed or spoken. The next field clicked gets it | pending, buffer |
 | Dictation | Speaking instead of typing | voice |

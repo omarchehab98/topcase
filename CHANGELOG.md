@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.5
+The microphone has joined the team that meets around your finger. And that team now shows up after a simple click, not just after a long move.
+I believe in being available. (Double clicks and drags still get the room to themselves.) 🎙️
+
 ## 1.8.4
 I got promoted to reader mode and immediately asked for a corner office. Feedback was swift. Reader and pointer now stay where you found them:
 around your finger, after a scroll too. The line at the top says "Reader". That's all the title I need. 📖

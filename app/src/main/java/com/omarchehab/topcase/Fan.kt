@@ -18,8 +18,8 @@ import com.omarchehab.topcase.core.PadPhase
 import kotlin.math.hypot
 
 /**
- * The far controls, brought to the finger: lift it after moving the pointer, or after reading on in reader mode,
- * and they fan out around it. Tap one, or go on and they are gone.
+ * The far controls, brought to the finger: lift it after moving the pointer, clicking, or reading on in reader
+ * mode, and they fan out around it. Tap one, or go on and they are gone.
  *
  * They come only once the next tap or stroke would have begun, and can be tapped only once they could have been
  * seen, so whatever follows at once goes to the monitor as if they weren't there.
@@ -82,7 +82,7 @@ class Fan(
             } else touch.forEach(pass)
             return
         }
-        if (f.phase == PadPhase.UP && lone && (touch.movedPointer || reader && touch.current == Interaction.SCROLL)) {
+        if (f.phase == PadPhase.UP && lone && (touch.movedPointer || touch.current == Interaction.CLICK || reader && touch.current == Interaction.SCROLL)) {
             liftX = f.x; liftY = f.y
             postDelayed(lifted, WAIT_MS)
         }
@@ -130,7 +130,7 @@ class Fan(
 
     companion object {
         /**
-         * From recorded use: 11 of 16 taps after a move, and half the strokes, begin before this. Waiting longer would
+         * Longer than a second tap may take, so double clicks and drags are through. From recorded use: 11 of 16 taps after a move, and half the strokes, begin before this. Waiting longer would
          * flicker less and feel slower.
          */
         const val WAIT_MS = 400L

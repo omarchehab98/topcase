@@ -224,16 +224,18 @@ class UiCheck {
         fun scroll(x: Float, y: Float) { touch(0, x, y); two(second, x, y); two(2, x, y + 100); two(lift, x, y + 100); touch(1, x, y + 100) }
         val x = root.width / 2f; val top = all(root).first { it is ImageButton && it.contentDescription == "Menu" }.height
         val y = (top + all(root).filterIsInstance<DockPanel>().single().top) / 2f + 60; idle(50)
-        tap(Pair(x, y)); idle(1000); assertFalse(fan.isOpen) // not after a tap
+        tap(Pair(x, y)); idle(390); assertFalse(fan.isOpen); idle(300); assertTrue(fan.isOpen); fan.stop() // after a click too
+        passed.clear(); tap(Pair(x, y)); idle(250); tap(Pair(x, y)); assertFalse(fan.isOpen); assertEquals("a double click is whole", 4, passed.size); idle(700); assertTrue(fan.isOpen); fan.stop()
+        tap(Pair(x, y)); idle(250); touch(0, x, y); touch(2, x + 60, y); idle(1000); assertFalse("nothing in the way of a drag", fan.isOpen); touch(1, x + 60, y); fan.stop()
         touch(0, x, y); idle(1000); assertFalse(fan.isOpen); touch(1, x, y); idle(1000); assertFalse(fan.isOpen) // nor a rest
         touch(0, x - 200, y); touch(2, x, y); idle(1500); assertFalse(fan.isOpen); touch(1, x, y); idle(390); assertFalse(fan.isOpen) // nor while down
-        idle(300); assertTrue(fan.isOpen); shot(root, "$name-fan"); assertEquals(2, fan.childCount)
+        idle(300); assertTrue(fan.isOpen); shot(root, "$name-fan"); assertEquals(3, fan.childCount); assertEquals("the microphone in the middle", x, at("Dictate").first, 2f); assertTrue(at("Dictate").second < at("Keyboard").second)
         val keyboard = at("Keyboard"); passed.clear(); tap("Keyboard")
         assertTrue("no click on the monitor", passed.isEmpty()); assertEquals("KEYBOARD", panel()); assertFalse(fan.isOpen)
         show(a, com.omarchehab.topcase.core.Panel.DOCK)
         val opened = Fan::class.java.getDeclaredField("openedMs").apply { isAccessible = true } // here, the opening is over at once
         // what follows at once is the monitor's: before the buttons come, and before they can have been seen
-        for (seen in listOf(false, true)) { move(x, y); if (seen) { idle(700); opened.setLong(fan, android.os.SystemClock.uptimeMillis() - 150) } else idle(150); passed.clear(); tap(keyboard); assertEquals(2, passed.size); assertFalse(fan.isOpen); idle(1000); assertFalse(fan.isOpen) }
+        for (seen in listOf(false, true)) { move(x, y); if (seen) { idle(700); opened.setLong(fan, android.os.SystemClock.uptimeMillis() - 150) } else idle(150); passed.clear(); tap(keyboard); assertEquals(2, passed.size); assertFalse(fan.isOpen); fan.stop() }
         move(x, y); idle(300); touch(0, x - 100, y); touch(2, x, y); idle(800); assertFalse(fan.isOpen); touch(1, x, y); idle(700); assertTrue(fan.isOpen) // the next stroke
         passed.clear(); at("Keyboard").let { touch(0, it.first, it.second); assertTrue(passed.isEmpty()); touch(2, it.first - 90, it.second); touch(1, it.first - 90, it.second) } // a move that starts on a button
         assertEquals(3, passed.size); assertEquals("DOCK", panel()); assertFalse(fan.isOpen); idle(700); assertTrue(fan.isOpen)
@@ -252,7 +254,7 @@ class UiCheck {
         val tools = all(root).filterIsInstance<ImageButton>().count { it.isShown }
         assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); assertTrue(says("Reader")); assertEquals("nothing new at the top", tools, all(root).filterIsInstance<ImageButton>().count { it.isShown })
         touch(0, x, y); touch(2, x, y - 60); idle(50); shot(root, "$name-reader"); touch(1, x, y - 60); idle(700); assertTrue(fan.isOpen); tap("Pointer"); assertFalse(mark()); assertTrue(says("Ready"))
-        move(x, y); idle(700); tap("Reader"); tap(Pair(x, y)); idle(1000); assertFalse(fan.isOpen)
+        move(x, y); idle(700); tap("Reader"); tap(Pair(x, y)); idle(700); assertTrue(fan.isOpen); fan.stop()
         scroll(x, y - 100); idle(700); shot(root, "$name-reader-fan"); tap("Pointer"); assertFalse(mark()); move(x, y); idle(700); tap("Reader"); assertTrue(mark()); move(x, y); idle(700); tap("Pointer"); assertFalse(mark()); state.set(a, null)
         // at the edge, and above the keyboard
         touch(0, root.width - 206f, y); touch(2, root.width - 6f, y); touch(1, root.width - 6f, y); idle(700); shot(root, "$name-fan-edge"); fan.stop()

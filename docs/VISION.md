@@ -56,7 +56,7 @@ right click. Anything continuous is silent.
 icon or a word, muted until it is on.
 
 **Reach.** What changes the whole phone shouldn't be a trip for the thumb, so it comes to it. Lift a finger after moving the
-pointer, or after scrolling in reader mode, and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
+pointer, clicking, or scrolling in reader mode, and the choices fan out around it: tap one, or go on and they are gone. They never get in the way of what follows:
 a tap or stroke that comes at once is the trackpad's, as if they weren't there (see [USAGE_DATA.md](USAGE_DATA.md)).
 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Reader" in place of

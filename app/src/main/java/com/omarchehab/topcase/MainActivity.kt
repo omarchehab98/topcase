@@ -855,6 +855,8 @@ class MainActivity : Activity() {
         val next = panel.other
         return listOf(
             Fan.Button(icon(next), next.label) { show(next) },
+            if (listening) Fan.Button(R.drawable.ic_stop, "Stop dictation") { toggleDictation() }
+            else Fan.Button(R.drawable.ic_mic, "Dictate") { toggleDictation() },
             if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { reader = false }
             else Fan.Button(R.drawable.ic_reader, "Reader") { reader = true },
         )
