@@ -61,8 +61,8 @@ icon or a word, muted until it is on.
 - The X clears text, and nothing else. The arrow leads back to where one was. The bin deletes. Plus and minus pin and unpin.
 - Text is always written in a `TextBox`: the icon of what it is for, the words or else its name, X. A search has the magnifier, the draft TT.
 - Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight, and already searching, so
-  the keys are up. What Enter takes is lit, and the arrow keys move it. Tap takes, hold offers more. The back arrow, Escape, or backspace with
-  nothing left to erase leads back to where it was opened.
+  the keys are up. What Enter takes is lit, and the arrow keys move it. Tap takes, hold offers more. The back arrow or Escape leads
+  back to where it was opened. Backspace only ever erases: held a little too long, it must not take the view away.
 - There is one keyboard. Whatever it types into, every key and button of it is there, in its place, and does there what it means everywhere.
   Nothing gets a row of its own.
 - Text to type in is 16, a menu 15, small text 12. Cards have corners of 12 dp; icons are 24, in a menu or list 20, beside small text 16. What is at the side of the screen stands 14 dp from it.
@@ -94,7 +94,8 @@ The bottom of the phone is always one of two things: the Dock or the keyboard. B
 the clipboard and reader mode on the left, the switch between them and the microphone on the right. The buttons around a
 lifted finger are always these four, in this order. The Dock does what
 Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
-for the front window. It starts empty, with outlines that invite the first apps. A dashed outline means
+for the front window. It starts empty, with outlines that invite the first apps. A short bar under an icon says
+that its app is open, as in Android's own taskbar. A dashed outline means
 nothing else: while icons load, their places stay blank. As many can be pinned as leave each 48 dp to press, ten at most; the
 rest of the Dock is filled with recent apps, smaller in a frame. An unpinned app becomes a recent one. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, and the Dock comes back for one that is held, to drop it

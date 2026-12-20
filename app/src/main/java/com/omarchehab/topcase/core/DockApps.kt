@@ -46,7 +46,7 @@ data class DockApps(val pinned: List<String> = emptyList(), val recent: List<Str
  * Where the icons go: centered, and a little larger the fewer there are, but each with at least [TARGET] dp to press.
  * Positions are the middles, in the units of [width]; [unit] is one dp.
  */
-class DockLayout(width: Float, unit: Float, pinned: Int, recent: Int) {
+class DockLayout(width: Float, unit: Float, pinned: Int, recent: Int, largest: Float = MAX_SCALE) {
     val scale: Float
     /** What each icon has to itself, from side to side. */
     val pitch: Float
@@ -58,7 +58,7 @@ class DockLayout(width: Float, unit: Float, pinned: Int, recent: Int) {
         val n = pinned + recent
         val gap = if (pinned > 0 && recent > 0) DIVIDER * unit else 0f
         val room = if (n > 0) (width - gap) / (n * PITCH * unit) else MAX_SCALE
-        scale = minOf((MAX_SCALE - (MAX_SCALE - 1) * (n - FEW) / (CROWDED - FEW)).coerceIn(1f, MAX_SCALE), room).coerceAtLeast(TARGET / PITCH)
+        scale = minOf((MAX_SCALE - (MAX_SCALE - 1) * (n - FEW) / (CROWDED - FEW)).coerceIn(1f, MAX_SCALE), room, largest.coerceAtLeast(1f)).coerceAtLeast(TARGET / PITCH)
         pitch = PITCH * unit * scale
         val start = (width - n * pitch - gap) / 2
         centers = List(n) { start + (it + 0.5f) * pitch + if (it >= pinned) gap else 0f }

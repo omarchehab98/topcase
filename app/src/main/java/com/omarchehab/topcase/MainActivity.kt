@@ -177,6 +177,7 @@ class MainActivity : Activity() {
         guardTop()
         usage.flushNow()
         wiredService?.onState = null
+        wiredService?.onOpenApps = null
         wiredService?.onManualInput = null
         wiredService?.onDraft = null
         wiredService?.onFieldChange = null
@@ -347,6 +348,7 @@ class MainActivity : Activity() {
         val svc = service
         if (svc !== wiredService) {
             wiredService?.onState = null
+            wiredService?.onOpenApps = null
             wiredService?.onManualInput = null
             wiredService?.onDraft = null
             wiredService?.onFieldChange = null
@@ -363,6 +365,8 @@ class MainActivity : Activity() {
                 svc.onDrag = { root.clicked(left = true) }
                 svc.onRefused = { refuse() }
                 svc.onState = { renderState(it) }
+                svc.onOpenApps = { dockPanel.mark() }
+                dockPanel.mark()
             }
         }
         if (svc == null) {

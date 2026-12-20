@@ -41,7 +41,7 @@ class DockPanel(
 
     val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onFinder)
     val menu = DockMenu(context)
-    private val row = DockRow(context, { if (!appList.isOpen) appList.open() }, { open(it) }, ::lift)
+    private val row = DockRow(context, { if (!appList.isOpen) appList.open() }, { open(it) }, ::lift, isOpen)
 
     private val places = LinearLayout(context)
     private val wide = resources.configuration.screenWidthDp > 600 // room for the header beside the icons
@@ -95,6 +95,9 @@ class DockPanel(
         if (!dragging && landing == null) arrange()
         if (appList.isOpen) appList.fill()
     }
+
+    /** An app opened or closed on the monitor. */
+    fun mark() = row.mark()
 
     val divider get() = row.line
 

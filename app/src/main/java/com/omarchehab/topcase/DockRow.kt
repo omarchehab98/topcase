@@ -10,17 +10,18 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.omarchehab.topcase.core.DockLayout
 
-/** The Dock's icons. They glide to their places and sizes when one comes, goes or moves. */
+/** The Dock's icons. They glide to their places and sizes when one comes, goes or moves. An open app has a bar under it. */
 @SuppressLint("ViewConstructor")
 class DockRow(
     context: Context,
     private val onAdd: () -> Unit,
     private val onOpen: (AppCatalog.App) -> Unit,
     private val onLift: (AppCatalog.App, View) -> Unit,
+    private val isOpen: (id: String) -> Boolean,
 ) : FrameLayout(context) {
 
-    /** [tile] has the size of the icons; a recent app's [image] is smaller, inside a [frame]. */
-    private class Cell(val view: FrameLayout, val tile: FrameLayout, val image: ImageView, val frame: View?)
+    /** [tile] has the size of the icons; a recent app's [image] is smaller, inside a [frame]. The [bar] is under an app that is open. */
+    private class Cell(val view: FrameLayout, val tile: FrameLayout, val image: ImageView, val frame: View?, val bar: View?)
 
     private val cells = HashMap<String, Cell>()
     private val outlines = ArrayList<Cell>() // of empty places
@@ -71,8 +72,22 @@ class DockRow(
         arrange(animate = false)
     }
 
+    /** Shows which apps are open now. */
+    fun mark() {
+        for ((id, cell) in cells) {
+            val open = isOpen(id)
+            if (cell.view.isActivated == open) continue
+            cell.view.isActivated = open
+            cell.view.stateDescription = if (open) "Open" else null
+            cell.bar?.animate()?.alpha(if (open) 1f else 0f)?.setDuration(MOVE_MS)?.start()
+        }
+    }
+
     private fun arrange(animate: Boolean) {
-        plan = DockLayout(width.toFloat(), resources.displayMetrics.density, pinned.size, recent.size)
+        val density = resources.displayMetrics.density
+        // In a low row the icons leave room for their bars.
+        val largest = if (height == 0) Float.MAX_VALUE else (height / density - 2 * (BAR_GAP_DP + BAR_DP + 1)) / ICON_DP
+        plan = DockLayout(width.toFloat(), density, pinned.size, recent.size, largest)
         val apps = pinned + recent
         val ids = apps.mapNotNull { it?.id }.toSet()
         for (id in cells.keys - ids) cells.remove(id)!!.view.let { v ->
@@ -89,6 +104,7 @@ class DockRow(
             if (known == null) {
                 cell.view.translationX = x; cell.view.alpha = if (app.id == held) 1f else 0f
                 cell.tile.scaleX = plan.scale; cell.tile.scaleY = plan.scale
+                cell.bar?.translationY = barAt()
                 frame(cell, inset, 0)
             }
             settle(cell, x, 1f, animate)
@@ -107,6 +123,7 @@ class DockRow(
         }
         val at = plan.divider
         if (at != null && line.alpha == 0f) line.translationX = at
+        mark()
         line.animate().alpha(if (at == null) 0f else 1f).translationX(at ?: line.translationX).setDuration(if (animate) MOVE_MS else 0).start()
     }
 
@@ -127,16 +144,21 @@ class DockRow(
         cell.image.animate().scaleX(size).scaleY(size).setDuration(ms).setInterpolator(EASE).start()
     }
 
+    /** Below the icon's frame, whatever its size now. */
+    private fun barAt() = (ICON_DP / 2f * plan.scale + BAR_GAP_DP + BAR_DP / 2f) * resources.displayMetrics.density
+
     private fun settle(cell: Cell, x: Float, alpha: Float, animate: Boolean) {
         val ms = if (animate) MOVE_MS else 0
         cell.view.animate().cancel(); cell.tile.animate().cancel(); cell.image.animate().cancel()
         if (ms == 0L) {
             cell.view.translationX = x; cell.view.alpha = alpha
             cell.tile.scaleX = plan.scale; cell.tile.scaleY = plan.scale
+            cell.bar?.translationY = barAt()
             return
         }
         cell.view.animate().translationX(x).alpha(alpha).setDuration(ms).setInterpolator(EASE).start()
         cell.tile.animate().scaleX(plan.scale).scaleY(plan.scale).setDuration(ms).setInterpolator(EASE).start()
+        cell.bar?.translationY = barAt()
     }
 
     private fun makeOutline(): Cell {
@@ -154,7 +176,7 @@ class DockRow(
             setOnClickListener { onAdd() }
         }
         addView(view, 0, LayoutParams(dp(CELL_DP), LayoutParams.MATCH_PARENT))
-        return Cell(view, tile, image, null)
+        return Cell(view, tile, image, null, null)
     }
 
     private fun make(app: AppCatalog.App): Cell {
@@ -163,15 +185,17 @@ class DockRow(
             background = GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setStroke(dp(1) + 1, Look.ENGAGED) }
         }
         val tile = tile(frame, image)
+        val bar = View(context).apply { alpha = 0f; background = GradientDrawable().apply { setColor(Look.TEXT); cornerRadius = dp(BAR_DP).toFloat() } }
         val view = FrameLayout(context).apply {
             clipChildren = false; contentDescription = app.label
             addView(tile, LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER))
+            addView(bar, LayoutParams(dp(BAR_WIDTH_DP), dp(BAR_DP), Gravity.CENTER))
             setOnClickListener { onOpen(app) }
             isHapticFeedbackEnabled = false // the lift has its own
             setOnLongClickListener { onLift(app, it); true }
         }
         addView(view, LayoutParams(dp(CELL_DP), LayoutParams.MATCH_PARENT))
-        return Cell(view, tile, image, frame)
+        return Cell(view, tile, image, frame, bar)
     }
 
     private fun tile(vararg parts: View) = FrameLayout(context).apply { for (p in parts) addView(p, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
@@ -182,6 +206,10 @@ class DockRow(
         const val ICON_DP = 46
         private const val CELL_DP = 54 // until it has a place
         private const val INSET = 0.72f
+        // As in Android's taskbar, where it is 12 by 2 under an icon of 40.
+        private const val BAR_WIDTH_DP = 14
+        private const val BAR_DP = 2
+        private const val BAR_GAP_DP = 3
         const val MOVE_MS = 220L
         val EASE = DecelerateInterpolator(2f) // off at once, so icons make way without lagging behind the finger
     }

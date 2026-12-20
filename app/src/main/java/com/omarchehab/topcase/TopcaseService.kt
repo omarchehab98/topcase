@@ -162,6 +162,9 @@ class TopcaseService : AccessibilityService() {
     /** Something was asked for that couldn't be done. */
     var onRefused: (() -> Unit)? = null
 
+    /** [isOpen] may answer differently now. */
+    var onOpenApps: (() -> Unit)? = null
+
     /** One finger scrolls and two move the pointer. */
     var reader: Boolean
         get() = gestures.reader
@@ -295,7 +298,7 @@ class TopcaseService : AccessibilityService() {
         val display = targetDisplayId
         if (display == INVALID) return
         val found = runCatching { windows.on(display).filter { it.app !in homes } }.getOrNull() ?: return
-        main.post { if (display == targetDisplayId) openApps.see(found) }
+        main.post { if (display == targetDisplayId) { openApps.see(found); onOpenApps?.invoke() } }
     }
 
     private fun lookSoon() {
@@ -1043,6 +1046,7 @@ class TopcaseService : AccessibilityService() {
         } else {
             overlay.detach()
             openApps.clear()
+            onOpenApps?.invoke()
         }
         lookSoon()
         notifyState()

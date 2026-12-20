@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23
+Open apps now have a little bar under their icon, so you can see at a glance who's actually at their desk. 🪑
+And backspace has been given a clearer job description: it erases. Closing your search was never part of the role, and we thank it for its enthusiasm. ⌫
+
 ## 1.22
 Someone narrated their whole desk to us, out loud. Best standup of the year. 🎙️
 Windows now know who's sitting behind them. Open an app over the whole screen, press a side, and it takes exactly the room its neighbor leaves, in one move. Got two windows and a third app? Press center again and it slides right in between. They also stopped second-guessing themselves halfway through a resize.

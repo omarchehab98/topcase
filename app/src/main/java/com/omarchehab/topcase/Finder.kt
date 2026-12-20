@@ -12,8 +12,7 @@ import com.omarchehab.topcase.core.AndroidKey
 
 /**
  * Everything of one kind over the whole screen, to take one from. It opens ready to search, with the keys up. What Enter
- * takes is lit, and the arrows move it; backspace with nothing left to erase leads back. Apps and clips differ only in
- * what an item is.
+ * takes is lit, and the arrows move it. Backspace only ever erases. Apps and clips differ only in what an item is.
  */
 @SuppressLint("ViewConstructor")
 abstract class Finder(
@@ -149,7 +148,7 @@ abstract class Finder(
     fun press(keyCode: Int, repeat: Boolean) {
         when (keyCode) {
             AndroidKey.ENTER -> if (!repeat && lit in items.indices) take(lit)
-            AndroidKey.DEL -> if (query.isNotEmpty()) edit(query.dropLast(1)) else if (!repeat) close()
+            AndroidKey.DEL -> if (query.isNotEmpty()) edit(query.dropLast(1))
             AndroidKey.ESCAPE -> close()
             AndroidKey.DPAD_DOWN -> move(across)
             AndroidKey.DPAD_UP -> move(-across)

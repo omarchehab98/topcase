@@ -385,7 +385,7 @@ class UiCheck {
         press("Clipboard"); idle(900); press("g"); press("Back"); idle(900); assertTrue(has("Add an application")); assertFalse(has("Enter"))
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); idle(900); press("Clipboard"); idle(900); assertEquals(clips.size, rows().size); press("Space", "x"); assertTrue(has("x"))
         val x = all(field()).single { it.contentDescription == "Clear" }; assertTrue(x.isShown); x.performClick(); idle(50); assertFalse(x.isShown); assertEquals(clips.size, rows().size)
-        press("c", "Backspace"); assertTrue(list.isOpen); press("Backspace"); idle(900); assertFalse(list.isOpen); press("Clipboard"); idle(900); press("c"); a.onBackPressed(); idle(900); assertTrue(has("Escape")); assertFalse(list.isOpen); assertTrue(has("Enter")); assertEquals(clips[2], svc.draft.text.trim())
+        press("c", "Backspace"); assertTrue(list.isOpen); press("Backspace", "Backspace"); idle(900); assertTrue(list.isOpen); press("c"); a.onBackPressed(); idle(900); assertTrue(has("Escape")); assertFalse(list.isOpen); assertTrue(has("Enter")); assertEquals(clips[2], svc.draft.text.trim())
         // however it was left, it opens at the newest, also one copied elsewhere in the meantime
         for (i in 1..13) svc.clips.add("Clip number $i"); press("Clipboard"); idle(900); scroll.scrollTo(0, 400); press("Back"); idle(900); press("Clipboard"); idle(900); assertEquals(0, scroll.scrollY); assertEquals("Clip number 13", rows()[0][0]); press("Back"); idle(900)
         for (from in com.omarchehab.topcase.core.Panel.entries) {
@@ -434,7 +434,7 @@ class UiCheck {
             val box = all(f).filterIsInstance<TextBox>().single(); val words = box.getChildAt(1) as TextView
             assertTrue(which, f.typing); assertTrue(which, words.hint.isNotEmpty() && words.hint != "Search"); assertFalse(which, box.clearable)
             seen.add(listOf(shape(box), at(box), at(all(f).single { it.contentDescription == "Back" }))); if (from == com.omarchehab.topcase.core.Panel.KEYBOARD) keep()
-            key("a"); assertTrue(which, box.clearable); assertEquals(which, "a", words.text.toString()); key("Backspace"); assertTrue(which, f.isOpen); key("Backspace"); assertFalse(which, f.isOpen); idle(900)
+            key("a"); assertTrue(which, box.clearable); assertEquals(which, "a", words.text.toString()); repeat(3) { key("Backspace") }; idle(900); assertTrue("$which: backspace closed it", f.isOpen && f.typing); key("Escape"); assertFalse(which, f.isOpen); idle(900)
             f.open(); idle(900); key("a"); a.onBackPressed(); assertFalse(which, f.isOpen); idle(900); assertEquals(which, from == com.omarchehab.topcase.core.Panel.KEYBOARD, all(root).filterIsInstance<KeyboardPanel>().single().isShown)
         }
         assertEquals(seen.toString(), 1, seen.distinct().size)
@@ -882,6 +882,11 @@ class UiCheck {
         drag(icon("Clock"), Pair(root.width / 2f, root.height * 0.15f)); assertFalse("Clock" in icons()) // and a recent one goes
         mid(icon("Camera")).let { touch(0, it); idle(700); assertNotNull(item("Unpin")); assertNull(item("Quit")); touch(1, it) }; idle(400); a.onBackPressed(); idle(50) // not open: nothing to quit
         (field("openApps").get(svc) as com.omarchehab.topcase.core.OpenApps).see(listOf("camera", "chrome").map { com.omarchehab.topcase.core.DeskWindow(1, "app.$it", 0, 0, 900, 900) })
+        // and has a bar under its icon, as in Android's taskbar
+        svc.onOpenApps!!.invoke(); idle(400); shot(root, "$name-dock-open")
+        fun bar(n: String) = (icon(n) as ViewGroup).getChildAt(1)
+        for (n in listOf("Camera", "Chrome")) { val b = bar(n); val i = icon(n); assertEquals(n, 1f, b.alpha); assertEquals("Open", i.stateDescription); assertTrue("$n: under its icon, in its row", b.y >= i.height / 2f + DockRow.ICON_DP / 2f * all(i).first { it is FrameLayout && it !== i }.scaleX * b.resources.displayMetrics.density && b.y + b.height <= i.height) }
+        for (i in icons().filter { it != "Camera" && it != "Chrome" }) assertEquals(i, 0f, bar(i).alpha)
         mid(icon("Camera")).let { touch(0, it); idle(700); assertNotNull(item("Quit")); touch(1, it) }; idle(400) // held still: its actions, which stay
         shot(root, "$name-dock-actions"); assertNotNull(item("Quit")); assertEquals("Camera", icons()[0]); assertNull(opened.nextStartedActivity)
         touch(0, Pair(root.width / 2f, root.height * 0.3f)); touch(1, Pair(root.width / 2f, root.height * 0.3f)); idle(400); assertNull(item("Quit"))
@@ -958,8 +963,8 @@ class UiCheck {
         assertFalse(has("Clear")); type("orb"); one("Clear").performClick(); idle(50); assertTrue(has("Enter")); assertFalse(has("Clear")); assertEquals(names.size, tiles().size)
         type("mail"); assertEquals("Postbox", tiles()[0]); shot(root, "$name-search-meaning"); repeat(4) { key("Backspace") }
         type("zzx"); assertTrue(tiles().isEmpty()); assertTrue(says("Nothing like it")); shot(root, "$name-search-nothing"); key("Enter"); assertNull(started.nextStartedActivity); assertTrue(says("zzx"))
-        // backspace with nothing left leads back, and so does the arrow, whatever was typed
-        repeat(3) { key("Backspace") }; assertTrue(has("Back")); key("Backspace"); assertFalse(has("Back")); assertFalse(has("Enter")); assertTrue(row.isShown)
+        // backspace only erases, and the arrow leads back, whatever was typed
+        repeat(5) { key("Backspace") }; assertTrue(has("Back")); assertEquals(names.size, tiles().size); one("Back").performClick(); idle(50); assertFalse(has("Back")); assertFalse(has("Enter")); assertTrue(row.isShown)
         open(); type("n"); one("Back").performClick(); idle(50); assertTrue(row.isShown); assertFalse(has("Back"))
         // Enter opens the first, and the Dock is back
         open(); type("music b"); key("Enter")
