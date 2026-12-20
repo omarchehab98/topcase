@@ -41,6 +41,7 @@ Topcase clicks and types through Android's accessibility permission, which also 
 export ANDROID_HOME=/path/to/android-sdk
 ./gradlew :app:testDebugUnitTest :app:assembleDebug   # JDK 17 or newer
 tools/uicheck/run.sh                                  # draws every screen, no phone needed
+tools/e2e/up.sh && tools/e2e/desk.py check            # an emulator with a monitor and a Bluetooth keyboard
 ```
 
 [Bug reports and ideas](https://github.com/omarchehab98/topcase/issues) help as much as code. To change something, start with the [vision](docs/VISION.md) and the [architecture](ARCHITECTURE.md).
