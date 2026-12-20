@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12
+The clipboard is live: copy something and it walks right in. Your clips are cards now, and Copy, Cut, Paste and Select all sit below the line, so nobody gets mistaken for the help.
+Holding a clip asks before it removes. No more accidental firings. 📋
+
 ## 1.11.1
 Android's swipes have their desk back: in Applications and the menu, swipe from the side to leave and from the top for notifications. On the trackpad, they're still on leave.
 Menus now grow out of what you pressed, and go home when they're done. 🌱

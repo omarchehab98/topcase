@@ -196,7 +196,9 @@ class UiCheck {
         for (t in listOf("Copy", "Cut", "Select all")) { assertTrue(t, shown(t) && btn(t).height > 40); btn(t).performClick(); idle(20); assertTrue(shown(t)) } // no field: stays open
         assertFalse(shown("q")); assertTrue(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
         assertEquals(h0, (btn("Escape").parent.parent as View).height)
-        all(root).first{it is TextView && it.text.toString()=="See you at 7"}.performLongClick(); idle(50); assertEquals(2, svc.clips.items.size)
+        all(root).first{it is TextView && it.text.toString()=="See you at 7"}.performLongClick(); idle(400); assertEquals(3, svc.clips.items.size)
+        shot(root, "$name-clip-hold"); all(root).first{it.contentDescription=="Remove" && it.isShown}.performClick(); idle(400); assertEquals(2, svc.clips.items.size)
+        assertFalse(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
         all(root).first{it.contentDescription=="Close clipboard"}.performClick(); idle(50); assertTrue(shown("Q")) // a letter would start a sentence
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val h = (btn("Escape").parent.parent as View).height
@@ -306,6 +308,10 @@ class UiCheck {
         listOf("Flight 117, seat 14C", "https://example.com/recipes/lemon-cake?serves=8", clip).forEach(svc.clips::add)
         press("Clipboard"); shot(root, "$name-dock-clips"); assertEquals(at, middle("Close clipboard")); assertEquals(h, dock.height)
         assertTrue(named(clip).single().height >= 44 * a.resources.displayMetrics.density)
+        // it is live: one copied now comes first, whoever copied it
+        svc.clips.add("Gate B12"); idle(400); assertTrue(middle("Gate B12") < middle(clip)); svc.clips.remove("Gate B12"); idle(50); assertFalse(has("Gate B12"))
+        (a.getSystemService("clipboard") as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(null, "From an app")); idle(400); assertTrue(has("From an app"))
+        svc.clips.remove("From an app"); svc.takeCopied(); idle(50); assertFalse(has("From an app")) // and stays removed
         press(clip); assertTrue(has("Add an application")); assertEquals(clip, svc.draft.text)
         press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))

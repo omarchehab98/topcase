@@ -65,6 +65,7 @@ expects of any app: that is the default for a new view, not something to add to 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Reader" in place of
 "Ready". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 The clipboard needs the pointer, so reader mode steps aside while it is open and comes back after.
+In it, what was copied is cards and what acts on the monitor's text is words: things and actions never look alike.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
 shorten a word: "Applications", "Control".

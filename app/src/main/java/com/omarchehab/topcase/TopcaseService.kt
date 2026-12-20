@@ -186,6 +186,7 @@ class TopcaseService : AccessibilityService() {
             if (clicks || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
             if (clicks) {
                 manualInput()
+                if (watching) runCatching { takeSelection(pointer.positionFor(displayId)) }
                 followFocus = false
                 lastClick = pointer.positionFor(displayId)
                 clickedMs = SystemClock.uptimeMillis()
@@ -819,6 +820,40 @@ class TopcaseService : AccessibilityService() {
         clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
     }
 
+    /** While the clipboard is open, text copied in other ways than with Topcase's buttons joins it too. */
+    fun watchClips(onChanged: (() -> Unit)?) {
+        watching = onChanged != null
+        clips.onChanged = onChanged ?: {}
+        clipboard.removePrimaryClipChangedListener(takeClip)
+        if (onChanged != null) { clipboard.addPrimaryClipChangedListener(takeClip); takeCopied() }
+    }
+
+    private var watching = false
+    private var taken: String? = null
+    private val takeClip = ClipboardManager.OnPrimaryClipChangedListener(::takeCopied)
+
+    /** What the phone's clipboard holds, if Android lets Topcase see it now: it has to have input focus. Once, so it can be removed. */
+    fun takeCopied() {
+        if (!watching) return
+        val about = clipboard.primaryClipDescription ?: return
+        if (about.extras?.getBoolean(SENSITIVE) == true) return
+        val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: return
+        if (text != taken) { taken = text; clips.add(text) }
+    }
+
+    /** A click on an app's own "Copy" or "Cut" at [p] takes what is selected there, since Android won't tell what was copied. */
+    private fun takeSelection(p: com.omarchehab.topcase.core.Point) {
+        val words = listOf(getString(android.R.string.copy), getString(android.R.string.cut))
+        val at = Rect()
+        fun isOn(n: AccessibilityNodeInfo, word: String) = (n.text ?: n.contentDescription)?.toString().equals(word, ignoreCase = true) &&
+            at.also(n::getBoundsInScreen).contains(p.x.toInt(), p.y.toInt())
+        val hit = windowsOnAllDisplays.get(targetDisplayId).orEmpty().any { w ->
+            val root = w.root
+            root != null && words.any { word -> root.findAccessibilityNodeInfosByText(word).any { isOn(it, word) } }
+        }
+        if (hit) (selection() ?: targetField())?.let(::rememberSelection)
+    }
+
     /** The last text copied. Android tells only while Topcase has input focus; otherwise, the last through Topcase. */
     fun copied(): String? =
         clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.takeIf { it.isNotEmpty() } ?: clips.items.firstOrNull()
@@ -932,6 +967,7 @@ class TopcaseService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
+        private const val SENSITIVE = "android.content.extra.IS_SENSITIVE" // has a name from Android 13 on
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
         private const val DELIVERY_RETRY_MS = 250L

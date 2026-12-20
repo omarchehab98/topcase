@@ -6,12 +6,16 @@ class ClipHistory(private val max: Int = 20) {
 
     val items: List<String> get() = clips.toList()
 
+    /** Runs when [items] are no longer what they were. */
+    var onChanged: () -> Unit = {}
+
     fun add(text: String) {
-        if (text.isBlank()) return
+        if (text.isBlank() || text == clips.firstOrNull()) return
         clips.remove(text)
         clips.addFirst(text)
         while (clips.size > max) clips.removeLast()
+        onChanged()
     }
 
-    fun remove(text: String) { clips.remove(text) }
+    fun remove(text: String) { if (clips.remove(text)) onChanged() }
 }

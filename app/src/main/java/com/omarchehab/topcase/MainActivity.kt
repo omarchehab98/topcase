@@ -156,6 +156,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         dockPanel.release()
+        if (clipboardOpen) service?.watchClips(null)
         super.onDestroy()
     }
 
@@ -214,6 +215,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) service?.takeCopied()
         // A recent desktop touch tells this apart from losing focus to the notification shade.
         if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) yieldFocus(true)
     }
@@ -545,6 +547,14 @@ class MainActivity : Activity() {
 
     // ---- clipboard view ----
 
+    /** What can be done with a clip, as with an icon on the Dock. */
+    private fun holdClip(clip: String, tile: View) {
+        val at = IntArray(2).also(tile::getLocationInWindow); val origin = IntArray(2).also(root::getLocationInWindow)
+        tile.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        val remove = DockMenu.Item(R.drawable.ic_delete, "Remove") { service?.clips?.remove(clip) }
+        dockPanel.menu.open(clip.trim().take(60).replace('\n', ' '), listOf(remove), at[0] - origin[0] + tile.width / 2f, (at[1] - origin[1]).toFloat())
+    }
+
     /** What the person chose, which the clipboard then leaves as it is. */
     private fun pickReader(on: Boolean) { readAgain = false; reader = on }
 
@@ -557,6 +567,7 @@ class MainActivity : Activity() {
             if (show) { readAgain = reader; reader = false } else pickReader(reader || readAgain)
         }
         clipboardOpen = show
+        if (!show) { service?.watchClips(null); dockPanel.menu.close() }
         for ((on, h) in headers) h.showClips(show && on == panel)
         dockPanel.showClips(show && panel == Panel.DOCK)
         if (show) headers.getValue(Panel.KEYBOARD).clips.layoutParams = FrameLayout.LayoutParams(if (split) halfWidth() else MATCH, keysArea.height)
@@ -577,11 +588,12 @@ class MainActivity : Activity() {
             setPadding(dp(6), 0, dp(6), 0)
         }
         val clips: ClipPane = ClipPane(
-            context, flat, keyHeight(SMALL_KEY_DP), { service?.clips?.items.orEmpty() },
+            context, if (flat) ClipPane.Shape.ROW else if (on == Panel.DOCK) ClipPane.Shape.SHELF else ClipPane.Shape.GRID,
+            { service?.clips?.items.orEmpty() },
             // Copy and cut stay, so the new clip shows; paste goes back.
-            onAction = { type(it); if (it == Key.Edit.PASTE) pasted() else refill() },
+            onAction = { type(it); if (it == Key.Edit.PASTE) pasted() },
             onPaste = { type(Key.Text(it)); pasted() },
-            onRemove = { service?.clips?.remove(it); refill() },
+            onHold = ::holdClip,
         )
 
         init {
@@ -600,7 +612,6 @@ class MainActivity : Activity() {
 
         val buttons get() = (0 until childCount).map(::getChildAt).filter { it is ImageButton }
 
-        private fun refill() = clips.fill()
         private fun pasted() { word = null; showClipboard(false); autoShift() }
 
         fun showClips(show: Boolean) {
@@ -609,7 +620,7 @@ class MainActivity : Activity() {
             mode.visibility = if (show) View.GONE else View.VISIBLE
             title.text = if (show) "Clipboard" else ""
             if (flat) title.visibility = if (show) View.GONE else View.VISIBLE
-            if (show) refill()
+            if (show) { clips.fill(); service?.watchClips { clips.fill() } }
             clips.visibility = if (show) View.VISIBLE else View.GONE
         }
     }

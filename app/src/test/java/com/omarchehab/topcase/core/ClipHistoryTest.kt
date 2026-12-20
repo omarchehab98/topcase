@@ -21,4 +21,11 @@ class ClipHistoryTest {
         h.add("a"); h.add("b"); h.remove("b")
         assertEquals(listOf("a"), h.items)
     }
+
+    @Test fun `tells of a change, and only of a change`() {
+        var told = 0; val h = ClipHistory().apply { onChanged = { told++ } }
+        h.add("a"); h.add("a"); h.add(" "); assertEquals(1, told)
+        h.add("b"); h.add("a"); assertEquals(3, told); assertEquals(listOf("a", "b"), h.items)
+        h.remove("c"); assertEquals(3, told); h.remove("a"); assertEquals(4, told)
+    }
 }
