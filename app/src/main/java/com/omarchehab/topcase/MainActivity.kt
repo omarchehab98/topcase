@@ -191,6 +191,7 @@ class MainActivity : Activity() {
         usage.flushNow()
         wiredService?.onState = null
         wiredService?.onOpenApps = null
+        wiredService?.onElsewhere = null
         wiredService?.onManualInput = null
         wiredService?.isSpeaking = null
         wiredService?.isListening = null
@@ -247,6 +248,8 @@ class MainActivity : Activity() {
         if (hasFocus) { service?.takeCopied(); if (!selecting && root.padInView) giveBack() }
         // A recent desktop touch tells this apart from losing focus to the notification shade.
         if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) yieldFocus(true)
+        // So does the monitor having it: a mouse clicked there. Android says so a moment later.
+        else if (!hasFocus) handler.postDelayed({ if (resumed && !hasWindowFocus() && service?.monitorFocused() == true) yieldFocus(true) }, SETTLE_MS)
     }
 
     // Android lets only the app with input focus see what was copied. So as the clipboard opens, Topcase borrows it from
@@ -409,6 +412,7 @@ class MainActivity : Activity() {
         if (svc !== wiredService) {
             wiredService?.onState = null
             wiredService?.onOpenApps = null
+            wiredService?.onElsewhere = null
             wiredService?.onManualInput = null
             wiredService?.isSpeaking = null
             wiredService?.isListening = null
@@ -434,6 +438,7 @@ class MainActivity : Activity() {
                 svc.onRefused = { refuse() }
                 svc.onState = { renderState(it) }
                 svc.onOpenApps = { dockPanel.mark() }
+                svc.onElsewhere = { disarm() }
                 dockPanel.mark()
             }
         }
@@ -1391,6 +1396,7 @@ class MainActivity : Activity() {
         const val REPO = "https://github.com/omarchehab98/topcase"
         const val POLL_MS = 1500L
         const val FOCUS_MOVE_MS = 1000L
+        const val SETTLE_MS = 150L
         const val REQUEST_MIC = 1
         const val PREF_PANEL = "keyboard_mode"
         const val PREF_READER = "reader"

@@ -1140,6 +1140,11 @@ class UiCheck {
         field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val here = v.at(pointer.positionFor(3))
         perform.invoke(svc, 3, listOf(com.omarchehab.topcase.core.GestureAction.LeftClick), 0L); assertEquals("nothing reaches the windows", emptyList<String>(), sent); assertFalse(spread.isOpen)
         val started = Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity; assertEquals(here?.app?.id?.substringBefore('/'), started?.component?.packageName)
+        // a mouse on the monitor itself lights a card and picks it
+        val picked = mutableListOf<com.omarchehab.topcase.core.Point>(); val m = SpreadView(a, 2560f, 1440f, 1.5f, cards) { picked += it }; val card = places[1]
+        fun mouse(act: Int) = MotionEvent.obtain(0, 0, act, card.x, card.y, 0)
+        m.onHoverEvent(mouse(MotionEvent.ACTION_HOVER_MOVE)); assertEquals(1, SpreadView::class.java.getDeclaredField("lit").apply { isAccessible = true }.get(m))
+        m.onTouchEvent(mouse(MotionEvent.ACTION_DOWN)); assertEquals(0, picked.size); m.onTouchEvent(mouse(MotionEvent.ACTION_UP)); assertEquals(listOf(com.omarchehab.topcase.core.Point(card.x, card.y)), picked)
     }
     /** While Topcase is off, what needs it leads to where it is turned on. */
     @Test fun offLeadsToOn() {
@@ -1476,6 +1481,15 @@ class UiCheck {
         TopcaseService::class.java.getDeclaredMethod("deliverSoon").apply { isAccessible = true }.invoke(svc); idle(100)
         assertTrue(svc.writesDraft); set("lastClick", com.omarchehab.topcase.core.Point(50f, 50f)); idle(400)
         assertEquals(listOf("Dear all,\nhello "), written); assertTrue(svc.draft.isEmpty); assertFalse(svc.writesDraft)
+        // a field that gets the keys by itself was clicked only if there is a mouse, and Topcase did nothing that may have led there
+        fun delivers(): Boolean { TopcaseService::class.java.getDeclaredMethod("stopDelivery").apply { isAccessible = true }.invoke(svc); svc.draft.inUse = true
+            TopcaseService::class.java.getDeclaredMethod("fieldTaken").apply { isAccessible = true }.invoke(svc)
+            return (TopcaseService::class.java.getDeclaredField("delivering").apply { isAccessible = true }.get(svc) as Boolean).also { assertEquals(!it, svc.draft.inUse) } }
+        fun rest() { for (n in listOf("lastDesktopTouchMs", "keyedMs", "inputMs", "openedMs")) set(n, -10_000L) }
+        svc.changeDraft(com.omarchehab.topcase.core.TextEdit("hi")); rest(); assertFalse(delivers())
+        for (g in com.omarchehab.topcase.core.Gear.entries) { set("gear", g); rest(); assertEquals("$g", g.clicks, delivers()) }
+        for (n in listOf("lastDesktopTouchMs", "keyedMs", "inputMs", "openedMs")) { rest(); set(n, android.os.SystemClock.uptimeMillis()); assertFalse(n, delivers()) }
+        rest(); var armed = 1; svc.onElsewhere = { armed = 0 }; assertTrue(delivers()); assertEquals(0, armed)
     }
 
     /** Keys on the monitor with no field there: what they act on, and how. */

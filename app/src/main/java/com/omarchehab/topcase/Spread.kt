@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.util.Log
 import android.view.Display
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
@@ -21,11 +22,12 @@ import com.omarchehab.topcase.core.SpreadLayout
  * Every open app at once, on the monitor: a card lifts off where each window is and they spread out, to pick one. It lies
  * over the windows, which stay as they are, so nothing depends on how fast Android can move them.
  */
-class Spread(private val service: Context) {
+class Spread(private val service: Context, /** A mouse or a finger on the monitor itself. */ private val onPick: (Point) -> Unit) {
     class Card(val app: AppCatalog.App, val from: Pane)
 
     private var view: SpreadView? = null
     private var manager: WindowManager? = null
+    private var params: WindowManager.LayoutParams? = null
 
     val isOpen get() = view?.leaving == false
 
@@ -35,15 +37,16 @@ class Spread(private val service: Context) {
         try {
             val context = service.createDisplayContext(display)
             val wm = context.getSystemService(WindowManager::class.java)
-            val v = SpreadView(context, width, height, density, cards)
-            wm.addView(v, WindowManager.LayoutParams(
+            val v = SpreadView(context, width, height, density, cards, onPick)
+            val p = WindowManager.LayoutParams(
                 width.toInt(), height.toInt(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT,
-            ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.START; fitInsetsTypes = 0 })
-            view = v; manager = wm
+            ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.START; fitInsetsTypes = 0 }
+            wm.addView(v, p)
+            view = v; manager = wm; params = p
             above()
             v.go(1f) {}
         } catch (e: RuntimeException) { // the monitor has just gone
@@ -62,6 +65,7 @@ class Spread(private val service: Context) {
         val v = view?.takeIf { !it.leaving } ?: return
         v.leaving = true
         v.picked = picked
+        params?.let { it.flags = it.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; runCatching { manager?.updateViewLayout(v, it) } } // what is clicked next is a window
         v.go(0f) { if (view === v) remove() }
     }
 
@@ -69,12 +73,12 @@ class Spread(private val service: Context) {
         val v = view ?: return
         v.stop()
         runCatching { manager?.removeView(v) }
-        view = null; manager = null
+        view = null; manager = null; params = null
     }
 }
 
-@SuppressLint("ViewConstructor")
-class SpreadView(context: Context, width: Float, height: Float, private val density: Float, private val cards: List<Spread.Card>) : View(context) {
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+class SpreadView(context: Context, width: Float, height: Float, private val density: Float, private val cards: List<Spread.Card>, private val onPick: (Point) -> Unit = {}) : View(context) {
     private val places = SpreadLayout.of(cards.map { it.from }, width, height, GAP_DP * density, NAME_DP * density)
     private val icons = cards.map { it.app.icon }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -94,6 +98,14 @@ class SpreadView(context: Context, width: Float, height: Float, private val dens
     fun hover(p: Point) {
         val now = places.indexOfFirst { it.contains(p) }
         if (now != lit) { lit = now; invalidate() }
+    }
+
+    override fun onHoverEvent(e: MotionEvent): Boolean { hover(Point(e.x, e.y)); return true }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        hover(Point(e.x, e.y))
+        if (e.actionMasked == MotionEvent.ACTION_UP) onPick(Point(e.x, e.y))
+        return true
     }
 
     /** Turns around from wherever it is. */

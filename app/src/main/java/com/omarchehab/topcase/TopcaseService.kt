@@ -1,6 +1,7 @@
 package com.omarchehab.topcase
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.InputMethod
 import android.app.ActivityOptions
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -28,6 +29,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
+import android.annotation.TargetApi
 import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Bounds
 import com.omarchehab.topcase.core.ClipHistory
@@ -55,6 +57,7 @@ import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.Revision
 import com.omarchehab.topcase.core.ScrollPicker
+import com.omarchehab.topcase.core.Point
 import com.omarchehab.topcase.core.TextEdit
 import com.omarchehab.topcase.core.Utterance
 import com.omarchehab.topcase.core.WindowPicker
@@ -106,6 +109,9 @@ class TopcaseService : AccessibilityService() {
     /** Called when [draft] changes. */
     var onDraft: (() -> Unit)? = null
 
+    /** Called when the person went to a field on the monitor by other means than Topcase. */
+    var onElsewhere: (() -> Unit)? = null
+
     val draft = Draft()
     private var deliveryTries = 0
     private var delivering = false // a click may be about to focus a field for the draft
@@ -115,7 +121,7 @@ class TopcaseService : AccessibilityService() {
     private var lastDesktopTouchMs = 0L
 
     @Volatile private var targetDisplayId = INVALID
-    private var lastClick: com.omarchehab.topcase.core.Point? = null
+    private var lastClick: Point? = null
 
     // Local mirror of the clicked field's text, so typing is deterministic (SET_TEXT is async, so
     // re-reading the node every keystroke could drop characters). Synced when the field is clicked.
@@ -260,7 +266,35 @@ class TopcaseService : AccessibilityService() {
         }
     }
 
-    private val spread = Spread(this)
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreateInputMethod(): InputMethod = FieldWatch(this) { app -> if (app != packageName) fieldTaken() }
+
+    /** A mouse clicked a field, or a real keyboard went to one. It counts like a click on the trackpad, and nothing said or written is lost. */
+    private fun fieldTaken() {
+        val now = SystemClock.uptimeMillis()
+        // Topcase's own clicks and keys, an app it just opened, or a draft being written
+        if (!gear.clicks || !hasMonitor || now - maxOf(lastDesktopTouchMs, keyedMs, inputMs) < OWN_MS || now - openedMs < OPENS_MS) return
+        val listens = isListening?.invoke() == true
+        val says = writesDraft && isSpeaking?.invoke() == true
+        leaveDraft()
+        if (listens) { onSplit?.invoke(); holdWords(FIELD_MS) } else if (says) hearUntilMs = now + HEAR_MS else manualInput()
+        dropProof()
+        lastClick = null; followFocus = true; stale = true
+        onElsewhere?.invoke()
+        main.postDelayed({ onFieldChange?.invoke() }, FIELD_MS)
+        deliverSoon()
+    }
+
+    private var keyedMs = 0L // a key of Topcase's may have moved the focus
+    private var inputMs = 0L // something was typed on the phone
+
+    private val spread = Spread(this) { pickWindow(it) }
+
+    private fun pickWindow(at: Point) {
+        val card = spread.at(at)
+        spread.close(card)
+        if (card != null) openApp(card.app.id)
+    }
 
     /** With every window in sight, the pointer is there to pick one. */
     private fun overWindows(displayId: Int, action: GestureAction, timeMs: Long) {
@@ -270,9 +304,7 @@ class TopcaseService : AccessibilityService() {
             is GestureAction.Move, is GestureAction.DragMove -> { pipeline.dispatch(displayId, action, timeMs); spread.hover(pointer.positionFor(displayId)) }
             GestureAction.LeftClick -> {
                 onClick?.invoke(true)
-                val card = spread.at(pointer.positionFor(displayId))
-                spread.close(card)
-                if (card != null) openApp(card.app.id)
+                pickWindow(pointer.positionFor(displayId))
             }
             else -> Unit
         }
@@ -484,6 +516,9 @@ class TopcaseService : AccessibilityService() {
 
     /** Whether a tap, scroll or drag was sent to the desktop within the last [ms]. */
     fun touchedDesktopWithin(ms: Long) = SystemClock.uptimeMillis() - lastDesktopTouchMs <= ms
+
+    /** Whether a window on the monitor gets the keys. */
+    fun monitorFocused(): Boolean = hasMonitor && windowsOnAllDisplays.get(targetDisplayId).orEmpty().any { it.isFocused }
 
     /** Whether system UI on the phone itself (e.g. the notification shade) has input focus. */
     fun phoneSystemUiFocused(): Boolean =
@@ -759,6 +794,7 @@ class TopcaseService : AccessibilityService() {
 
     /** What was said stays as it is. Listening goes on, and what is said from here on comes after what is done now. */
     private fun manualInput() {
+        inputMs = SystemClock.uptimeMillis()
         if (isListening?.invoke() == true) {
             if (holdUntilMs == 0L) onSplit?.invoke() // else nothing has been written since the last time
             span = null
@@ -925,17 +961,24 @@ class TopcaseService : AccessibilityService() {
         return true
     }
 
+    /** What keys without a field act on: what is under the pointer, or with that out of sight, the window in use. */
+    private fun aim(displayId: Int): Point {
+        val window = if (overlay.isResting) windowsOnAllDisplays.get(displayId).orEmpty().inUse() else null
+        val r = Rect().also { window?.getBoundsInScreen(it) }
+        return if (r.isEmpty) pointer.positionFor(displayId) else Point(r.exactCenterX(), r.exactCenterY())
+    }
+
     private val monitorKeys by lazy {
         MonitorKeys(
             this, sink = { sink },
             desk = {
                 (if (hasMonitor) findMonitor() else null)?.let {
-                    MonitorKeys.Desk(it.id, it.height.toFloat(), pipeline.density, pointer.positionFor(it.id))
+                    MonitorKeys.Desk(it.id, it.height.toFloat(), pipeline.density, aim(it.id))
                 }
             },
             front = { id -> WindowPicker.front(windows.on(id))?.window },
             onTouch = { lastDesktopTouchMs = SystemClock.uptimeMillis() },
-            onFocus = { followFocus = true; stale = true },
+            onFocus = { followFocus = true; stale = true; keyedMs = SystemClock.uptimeMillis() },
         )
     }
 
@@ -1011,6 +1054,7 @@ class TopcaseService : AccessibilityService() {
         }
         stale = true
         followFocus = true
+        keyedMs = now
         return true
     }
 
@@ -1383,6 +1427,7 @@ class TopcaseService : AccessibilityService() {
         private const val CONNECT_MS = 250L
         private const val DRAG_MS = 10_000L // or until it ends
         private const val FIELD_MS = 400L
+        private const val OWN_MS = 1000L // longer than a click takes to bring the keys to a field
         private const val GEAR_MS = 1000L
         private const val WRITE_MS = 1000L // longer than a field takes to show what was written
         private const val TYPING_MS = 700L // longer than between two keys, so that no word lands inside another

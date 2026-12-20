@@ -10,11 +10,13 @@ enum class Gear(
     val panel: Panel?,
     /** Topcase's pointer stays in sight while the trackpad is left alone. */
     val pointerStays: Boolean,
+    /** Somebody may click on the monitor without Topcase: a field there that gets the keys by itself was chosen. */
+    val clicks: Boolean,
 ) {
-    NONE(panel = null, pointerStays = true),
-    KEYBOARD(panel = Panel.DOCK, pointerStays = true),
-    MOUSE(panel = null, pointerStays = false),
-    BOTH(panel = Panel.DOCK, pointerStays = false);
+    NONE(panel = null, pointerStays = true, clicks = false),
+    KEYBOARD(panel = Panel.DOCK, pointerStays = true, clicks = false),
+    MOUSE(panel = null, pointerStays = false, clicks = true),
+    BOTH(panel = Panel.DOCK, pointerStays = false, clicks = true);
 
     /** An input device, as far as it matters here. */
     data class Device(val external: Boolean, val letters: Boolean, val points: Boolean)

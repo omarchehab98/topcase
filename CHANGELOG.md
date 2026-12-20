@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.45
+A click is a click, whoever makes it. Use a real mouse to pick a field and your draft goes in, your dictation follows, and your typing lands there. The spread-out windows take mouse clicks now too, instead of waving them through. 🖱️
+
 ## 1.44
 Topcase now notices the company you keep. Connect a keyboard and the Dock comes up by itself. Grab a mouse and our arrow steps aside, so there's only one on the monitor. Prefer it otherwise? One press, and you win. 🖱️
 

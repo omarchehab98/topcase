@@ -31,14 +31,19 @@ class PointerOverlay(private val serviceContext: Context, /** It is holding or p
     var stays = true
         set(on) { field = on; show() }
 
+    /** Out of sight, or about to be. */
+    var isResting = false
+        private set
+
     fun show() = main.post { showNow() }
 
     private val hide = object : Runnable {
-        override fun run() { if (busy()) main.postDelayed(this, REST_MS) else view?.animate()?.alpha(0f)?.setDuration(FADE_MS) }
+        override fun run() { if (busy()) { main.postDelayed(this, REST_MS); return }; isResting = true; view?.animate()?.alpha(0f)?.setDuration(FADE_MS) }
     }
 
     private fun showNow() {
         main.removeCallbacks(hide)
+        isResting = false
         view?.run { animate().cancel(); alpha = 1f }
         if (!stays) main.postDelayed(hide, REST_MS)
     }
