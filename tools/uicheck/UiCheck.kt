@@ -15,6 +15,21 @@ import java.io.File
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UiCheck {
+    /** A finger creeping along during a drag moves the held touch in whole px, each piece starting where the last one ended. */
+    @Test fun dragCreepsInWholePixels() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get(); val shadow = Shadows.shadowOf(svc); var cancelled = 0
+        val sink = AccessibilityInputSink(svc, PointerOverlay(svc)) { cancelled++ }; sink.setDisplayBounds(2560f, 1902f, 1.6f)
+        fun ends(i: Int) = shadow.gesturesDispatched[i].description().getStroke(0).path.let { PathMeasure(it, false) }.let { m -> listOf(0f, m.length).map { d -> FloatArray(2).also { p -> m.getPosTan(d, p, null) }.toList() } }
+        sink.button(3, 1712.9f, 914.8f, true, true)
+        for (i in 1..40) { sink.movePointer(3, 1712.9f - i * 0.3f, 914.8f + i * 0.1f); shadow.gesturesDispatched.last().let { it.callback()!!.onCompleted(it.description()) } }
+        val n = shadow.gesturesDispatched.size; assertTrue(n > 40)
+        for (i in 1 until n) {
+            val (from, to) = ends(i); assertEquals(ends(i - 1)[1], from); assertNotEquals(from, to)
+            assertTrue("$to", to.all { it == Math.round(it).toFloat() }); assertTrue(shadow.gesturesDispatched[i].description().getStroke(0).willContinue())
+        }
+        assertEquals(1701f, ends(n - 1)[1][0], 1f); assertEquals(0, cancelled)
+        shadow.gesturesDispatched.last().let { it.callback()!!.onCancelled(it.description()) }; assertEquals(1, cancelled)
+    }
     /** Android 16's title bar: two parts offer the same three actions, do them, and answer false. */
     @Test fun windowButtonsActOnce() {
         val svc = Robolectric.buildService(TopcaseService::class.java).get()

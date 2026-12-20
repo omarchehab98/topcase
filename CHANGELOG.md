@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24
+Enter sent a message that was still looking for its recipient. We've had the conversation. On web pages it's now a real Enter key, so when a list of names is open, it picks the name. 🏷️
+Dragging slowly got steadier hands, too. Great things take time, and now they can. 🐢
+
 ## 1.23
 Open apps now have a little bar under their icon, so you can see at a glance who's actually at their desk. 🪑
 And backspace has been given a clearer job description: it erases. Closing your search was never part of the role, and we thank it for its enthusiasm. ⌫

@@ -122,7 +122,7 @@ class TopcaseService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         overlay = PointerOverlay(this)
-        sink = AccessibilityInputSink(this, overlay)
+        sink = AccessibilityInputSink(this, overlay) { usage.note("dragcancel") }
         pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { onClick?.invoke(it) }
         pipeline.onDrag = { onDrag?.invoke() }
@@ -835,7 +835,7 @@ class TopcaseService : AccessibilityService() {
      * Enter submits the field (send / go / search), like pressing Enter on a real keyboard.
      *
      * The editor action only fires on an input-focused field with a bound IME, and the desktop field
-     * is neither while this app is foreground. So we try, in order:
+     * is neither while this app is foreground. So, outside web pages, we try in order:
      *   1. the editor action directly (works if the field already has an active IME connection);
      *   2. request input focus (in desktop mode each display keeps its own focus, so this doesn't
      *      disturb the phone), wait for the IME to bind, then retry the editor action;
@@ -845,6 +845,8 @@ class TopcaseService : AccessibilityService() {
         manualInput()
         dropProof()
         val n = targetField() ?: return sendKey(AndroidKey.ENTER, emptySet())
+        // A web page knows best what Enter is for: to send, or to take what it suggests.
+        if (inWebPage(n) && canTypeDirectly(n) && sendKey(AndroidKey.ENTER, emptySet())) return true
         // 1) A send/submit button on the field's own row (chat, search) — the most reliable submit,
         //    and it needs no input focus.
         if (clickSubmitNear(n)) { syncBuffer(); return true }
@@ -859,6 +861,9 @@ class TopcaseService : AccessibilityService() {
         }, IME_ENTER_RETRY_MS)
         return true
     }
+
+    private fun inWebPage(n: AccessibilityNodeInfo) =
+        generateSequence(n.parent) { it.parent }.take(MAX_NODES).any { it.className == "android.webkit.WebView" }
 
     /** Click a send/submit button sitting on the same row as [field] (a chat composer / search bar). */
     private fun clickSubmitNear(field: AccessibilityNodeInfo): Boolean {

@@ -38,6 +38,7 @@ costs a glance, and every wrong guess costs two trips. Most work is in two or th
 
 **Answer in a chat.** Click the box, speak or type, fix a word, send.
 - Shift+Enter starts a line. Enter sends.
+- On a web page Enter is the key itself: with a list of names open, it takes the lit one. *To confirm on a phone.*
 
 **Edit a page.** Put a sentence into a document full of mentions and lists.
 - Dictation writes at the caret and leaves the rest of the page alone. *To confirm on a phone.*

@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.util.Log
 import com.omarchehab.topcase.core.InputSink
 import com.omarchehab.topcase.core.ScrollTouch
+import kotlin.math.roundToInt
 
 /**
  * Drives the monitor: pointer movement repositions the drawn [PointerOverlay];
@@ -25,6 +26,8 @@ import com.omarchehab.topcase.core.ScrollTouch
 class AccessibilityInputSink(
     private val service: AccessibilityService,
     private val overlay: PointerOverlay,
+    /** Android ended a drag under way; the next movement starts it again from where it began. */
+    private val onDragCancelled: () -> Unit = {},
 ) : InputSink {
 
     private var boundsW = Float.MAX_VALUE
@@ -106,7 +109,9 @@ class AccessibilityInputSink(
         val prev = dragStroke ?: return
         val willContinue = !dragEnd
         if (!willContinue) closing = true
-        val endX = clampX(dragToX); val endY = clampY(dragToY)
+        // In whole px: while the finger crept along by fractions of one, a divider kept jumping back to where the
+        // drag began. Holding still never did that.
+        val endX = clampX(dragToX.roundToInt().toFloat()); val endY = clampY(dragToY.roundToInt().toFloat())
         // A continuation must start exactly where the previous stroke ended. If the finger hasn't
         // moved, nudge the endpoint by 1px so the path is non-degenerate, and remember that endpoint.
         val degenerate = endX == dragLastX && endY == dragLastY
@@ -125,7 +130,7 @@ class AccessibilityInputSink(
         val started = try {
             service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(d: GestureDescription?) { dragInFlight = false; onDragSegmentDone() }
-                override fun onCancelled(d: GestureDescription?) { dragInFlight = false; endDragState() }
+                override fun onCancelled(d: GestureDescription?) { dragInFlight = false; endDragState(); onDragCancelled() }
             }, null)
         } catch (t: Throwable) {
             Log.e(TAG, "drag gesture failed", t); false
