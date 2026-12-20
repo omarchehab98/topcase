@@ -68,6 +68,13 @@ class PointerOverlay(private val serviceContext: Context) {
     }
 
 
+    /** Over what has been shown since. */
+    fun raise() = main.post {
+        val wm = windowManager ?: return@post
+        val v = view ?: return@post
+        runCatching { wm.removeViewImmediate(v); wm.addView(v, params) }
+    }
+
     fun detach() = main.post { detachNow() }
 
     private fun detachNow() {

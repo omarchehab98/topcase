@@ -108,6 +108,7 @@ class UsageRecorder private constructor(context: Context) {
             GestureAction.RightClick -> Triple("rightclick", 0f, 0f)
             GestureAction.DragStart -> Triple("dragstart", 0f, 0f)
             GestureAction.DragEnd -> Triple("dragend", 0f, 0f)
+            is GestureAction.Spread -> Triple(if (a.open) "spread" else "unspread", 0f, 0f)
         }
         write(listOf("a,$timeMs,$name,${r(v1)},${r(v2)},${r(at.x)},${r(at.y)}"))
     }

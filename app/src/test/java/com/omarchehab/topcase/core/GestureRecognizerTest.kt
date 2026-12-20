@@ -53,12 +53,21 @@ class GestureRecognizerTest {
         assertEquals(GestureAction.RightClick, out.last())
     }
 
-    @Test fun threeFingersDoNothing() {
+    @Test fun threeFingersSpreadTheWindowsOnce() {
+        for ((to, open) in listOf(200f to true, 800f to false)) {
+            val r = GestureRecognizer()
+            feed(r, PadFrame(PadPhase.DOWN, 1, 100f, 500f, 0), PadFrame(PadPhase.DOWN, 2, 100f, 500f, 10), PadFrame(PadPhase.DOWN, 3, 100f, 500f, 20))
+            assertEquals(listOf(GestureAction.Spread(open)), feed(r, PadFrame(PadPhase.MOVE, 3, 100f, 500f + (to - 500f) / 3, 40), PadFrame(PadPhase.MOVE, 3, 100f, to, 60),
+                PadFrame(PadPhase.MOVE, 3, 100f, 500f, 80), PadFrame(PadPhase.UP, 3, 100f, 500f, 90), PadFrame(PadPhase.UP, 1, 100f, 500f, 100)))
+        }
+    }
+
+    @Test fun threeFingersDoNothingElse() {
         for (reader in listOf(true, false)) {
             val r = GestureRecognizer().apply { this.reader = reader }
             val landed = feed(r, PadFrame(PadPhase.DOWN, 1, 100f, 100f, 0), PadFrame(PadPhase.DOWN, 2, 100f, 100f, 10), PadFrame(PadPhase.DOWN, 3, 100f, 100f, 20))
             assertEquals("what two fingers caught is let go", listOf(GestureAction.Catch, GestureAction.ScrollEnd), landed)
-            assertEquals(emptyList<GestureAction>(), feed(r, PadFrame(PadPhase.MOVE, 3, 100f, 300f, 60), PadFrame(PadPhase.UP, 3, 100f, 300f, 70),
+            assertEquals(emptyList<GestureAction>(), feed(r, PadFrame(PadPhase.MOVE, 3, 100f, 200f, 60), PadFrame(PadPhase.UP, 3, 100f, 200f, 70),
                 PadFrame(PadPhase.MOVE, 2, 100f, 500f, 90), PadFrame(PadPhase.UP, 2, 100f, 500f, 95), PadFrame(PadPhase.UP, 1, 100f, 500f, 100)))
             assertTrue("and the next touch is as ever", feed(r, PadFrame(PadPhase.DOWN, 1, 100f, 100f, 900), PadFrame(PadPhase.UP, 1, 100f, 100f, 950)).any { it == GestureAction.LeftClick })
         }

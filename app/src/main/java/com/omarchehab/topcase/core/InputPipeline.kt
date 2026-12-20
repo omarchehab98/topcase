@@ -70,6 +70,7 @@ class InputPipeline(
                 val p = move(displayId, action.dx, action.dy, timeMs)
                 sink.movePointer(displayId, p.x, p.y)
             }
+            is GestureAction.Spread -> Unit // not for an app
             GestureAction.DragEnd -> {
                 val p = pointer.positionFor(displayId)
                 sink.button(displayId, p.x, p.y, primary = true, down = false)

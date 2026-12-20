@@ -1025,6 +1025,33 @@ class UiCheck {
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun morphPortrait() = morph("portrait", 7)
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun morphLandscape() = morph("landscape", 3)
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun morphDay() = morph("day", 7)
+    /** Every open app spreads out on the monitor, from where its window is, and the one picked goes back over the others. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun windowsSpread() {
+        sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val catalog = AppCatalog.of(a); catalog.refresh(); repeat(10) { Thread.sleep(50); idle(50) }; assertEquals(6, catalog.apps.size)
+        Look.follow(a.resources.configuration)
+        val at = listOf(Rect(0, 38, 1280, 1400), Rect(1280, 38, 2560, 1400), Rect(0, 38, 2560, 1400), Rect(500, 200, 1500, 1200), Rect(1700, 300, 2300, 1300))
+        val cards = at.mapIndexed { i, r -> Spread.Card(catalog.apps[i], com.omarchehab.topcase.core.Pane(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat())) }
+        val v = SpreadView(a, 2560f, 1440f, 1.5f, cards)
+        v.measure(View.MeasureSpec.makeMeasureSpec(2560, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 2560, 1440)
+        val to = SpreadView::class.java.getDeclaredField("spread").apply { isAccessible = true }
+        for ((n, p) in listOf("start" to 0.1f, "way" to 0.5f, "open" to 1f)) { to.setFloat(v, p); if (p == 1f) v.hover(com.omarchehab.topcase.core.Point(1280f, 400f)); shot(v, "spread-$n") }
+        val places = com.omarchehab.topcase.core.SpreadLayout.of(cards.map { it.from }, 2560f, 1440f, 60f, 48f)
+        for ((i, p) in places.withIndex()) assertTrue(v.at(com.omarchehab.topcase.core.Point(p.x, p.y)) === cards[i])
+        assertNull(v.at(com.omarchehab.topcase.core.Point(1f, 1f)))
+        // closing turns around from wherever it is, and ends once
+        to.setFloat(v, 0f); var ended = 0; v.go(1f) { ended += 10 }; idle(100); v.go(0f) { ended++ }; idle(400); assertEquals("once, and the way out may be over at once here", 1, ended % 10); assertEquals(0f, v.spread)
+        // three fingers up, a click on a card, and the app comes forward; keys put it away
+        val svc = Robolectric.buildService(TopcaseService::class.java).get(); val sent = mutableListOf<String>()
+        fun field(n: String) = TopcaseService::class.java.getDeclaredField(n).apply { isAccessible = true }
+        val spread = field("spread").get(svc) as Spread; val perform = TopcaseService::class.java.declaredMethods.first { it.name == "perform" }.apply { isAccessible = true }
+        Spread::class.java.getDeclaredField("view").apply { isAccessible = true }.set(spread, v); v.leaving = false; to.setFloat(v, 1f); assertTrue(spread.isOpen)
+        val sink = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.omarchehab.topcase.core.InputSink::class.java)) { _, m, _ -> sent += m.name; null } as com.omarchehab.topcase.core.InputSink
+        val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); field("targetDisplayId").setInt(svc, 3)
+        field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val here = v.at(pointer.positionFor(3))
+        perform.invoke(svc, 3, listOf(com.omarchehab.topcase.core.GestureAction.LeftClick), 0L); assertEquals("nothing reaches the windows", emptyList<String>(), sent); assertFalse(spread.isOpen)
+        val started = Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity; assertEquals(here?.app?.id?.substringBefore('/'), started?.component?.packageName)
+    }
     /** While Topcase is off, what needs it leads to where it is turned on. */
     @Test fun offLeadsToOn() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

@@ -14,6 +14,9 @@ class OpenApps {
         known = now + known.filter { (app, was) -> app !in now && was.any { covered(it, windows) } }
     }
 
+    /** One window of each, front to back as far as that is known. */
+    val windows get() = known.values.map { all -> all.maxBy { (it.right - it.left) * (it.bottom - it.top) } }
+
     operator fun contains(app: String) = app in known
 
     /** The windows of other apps than these in [sight], where they were last seen. The latest seen come first. */

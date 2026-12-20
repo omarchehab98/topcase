@@ -192,7 +192,8 @@ class MainActivity : Activity() {
         wiredService?.isSpeaking = null
         wiredService?.isListening = null
             wiredService?.onSplit = null
-        wiredService?.onDraft = null
+        wiredService?.onNoWindow = null
+            wiredService?.onDraft = null
         wiredService?.onFieldChange = null
         wiredService = null
         handler.removeCallbacksAndMessages(null)
@@ -390,6 +391,7 @@ class MainActivity : Activity() {
             wiredService?.isSpeaking = null
             wiredService?.isListening = null
             wiredService?.onSplit = null
+            wiredService?.onNoWindow = null
             wiredService?.onDraft = null
             wiredService?.onFieldChange = null
             wiredService = svc
@@ -399,6 +401,7 @@ class MainActivity : Activity() {
                 svc.isListening = { dictation.listening }
                 svc.onSplit = { dictation.split() }
                 svc.onDraft = { refreshDraft() }
+                svc.onNoWindow = { tell(R.drawable.ic_window_full, "No window") }
                 svc.onFieldChange = { word = null; shift.used(); autoShift(); refreshDraft() }
                 refreshDraft()
                 applyReader()

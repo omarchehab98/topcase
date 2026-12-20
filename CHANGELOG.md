@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.39
+Three fingers up, and every app you have open spreads out to be seen, even the ones hiding in the back. Tap one and it comes forward. Three fingers down, and nothing happened here. 🪟
+
 ## 1.38
 Applications and Notifications got promoted: out of the menu and into the top right corner, one tap away. Thrilled to announce they're taking the corner office. 🏢
 

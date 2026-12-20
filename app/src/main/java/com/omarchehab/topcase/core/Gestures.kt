@@ -38,6 +38,8 @@ sealed interface GestureAction {
     data object DragStart : GestureAction
     data class DragMove(val dx: Float, val dy: Float) : GestureAction
     data object DragEnd : GestureAction
+    /** Three fingers went up, to see every window, or down again. */
+    data class Spread(val open: Boolean) : GestureAction
 }
 
 /** Tunable thresholds for gesture recognition. */
@@ -65,7 +67,7 @@ data class GestureConfig(
  *  - a down arriving within doubleTapWindow of a tap and near it, then moving or resting → DragStart/DragMove/DragEnd.
  *    As on a laptop, another finger may land and pull on when the first runs out of room: it ends as the last one lifts
  *
- *  - 3 fingers → nothing, so they never scroll or click by mistake
+ *  - 3 fingers up or down → Spread, once. Otherwise nothing, so they never scroll or click by mistake
  *
  * In reader mode one finger and two change places: one scrolls, two move. Taps stay as they are, and nothing drags.
  */
@@ -76,6 +78,9 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
 
     /** How far from a tap a finger may land to drag, about a fingertip. Farther off, it is on its way elsewhere. */
     var dragReachPx = 100f
+
+    /** How far three fingers go to mean it. */
+    var swipePx = 150f
 
     private var reading = false // this touch is in reader mode
     private var held = false    // content was caught and not let go yet
@@ -90,6 +95,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
     private var reach = 0f // farthest from where it landed
     private var twoFinger = false
     private var threeFinger = false // until all have lifted
+    private var spreadFrom: Float? = null // where the three were, until they have gone far enough
     private var dragArmed = false
     /** Something is held on the monitor. */
     var dragging = false
@@ -141,6 +147,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             dragArmed = false // multi-finger cancels a pending drag
             if (frame.pointerCount >= 3 && !threeFinger) {
                 threeFinger = true
+                spreadFrom = frame.y
                 if (reading) letGo(out) else if (hadTwo) out += GestureAction.ScrollEnd
             }
             if (threeFinger) return
@@ -159,7 +166,12 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
             lastX = frame.newestX; lastY = frame.newestY
             return
         }
-        if (threeFinger) return
+        if (threeFinger) {
+            val from = spreadFrom
+            if (frame.pointerCount < 3) spreadFrom = null // the one it went by may have lifted
+            else if (from != null && abs(frame.y - from) >= swipePx) { spreadFrom = null; out += GestureAction.Spread(open = frame.y < from) }
+            return
+        }
         val dx = frame.x - lastX
         val dy = frame.y - lastY
         lastX = frame.x; lastY = frame.y
@@ -233,6 +245,7 @@ class GestureRecognizer(private val config: GestureConfig = GestureConfig()) {
         active = false
         twoFinger = false
         threeFinger = false
+        spreadFrom = null
         dragging = false
         dragArmed = false
         maxPointers = 0

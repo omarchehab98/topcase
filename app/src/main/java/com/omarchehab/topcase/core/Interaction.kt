@@ -39,6 +39,7 @@ class InteractionTracker(private val slopPx: Float = GestureConfig().tapSlopPx) 
                 if (scrolled > slopPx) { current = Interaction.SCROLL; movedPointer = false }
             }
             GestureAction.ScrollEnd, GestureAction.Catch -> {}
+            is GestureAction.Spread -> movedPointer = false
             is GestureAction.Flick -> current = Interaction.SCROLL
             GestureAction.DragStart, is GestureAction.DragMove, GestureAction.DragEnd -> { current = Interaction.DRAG; movedPointer = true }
         }

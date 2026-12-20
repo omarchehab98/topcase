@@ -12,6 +12,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Click, right click | What that does on the monitor | |
 | Press | A finger on a control of the phone | |
 | Scroll, flick | Two fingers moving, or one in reader mode; lifting while they still move | fling |
+| Spread | Three fingers up: a card for every open app, to pick one. Three fingers down, Escape or a click beside them puts them back | overview, mission control |
 | Coast | Content moving on after a flick | |
 | Drag | Moving something held, on the monitor or the Dock | |
 | Panel | What the bottom of the phone shows: the Dock or the keyboard | keyboard mode |

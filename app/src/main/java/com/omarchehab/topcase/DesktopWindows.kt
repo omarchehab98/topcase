@@ -302,7 +302,8 @@ class DesktopWindows(
     /** Everything reported on a display, front to back. */
     fun on(displayId: Int) = describe(service.windowsOnAllDisplays.get(displayId).orEmpty())
 
-    private fun describe(windows: List<AccessibilityWindowInfo>) = windows.map { w ->
+    /** Without what Topcase itself shows there. */
+    private fun describe(windows: List<AccessibilityWindowInfo>) = windows.filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.map { w ->
         val r = Rect().also(w::getBoundsInScreen)
         DeskWindow(w.id, w.root?.packageName?.toString().orEmpty(), r.left, r.top, r.right, r.bottom)
     }

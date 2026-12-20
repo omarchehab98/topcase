@@ -31,6 +31,7 @@ import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Bounds
 import com.omarchehab.topcase.core.ClipHistory
 import com.omarchehab.topcase.core.PointerController
+import com.omarchehab.topcase.core.Pane
 import com.omarchehab.topcase.core.DictationSpan
 import com.omarchehab.topcase.core.DisplayInfo
 import com.omarchehab.topcase.core.Draft
@@ -137,6 +138,7 @@ class TopcaseService : AccessibilityService() {
         pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { onClick?.invoke(it) }
         pipeline.onDrag = { onDrag?.invoke() }
+        gestures.swipePx = SWIPE_DP * resources.displayMetrics.density
         gestures.dragReachPx = GestureRecognizer.DRAG_REACH_DP * resources.displayMetrics.density
         pipeline.scrollFrom = { p -> page?.takeIf { reader && it.first == p }?.second ?: p }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -162,6 +164,7 @@ class TopcaseService : AccessibilityService() {
         if (lookerThread.isAlive) lookerThread.quitSafely()
         if (::displayManager.isInitialized) runCatching { displayManager.unregisterDisplayListener(displayListener) }
         if (::overlay.isInitialized) runCatching { overlay.detach() }
+        spread.remove()
     }
 
     /** A click reached the monitor: left if true, right if false. */
@@ -221,6 +224,7 @@ class TopcaseService : AccessibilityService() {
 
     private fun perform(displayId: Int, actions: List<GestureAction>, timeMs: Long) {
         for (action in actions) {
+            if (spread.isOpen || action is GestureAction.Spread) { overWindows(displayId, action, timeMs); continue }
             // Remember where the user clicked on the desktop — that's the text field to type into,
             // since it is never truly input-focused while this app is foreground.
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
@@ -250,6 +254,45 @@ class TopcaseService : AccessibilityService() {
         }
     }
 
+    private val spread = Spread(this)
+
+    /** With every window in sight, the pointer is there to pick one. */
+    private fun overWindows(displayId: Int, action: GestureAction, timeMs: Long) {
+        usage.action(timeMs, action, pointer.positionFor(displayId))
+        when (action) {
+            is GestureAction.Spread -> if (!action.open) spread.close() else if (!spread.isOpen) spreadWindows()
+            is GestureAction.Move, is GestureAction.DragMove -> { pipeline.dispatch(displayId, action, timeMs); spread.hover(pointer.positionFor(displayId)) }
+            GestureAction.LeftClick -> {
+                onClick?.invoke(true)
+                val card = spread.at(pointer.positionFor(displayId))
+                spread.close(card)
+                if (card != null) openApp(card.app.id)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun spreadWindows() {
+        val monitor = findMonitor() ?: return
+        looker.post {
+            val found = runCatching { windows.on(monitor.id).filter { it.app !in homes } }.getOrNull()
+            main.post {
+                if (monitor.id != targetDisplayId) return@post
+                if (found != null) openApps.see(found)
+                val apps = AppCatalog.of(this).apps.groupBy { it.id.substringBefore('/') }
+                val cards = openApps.windows.mapNotNull { w ->
+                    apps[w.app]?.first()?.let { Spread.Card(it, Pane(w.left.toFloat(), w.top.toFloat(), w.right.toFloat(), w.bottom.toFloat())) }
+                }
+                if (cards.isEmpty()) return@post onNoWindow?.invoke() ?: Unit
+                spread.open(displayManager.getDisplay(monitor.id) ?: return@post, monitor.width.toFloat(), monitor.height.toFloat(), pipeline.density, cards) { overlay.raise() }
+                spread.hover(pointer.positionFor(monitor.id))
+            }
+        }
+    }
+
+    /** There was none to show. */
+    var onNoWindow: (() -> Unit)? = null
+
     private val topEdge by lazy { TopEdgeGuard(this) }
 
     /** Takes the phone's top [height] px away from the notification shade; 0 gives it back. */
@@ -259,6 +302,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Pulls down the monitor's notifications, or without a monitor the phone's, with its quick settings. */
     fun openNotifications() {
+        spread.close()
         if (hasMonitor) sink.pullDown(targetDisplayId) else performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
     }
 
@@ -316,6 +360,7 @@ class TopcaseService : AccessibilityService() {
     /** Moves the monitor's front window, or takes it to its next width there. [done] gets whether there was one. */
     fun placeWindow(place: Place, done: (Boolean) -> Unit) {
         if (findMonitor() == null) return done(false)
+        spread.close()
         leaveClickedField()
         pressed += place
         if (waiting != null) return
@@ -387,6 +432,7 @@ class TopcaseService : AccessibilityService() {
     fun openApp(id: String): Boolean {
         val component = ComponentName.unflattenFromString(id) ?: return false
         if (!hasMonitor) return false
+        spread.close()
         looker.post(look) // where the others are, before it covers them
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
@@ -776,6 +822,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Returns false if it didn't work: a field should have taken the text, or nothing is selected to copy. */
     fun act(act: KeyAct, key: Key): Boolean {
+        if (spread.isOpen) { spread.close(); if (key is Key.Press && key.code == KeyEvent.KEYCODE_ESCAPE) return true }
         when (act) {
             KeyAct.FIELD -> return toField(key)
             KeyAct.LEAVE_DRAFT -> { manualInput(); leaveDraft() }
@@ -1203,6 +1250,7 @@ class TopcaseService : AccessibilityService() {
             overlay.moveTo(p.x, p.y)
         } else {
             overlay.detach()
+            spread.remove()
             lastClick = null
             openApps.clear()
             onOpenApps?.invoke()
@@ -1234,6 +1282,7 @@ class TopcaseService : AccessibilityService() {
     companion object {
         private const val SENSITIVE = "android.content.extra.IS_SENSITIVE" // has a name from Android 13 on
         private const val INVALID = -1
+        private const val SWIPE_DP = 36 // less than half of what a thumb-length stroke is
         private const val IME_ENTER_RETRY_MS = 180L
         const val PAGE_READY_MS = 600L
         const val FOCUS_MS = 120L // until Android has settled who has it
