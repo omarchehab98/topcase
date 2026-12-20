@@ -20,11 +20,13 @@ The first two are limits. The rest are weighed against each other.
    the state: when the usual way is missing, do the nearest thing that still serves it, instead of refusing or disappearing. Carry it all the way through;
    a step Topcase can take is never left to them. Offer only what can be served well; once offered, it never goes dead.
 4. **Natural.** Behave as the hand already expects from the best of what it uses daily.
-5. **Minimal.** Everything on screen, every word and every setting has to earn its place. Start empty, and let the empty place
+5. **Learned once.** What serves the same purpose looks, opens, answers and leaves the same, whatever it is for, so a thing learned in one
+   place is known in all. A better way found for one is owed to all of them at once; a difference has to mean something.
+6. **Minimal.** Everything on screen, every word and every setting has to earn its place. Start empty, and let the empty place
    show what goes there.
-6. **Within reach, felt before seen.** The person is looking at the monitor. Bring help to the finger, and prefer touch and light to words. An answer
+7. **Within reach, felt before seen.** The person is looking at the monitor. Bring help to the finger, and prefer touch and light to words. An answer
    belongs on the thing that was asked: a change shows itself, a refusal is felt, and what still needs words is said where the person already looks.
-7. **Proven by use.** Taste proposes; recorded use and the person's hands decide.
+8. **Proven by use.** Taste proposes; recorded use and the person's hands decide.
 
 ## Design system: one living surface
 
@@ -57,9 +59,12 @@ icon or a word, muted until it is on.
 
 **One meaning each.** An icon does the same thing everywhere, and a thing looks the same everywhere:
 - The X clears text, and nothing else. The arrow leads back to where one was. The bin deletes. Plus and minus pin and unpin.
-- A search is always `SearchField`: magnifier, words, X. Enter takes the first match, which is lit or on top. Backspace with
-  nothing left to erase leads back.
-- Text to type in is 16, a menu 15, small text 12. Cards have corners of 12 dp; icons are 24, in a menu 20.
+- Text is always written in a `TextBox`: the icon of what it is for, the words or else its name, X. A search has the magnifier, the draft TT.
+- Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight, and already searching, so
+  the keys are up. What Enter takes is lit. Tap takes, hold offers more. The arrow, or backspace with nothing left to erase, leads back
+  to where it was opened.
+- Text to type in is 16, a menu 15, small text 12. Cards have corners of 12 dp; icons are 24, in a menu or list 20, beside small text 16. What is at the side of the screen stands 14 dp from it.
+- What lies over the rest, a menu or the preview of a key, is `Look.raised`, so it stands out from all of it. It doesn't cover what it is about.
 
 **Hints.** One line at the top says what to do next, with the icon of what it is about. Nothing else explains itself: no captions on
 cards, no headings over what is plain to see.
@@ -73,10 +78,10 @@ expects of any app: that is the default for a new view, not something to add to 
 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Scrolling" in place
 of "Moving the pointer". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
-The clipboard needs the pointer, so reader mode steps aside while it is open and comes back after.
-In it, what was copied is a stack of cards, the one used last on top, and what acts on the monitor's text is keys: things and
-actions never look alike, and the cards are small, plain type. It opens on the keyboard, from the Dock too, and typing
-searches at once, back in time: the newest match is on top. Closing it leads back to where it was opened.
+
+**The clipboard** is a list, the one used last on top, each with its number, which it keeps in a search. Nothing is hidden behind
+anything: a person finds by looking, and has to know how far there is to look. What acts on the monitor's text is keys, above the others.
+Things and actions never look alike, so what was copied is small, plain type.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
 shorten a word: "Applications", "Control".
@@ -90,9 +95,8 @@ Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, th
 for the front window. It starts empty, with outlines that invite the first apps. A dashed outline means
 nothing else: while icons load, their places stay blank. As many can be pinned as leave each 48 dp to press, ten at most; the
 rest of the Dock is filled with recent apps, smaller in a frame. An unpinned app becomes a recent one. The user arranges them by
-dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
-onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. The keys come up in
-place of the Dock, the first app found is lit, and Enter opens it. What gets opened rises; what was typed is never kept.
+dragging; only recent apps move by themselves. All apps open over the whole screen, and the Dock comes back for one that is held, to drop it
+onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. What gets opened rises; what was typed is never kept.
 Holding an icon opens its actions, and moving on
 drags it instead, so one gesture serves both. Pressing a window button again takes the next width: half, a third, two
 thirds at the sides; full screen, two thirds, a third in the center. Window lists stay out until daily use asks for them.
@@ -115,7 +119,7 @@ When the keyboard opens, an empty one shows for as long as the fan would, unless
 
 Height is scarce and a thumb is at either end. So the Dock is one row, with the icons between what the thumbs press
 most, and the keyboard parts into two halves with trackpad between them, from top to bottom. A draft is at the bottom of it.
-A search has no trackpad to leave free, so its keys stay together.
+In a `Finder` what was found is there instead.
 
 ## The pointer
 

@@ -6,25 +6,18 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.OverScroller
 import android.widget.ScrollView
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
-/**
- * A list of rows [rowHeight] tall, which always comes to rest with a whole row at the top. Stopped halfway, the
- * labels of a row would stay there without their icons.
- */
+/** A list that always comes to rest with a whole row at the top. Stopped halfway, half of one would stay there. */
 @SuppressLint("ViewConstructor")
-class RowScroll(context: Context, private val rowHeight: Int) : ScrollView(context) {
-
-    /** Pulled down, past the beginning. */
-    var onPull: () -> Unit = {}
+class RowScroll(context: Context) : ScrollView(context) {
 
     private var moving: ValueAnimator? = null
     private var flung = false
-    private var pullFrom: Float? = null
 
     private val end get() = ((getChildAt(0)?.height ?: 0) + paddingTop + paddingBottom - height).coerceAtLeast(0)
 
@@ -40,20 +33,20 @@ class RowScroll(context: Context, private val rowHeight: Int) : ScrollView(conte
         list?.setPadding(0, 0, 0, 0)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val past = (list ?: return).measuredHeight + paddingTop + paddingBottom - measuredHeight
-        if (past <= 0 || past % rowHeight == 0) return
-        list.setPadding(0, 0, 0, rowHeight - past % rowHeight)
+        val stop = tops().firstOrNull { it >= past } ?: return
+        if (past <= 0 || stop == past) return
+        list.setPadding(0, 0, 0, stop - past)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    fun toTop() { moving?.cancel(); scrollTo(0, 0) }
-
-    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> pullFrom = e.y.takeIf { scrollY == 0 }
-            MotionEvent.ACTION_MOVE -> pullFrom?.let { if (scrollY == 0 && e.y - it > PULL_DP * resources.displayMetrics.density) { pullFrom = null; onPull() } }
-        }
-        return super.dispatchTouchEvent(e)
+    /** Where each row begins. */
+    private fun tops(): List<Int> {
+        val rows = getChildAt(0) as? ViewGroup ?: return emptyList()
+        var y = 0
+        return (0 until rows.childCount).map(rows::getChildAt).map { v -> y.also { y += v.measuredHeight + (v.layoutParams as MarginLayoutParams).run { topMargin + bottomMargin } } }
     }
+
+    fun toTop() { moving?.cancel(); scrollTo(0, 0) }
 
     /** A finger landing on a moving list stops it, and presses nothing. */
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
@@ -78,7 +71,7 @@ class RowScroll(context: Context, private val rowHeight: Int) : ScrollView(conte
 
     /** Glides on to the row nearest to [y], leaving at the speed of the finger. */
     private fun land(y: Int, speed: Int) {
-        val to = ((y.toFloat() / rowHeight).roundToInt() * rowHeight).coerceIn(0, end)
+        val to = (tops().minByOrNull { abs(it - y) } ?: 0).coerceIn(0, end)
         val way = to - scrollY
         if (way == 0) return
         moving?.cancel()
@@ -97,6 +90,5 @@ class RowScroll(context: Context, private val rowHeight: Int) : ScrollView(conte
     private companion object {
         const val EASE = 4f
         const val SETTLE_MS = 180L
-        const val PULL_DP = 72
     }
 }

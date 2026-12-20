@@ -1,6 +1,7 @@
 package com.omarchehab.topcase
 
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 
 /**
  * Topcase's colors, dark or light as the phone is. The screen is still; light means something is happening.
@@ -48,6 +49,9 @@ object Look {
     val ENGAGED get() = now.engaged.toInt() // something that is on
     val PREVIEW_BG get() = now.previewBg.toInt()
     val PREVIEW_EDGE get() = now.previewEdge.toInt()
+
+    /** What lies over the rest, so it has to stand out from any of it. */
+    fun raised(density: Float, cornerDp: Int) = GradientDrawable().apply { setColor(PREVIEW_BG); cornerRadius = cornerDp * density; setStroke(density.toInt(), PREVIEW_EDGE) }
 
     val TEXT get() = now.text.toInt()
     val MUTED get() = now.muted.toInt()

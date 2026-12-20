@@ -12,7 +12,6 @@ import android.graphics.Color
 import android.graphics.Insets
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -84,17 +83,15 @@ class MainActivity : Activity() {
     private lateinit var again: View
     private val headers = mutableMapOf<Panel, Header>()
     private lateinit var keysArea: KeySurface
-    private val leftKeys = mutableListOf<View>()
     private var monitorKeys = emptyList<View>() // of no use in a search on the phone
     private var listening = false
     private var draftInUse = false
-    private lateinit var clipPane: ClipPane
-    private val clipboardOpen get() = clipQuery != null
-    private var clipsFromDock = false // so it leads back there
-    private var turningKeys: List<View>? = null // those the keyboard had as it made way for the Dock
-    private var readAgain = false // reader mode was on when the clipboard opened
-    private var searching = false // on the phone, with the keys
-    private val split get() = Look.onSide(resources.configuration) && !searching // the keys are in two halves
+    private lateinit var clipList: ClipList
+    private lateinit var clipKeys: LinearLayout // for the text on the monitor, with the clipboard
+    private var finder: Finder? = null // the one that is open
+    private val typedIn get() = finder?.takeIf { it.typing }
+    private var turningKeys: List<KeyButton>? = null // those the keyboard had as it made way for the Dock
+    private val split get() = Look.onSide(resources.configuration) // the keys are in two halves
     private lateinit var dictation: Dictation
     private lateinit var keyboardPanel: KeyboardPanel
     private lateinit var dockPanel: DockPanel
@@ -161,7 +158,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         dockPanel.release()
-        if (clipboardOpen) service?.watchClips(null)
+        service?.watchClips(null)
         super.onDestroy()
     }
 
@@ -270,10 +267,10 @@ class MainActivity : Activity() {
 
     /** In a wave from [x], [y], where the finger is. */
     private fun change(next: Panel, x: Float, y: Float) {
-        val turns = next != panel && !searching
+        finder?.close()
+        val turns = next != panel
         clipWave.finish()
-        turningKeys = if (clipboardOpen) keysArea.all + clipPane.pieces else null
-        if (clipboardOpen) showClipboard(false)
+        turningKeys = null
         panel = next
         refreshPanel()
         if (turns) morph.turn(next == Panel.KEYBOARD, x, y)
@@ -284,28 +281,48 @@ class MainActivity : Activity() {
         val mode = panel
         keyboardPanel.visibility = if (mode == Panel.KEYBOARD) View.VISIBLE else View.GONE
         dockPanel.visibility = if (mode == Panel.DOCK) View.VISIBLE else View.GONE
-        dockPanel.appList.close()
         dockPanel.menu.close()
         if (mode == Panel.DOCK) dockPanel.refresh()
         refreshDraft()
     }
 
-    /** For a search in the app list, the keys stand in for the Dock. They type there, see [onKey] and [onSpecial]. */
-    private fun onSearchTyping(on: Boolean) {
-        if (clipboardOpen) showClipboard(false)
+    /**
+     * The keys come up to type in a [Finder], without those for the monitor, whichever panel was there. It is still the
+     * [panel], so closing leads back to it. With the keys put away the Dock is there, to drop an app on.
+     */
+    private fun finderChanged(f: Finder) {
+        val typed = keyboardPanel.visibility == View.VISIBLE
+        val opens = f.isOpen && finder == null
         morph.finish()
-        clipWave.finish()
-        searching = on
-        keyboardPanel.half = halfWidth()
-        for (v in monitorKeys) v.visibility = if (on) View.GONE else View.VISIBLE
-        shift.reset(); word = null
-        armed.clear(); refreshModifiers()
-        if (page == LETTERS) refreshShift() else { page = LETTERS; populateRows() }
-        keyboardPanel.visibility = if (on || panel == Panel.KEYBOARD) View.VISIBLE else View.GONE
+        turningKeys = if (f.isOpen) null else keysArea.all
+        val clips = if (f === clipList && panel == Panel.KEYBOARD) clipParts() else null
+        if (f === clipList) { if (f.isOpen) service?.watchClips { clipList.fill() } else service?.watchClips(null) }
+        dockPanel.menu.close()
+        finder = f.takeIf { it.isOpen }
+        for (v in monitorKeys) v.visibility = if (f.typing) View.GONE else View.VISIBLE
+        clipKeys.visibility = if (f.typing && f === clipList) View.VISIBLE else View.GONE
+        word = null; armed.clear(); refreshModifiers()
+        if (page != LETTERS) { page = LETTERS; populateRows() }
+        if (f.typing) { shift.reset(); refreshShift() } else autoShift()
+        keyboardPanel.visibility = if (f.typing || !f.isOpen && panel == Panel.KEYBOARD) View.VISIBLE else View.GONE
         // Keeps its place, so an icon held in the list can be dropped on it at once.
-        dockPanel.visibility = if (panel != Panel.DOCK) View.GONE else if (on) View.INVISIBLE else View.VISIBLE
-        keyboardPanel.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        dockPanel.appList.cover(if (on) keyboardPanel.measuredHeight else dockPanel.height)
+        dockPanel.visibility = if (f.typing) View.INVISIBLE else if (f.isOpen || panel == Panel.DOCK) View.VISIBLE else View.GONE
+        if (f.isOpen) coverFinder(f)
+        when {
+            !opens && f.isOpen -> Unit
+            panel == Panel.DOCK -> if (opens || typed) morph.turn(opens, root.fingerX, root.fingerY)
+            clips != null -> clipWave.turn(opens, root.fingerX, root.fingerY, clips)
+        }
+        if (!f.isOpen && panel == Panel.KEYBOARD) offerDraft() else refreshDraft()
+    }
+
+    /** Its rows stay above the panel or, with the keys in halves, between them all the way down. */
+    private fun coverFinder(f: Finder) {
+        val under = if (f.typing) keyboardPanel else dockPanel
+        under.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val width = root.width - f.paddingLeft - f.paddingRight
+        if (f.typing && split) keyboardPanel.reach.let { (l, r) -> f.cover(width, l.toInt() - f.paddingLeft, r.toInt() - f.paddingRight, navInset) }
+        else f.cover(width, 0, 0, under.measuredHeight)
     }
 
     private fun pollForService() {
@@ -338,7 +355,7 @@ class MainActivity : Activity() {
 
     private fun renderState(s: TopcaseService.State) {
         val ready = s.monitor != null
-        if (!ready) { yieldFocus(false); pickReader(false) }
+        if (!ready) { yieldFocus(false); reader = false }
         state = s
         refreshStatus()
     }
@@ -361,8 +378,6 @@ class MainActivity : Activity() {
 
     private fun hint(): Hint = when {
         state == null -> Hint(R.drawable.ic_power, "Tap to turn on", missing = true)
-        clipboardOpen && clipPane.found != null ->
-            if (clipQuery == "") Hint(R.drawable.ic_clipboard, "Tap to paste") else Hint(R.drawable.ic_search, "Enter to paste")
         state?.monitor == null -> Hint(R.drawable.ic_monitor, "Connect a monitor", missing = true)
         draftCard.visibility == View.VISIBLE -> Hint(R.drawable.ic_text, "Click a text field to insert")
         reader -> Hint(R.drawable.ic_reader, "Scrolling. Two fingers move the pointer")
@@ -474,7 +489,7 @@ class MainActivity : Activity() {
         val svc = service
         val inUse = svc?.draft?.inUse == true
         draftCard.between = if (split) keyboardPanel.reach.let { (l, r) -> l.toInt() to r.toInt() } else null
-        val offered = offering && panel == Panel.KEYBOARD && !clipboardOpen && !searching && svc?.writesDraft == true && svc.draft.isEmpty
+        val offered = offering && panel == Panel.KEYBOARD && finder == null && svc?.writesDraft == true && svc.draft.isEmpty
         draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse || offered, listening && svc?.writesDraft == true, offered)
         refreshStatus()
         // The keys are the monitor's again, so touching them shouldn't take its focus.
@@ -500,8 +515,7 @@ class MainActivity : Activity() {
     }
 
     private fun onKey(c: Char) {
-        if (dockPanel.appList.typing) { dockPanel.appList.type(c); shift.used(); return refreshShift() }
-        clipQuery?.let { if (c != ' ' || it.isNotEmpty()) clipQuery = it + c; shift.used(); return refreshShift() }
+        typedIn?.let { it.type(c); shift.used(); return refreshShift() }
         val mods = takeModifiers()
         val capital = if (mods.isEmpty()) shift.on else shift.chosen
         val ch = if (capital && c in 'a'..'z') c.uppercaseChar() else c
@@ -541,8 +555,7 @@ class MainActivity : Activity() {
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
-        if (dockPanel.appList.typing) return dockPanel.appList.press(keyCode, repeat)
-        clipQuery?.let { return pressInClips(it, keyCode, repeat) }
+        typedIn?.let { return it.press(keyCode, repeat) }
         if (!repeat) {
             heldModifiers = takeModifiers()
             if (shift.chosen && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
@@ -577,7 +590,6 @@ class MainActivity : Activity() {
     }
 
     private fun buildKeyboardPanel(): KeyboardPanel {
-        searching = false
         val panel = KeyboardPanel(this)
         panel.visibility = View.GONE
         panel.half = halfWidth()
@@ -587,23 +599,23 @@ class MainActivity : Activity() {
 
         keysArea = KeySurface(this, odds = ::odds, moveCaret = { right ->
             word = null
-            if (!dockPanel.appList.typing && clipQuery == null) type(Key.Caret(right))
+            if (typedIn == null) type(Key.Caret(right))
         })
         root.keys = keysArea
         for (r in extraKeyRows()) { keysArea.addView(r); monitorKeys += r }
-        clipPane = ClipPane(
-            this, keyHeight(KEY_GAP_DP), { service?.clips?.find(it).orEmpty() },
-            key = { label, onPress -> KeyButton(this) { onPress() }.apply { text = label }.style(1f, SMALL_KEY_DP, special = true) },
-            // Copy and cut stay, so the new clip shows; paste goes back.
-            onAction = { type(it); if (it == Key.Edit.PASTE) pasted() },
-            onPaste = ::paste,
-            onHold = ::holdClip,
-        )
+        fun LinearLayout.edit(label: String, key: Key.Edit) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
+            if (key == Key.Edit.PASTE) clipList.close() // after copy and cut it stays, so the new clip shows
+            type(key)
+        })
+        clipKeys = halves({ edit("Copy", Key.Edit.COPY); edit("Cut", Key.Edit.CUT) }, { edit("Paste", Key.Edit.PASTE); edit("Select all", Key.Edit.SELECT_ALL) })
+        clipKeys.visibility = View.GONE
+        keysArea.addView(clipKeys)
+        clipList = ClipList(this, { service?.clips?.find(it).orEmpty() }, ::paste, ::holdClip, ::finderChanged)
         rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keysArea.addView(rowsContainer)
         populateRows()
 
-        panel.addView(FrameLayout(this).apply { addView(keysArea); addView(clipPane) })
+        panel.addView(keysArea)
         return panel
     }
 
@@ -614,90 +626,20 @@ class MainActivity : Activity() {
         val at = IntArray(2).also(tile::getLocationInWindow); val origin = IntArray(2).also(root::getLocationInWindow)
         tile.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
         val remove = DockMenu.Item(R.drawable.ic_delete, "Delete") { service?.clips?.remove(clip) }
-        dockPanel.menu.open(clip.trim().take(60).replace('\n', ' '), listOf(remove), at[0] - origin[0] + tile.width / 2f, (at[1] - origin[1]).toFloat())
+        dockPanel.menu.open(clip.trim().take(60).replace('\n', ' '), listOf(remove), at[0] - origin[0] + tile.width / 2f, (at[1] - origin[1]).toFloat(), (at[1] - origin[1] + tile.height).toFloat())
     }
 
-    /** What the person chose, which the clipboard then leaves as it is. */
-    private fun pickReader(on: Boolean) { readAgain = false; reader = on }
-
-    /** What is searched for among the clips, as it is typed; null while the clipboard is closed. */
-    private var clipQuery: String? = null
-        set(value) {
-            val some = clipPane.found != null
-            field = value
-            if (value != null) { clipPane.query = value; if (some && value != "" && clipPane.found == null) refuse() }
-            headers.getValue(Panel.KEYBOARD).search(value)
-            refreshStatus()
-        }
-
-    /**
-     * The clipboard in place of the two top rows of keys, or those again. The others type a search in it. Pasting needs
-     * the pointer, so reader mode waits until the clipboard closes.
-     */
-    private fun showClipboard(show: Boolean) {
-        if (show != clipboardOpen) {
-            if (show) { readAgain = reader; reader = false } else pickReader(reader || readAgain)
-        }
-        clipQuery = if (show) "" else null
-        clipsFromDock = false
-        if (show) service?.watchClips { clipPane.fill(); refreshStatus() } else { service?.watchClips(null); dockPanel.menu.close() }
-        headers.getValue(Panel.KEYBOARD).showClips(show)
-        clipPane.visibility = if (show) View.VISIBLE else View.GONE
-        word = null; armed.clear(); refreshModifiers()
-        if (page != LETTERS) { page = LETTERS; populateRows() }
-        if (show) { shift.reset(); refreshShift() } else autoShift()
-        val rows = monitorKeys.drop(1)
-        if (show) {
-            // The keyboard may come together with it, and have no size yet.
-            for (r in rows) if (r.height == 0) r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            val high = rows.sumOf { maxOf(it.height, it.measuredHeight) + (it.layoutParams as LinearLayout.LayoutParams).topMargin }
-            clipPane.layoutParams = FrameLayout.LayoutParams(if (split) halfWidth() else MATCH, high)
-        }
-        for (r in clipCovers) r.visibility = if (show) View.INVISIBLE else View.VISIBLE
-        refreshDraft()
-    }
-
-    /** In two halves, only the one under the clipboard's button. */
-    private val clipCovers get() = monitorKeys.drop(1).let { rows -> if (split) leftKeys.filter { half -> rows.any { it === half.parent } } else rows }
-
-    /** Enter pastes the one on top; backspace with nothing left to erase leads back, as in the other search. */
-    private fun pressInClips(query: String, keyCode: Int, repeat: Boolean) {
-        when (keyCode) {
-            AndroidKey.ENTER -> if (!repeat) clipPane.found?.let(::paste)
-            AndroidKey.DEL -> if (query.isNotEmpty()) clipQuery = query.dropLast(1) else if (!repeat) closeClipboard()
-        }
-    }
-
-    /** On the keyboard, so that typing finds a clip at once. Closing it leads back to where it was opened. */
-    private fun openClipboard() {
-        val fromDock = panel == Panel.DOCK
-        if (fromDock) show(Panel.KEYBOARD)
-        showClipboard(true)
-        if (fromDock) clipsFromDock = true else waveClips(true, clipParts())
-    }
-
-    private fun waveClips(open: Boolean, parts: ClipWave.Parts) {
-        if (morph.isShown) clipWave.finish() else clipWave.turn(open, root.fingerX, root.fingerY, parts)
-    }
-
-    /** While the clipboard is open. */
+    /** The keys that make way for those of the clipboard, or come back for them. */
     private fun clipParts(): ClipWave.Parts {
         fun keysIn(v: View): List<KeyButton> = if (v is KeyButton) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { keysIn(v.getChildAt(it)) } else emptyList()
-        return ClipWave.Parts(clipPane, clipPane.pieces, clipCovers, clipCovers.flatMap(::keysIn))
+        val rows = monitorKeys.drop(1)
+        return clipWave.Parts(clipKeys, keysIn(clipKeys), rows, rows.flatMap(::keysIn))
     }
-
-    private fun closeClipboard() {
-        if (clipsFromDock) return show(Panel.DOCK)
-        val parts = clipParts()
-        showClipboard(false)
-        waveClips(false, parts)
-        offerDraft()
-    }
-
-    private fun pasted() { closeClipboard(); autoShift() }
 
     private fun paste(clip: String) {
-        type(Key.Text(clip)); pasted()
+        clipList.close()
+        type(Key.Text(clip))
+        autoShift()
         service?.clips?.add(clip) // used last, so first
     }
 
@@ -706,42 +648,24 @@ class MainActivity : Activity() {
      * the right the switch and the microphone.
      */
     private inner class Header(private val on: Panel) : LinearLayout(this@MainActivity) {
-        private val mode = iconButton(R.drawable.ic_reader, "Reader") { pickReader(!reader) }.also { readers += it; showReader(it) }
-        private val button = iconButton(R.drawable.ic_clipboard, "Clipboard") { if (clipboardOpen) closeClipboard() else openClipboard() }
-        val field = SearchField(context) { clipQuery = "" }.apply { visibility = View.GONE }
-        private val space = android.widget.Space(context)
-
         init {
             gravity = Gravity.CENTER_VERTICAL
-            addView(button)
-            addView(mode)
-            // Between the halves of a keyboard is trackpad, so there it stays on the left one.
-            addView(field, if (split) LayoutParams(halfWidth() - dp(48), dp(48)) else LayoutParams(0, dp(48), 1f))
-            addView(space, LayoutParams(0, 0, 1f))
+            addView(iconButton(R.drawable.ic_clipboard, "Clipboard") { clipList.open() })
+            addView(iconButton(R.drawable.ic_reader, "Reader") { reader = !reader }.also { readers += it; showReader(it) })
+            addView(android.widget.Space(context), LayoutParams(0, 0, 1f))
             val switch = iconButton(icon(on.other), on.other.label) {}
             switch.setOnClickListener { switchAt(it) }
             addView(switch)
             addView(iconButton(R.drawable.ic_mic, "Dictate") { toggleDictation() }.also { mics += it })
-            for (i in 0 until childCount) getChildAt(i).let { if (it is ImageButton || it === field) it.layoutParams.height = keyHeight(TOOLBAR_DP) }
+            for (b in buttons) b.layoutParams.height = keyHeight(TOOLBAR_DP)
             headers[on] = this
         }
 
         val buttons get() = (0 until childCount).map(::getChildAt).filter { it is ImageButton }
-
-        fun search(query: String?) = field.show(query, typing = true, found = clipPane.found != null)
-
-        fun showClips(show: Boolean) {
-            button.setImageResource(if (show) R.drawable.ic_back else R.drawable.ic_clipboard)
-            button.contentDescription = if (show) "Back" else "Clipboard"
-            mode.visibility = if (show) View.GONE else View.VISIBLE
-            field.visibility = if (show) View.VISIBLE else View.GONE
-            space.visibility = if (show && !split) View.GONE else View.VISIBLE
-        }
     }
 
     /** Every page has the same number of rows, so switching pages doesn't resize the keyboard. */
     private fun populateRows() {
-        leftKeys.removeAll { it.parent?.parent === rowsContainer }
         rowsContainer.removeAllViews()
         letterKeys.clear()
         shiftKey = null
@@ -845,7 +769,7 @@ class MainActivity : Activity() {
     private fun halves(left: LinearLayout.() -> Unit, right: LinearLayout.() -> Unit) = row {
         if (!split) { left(); right(); return@row }
         fun half(keys: LinearLayout.() -> Unit) = row(keys).also { it.layoutParams = LinearLayout.LayoutParams(halfWidth(), WRAP) }
-        addView(half(left).also { leftKeys += it })
+        addView(half(left))
         addView(spacer(1f))
         addView(half(right))
     }
@@ -911,10 +835,7 @@ class MainActivity : Activity() {
         minHeight = dp(60); includeFontPadding = false
         visibility = View.GONE
         elevation = dp(8).toFloat()
-        background = GradientDrawable().apply {
-            setColor(Look.PREVIEW_BG); cornerRadius = dp(30).toFloat()
-            setStroke(dp(1), Look.PREVIEW_EDGE)
-        }
+        background = Look.raised(resources.displayMetrics.density, 30)
         layoutParams = FrameLayout.LayoutParams(WRAP, WRAP)
     }
 
@@ -970,7 +891,7 @@ class MainActivity : Activity() {
 
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
-        root.addView(dockPanel.appList, FrameLayout.LayoutParams(MATCH, MATCH))
+        for (f in finders()) root.addView(f, FrameLayout.LayoutParams(MATCH, MATCH))
         for (p in panels()) root.addView(p, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         root.addView(dockPanel.menu, FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
@@ -978,8 +899,8 @@ class MainActivity : Activity() {
         morph = Morph(this) {
             Morph.Parts(
                 dockPanel, dockPanel.tiles, dockPanel.divider, headers.getValue(Panel.DOCK).buttons,
-                keyboardPanel, turningKeys ?: if (clipboardOpen) keysArea.all + clipPane.pieces else keysArea.all, headers.getValue(Panel.KEYBOARD).buttons,
-                search = headers.getValue(Panel.KEYBOARD).field.takeIf { clipboardOpen },
+                keyboardPanel, turningKeys ?: keysArea.all,
+                if (turningKeys != null || finder != null) emptyList() else headers.getValue(Panel.KEYBOARD).buttons,
             )
         }
         root.addView(morph, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1010,7 +931,7 @@ class MainActivity : Activity() {
             navInset = nav
             val side = Insets.max(bar, insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()))
             statusBar.setPadding(side.left + dp(14), top + dp(8), side.right + dp(14), dp(10))
-            dockPanel.appList.setPadding(side.left, top, side.right, 0)
+            for (f in finders()) f.setPadding(side.left, top, side.right, 0)
             menu.setPadding(side.left, 0, side.right, 0)
             val low = if (Look.onSide(resources.configuration)) 6 else 12
             for (p in panels()) p.setPadding(side.left + dp(8), dp(8), side.right + dp(8), dp(low) + nav)
@@ -1023,9 +944,8 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (dockPanel.menu.isOpen) dockPanel.menu.close()
-        else if (dockPanel.appList.isShown) dockPanel.appList.back()
+        else if (finder != null) finder?.close()
         else if (menu.isOpen) closeMenu()
-        else if (clipboardOpen) closeClipboard()
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
@@ -1036,14 +956,16 @@ class MainActivity : Activity() {
         morph.finish()
         clipWave.finish()
         endAgain.run()
-        if (clipboardOpen) showClipboard(false)
+        finder?.close()
+        morph.finish()
+        clipWave.finish()
         mics.clear(); readers.clear()
-        val index = root.indexOfChild(dockPanel.appList)
-        for (p in panels() + dockPanel.appList + dockPanel.menu) root.removeView(p)
+        val index = root.indexOfChild(finders().first())
+        for (p in panels() + finders() + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
-        root.addView(dockPanel.appList, index, FrameLayout.LayoutParams(MATCH, MATCH))
-        for (p in panels()) root.addView(p, index + 1, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
+        for (f in finders()) root.addView(f, index, FrameLayout.LayoutParams(MATCH, MATCH))
+        for (p in panels()) root.addView(p, index + finders().size, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         root.addView(dockPanel.menu, root.indexOfChild(keyPreview), FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
         refreshPanel()
@@ -1055,14 +977,15 @@ class MainActivity : Activity() {
 
     private fun panels() = listOf(keyboardPanel, dockPanel)
 
+    private fun finders() = listOf(dockPanel.appList, clipList)
+
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
     private fun fanButtons(): List<Fan.Button> {
         val next = panel.other
         return listOf(
-            if (clipboardOpen) Fan.Button(R.drawable.ic_back, "Back") { closeClipboard() }
-            else Fan.Button(R.drawable.ic_clipboard, "Clipboard") { openClipboard() },
-            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { pickReader(false) }
-            else Fan.Button(R.drawable.ic_reader, "Reader") { pickReader(true) },
+            Fan.Button(R.drawable.ic_clipboard, "Clipboard") { clipList.open() },
+            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { reader = false }
+            else Fan.Button(R.drawable.ic_reader, "Reader") { reader = true },
             Fan.Button(icon(next), next.label) { show(next) },
             if (listening) Fan.Button(R.drawable.ic_stop, "Stop dictation") { toggleDictation() }
             else Fan.Button(R.drawable.ic_mic, "Dictate") { toggleDictation() },
@@ -1073,7 +996,7 @@ class MainActivity : Activity() {
     private val gapOpen get() = keyboardPanel.visibility == View.VISIBLE && split
 
     private fun freePad(): RectF? {
-        if (menu.isOpen || dockPanel.appList.isShown) return null
+        if (menu.isOpen || finder != null) return null
         val top = statusBar.bottom
         val draftTop = if (draftCard.isShown) root.height + (draftAt ?: 0f).toInt() - draftCard.height else Int.MAX_VALUE
         if (gapOpen) return RectF(keyboardPanel.gapLeft, top.toFloat(), keyboardPanel.gapRight, minOf(root.height, draftTop).toFloat())
@@ -1092,7 +1015,7 @@ class MainActivity : Activity() {
         isOpen = { service?.isOpen(it) == true },
         onQuit = { id -> service?.quitApp(id) { if (!it) tell(R.drawable.ic_apps, "Couldn't quit") } },
         onPlace = { place, icon -> if (service?.placeWindow(place) == true) say(icon, "Again for another width") else tell(icon, "No window") },
-        onTyping = ::onSearchTyping,
+        onFinder = ::finderChanged,
         onFull = ::refuse,
         header = header,
     )
@@ -1148,7 +1071,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, 0)
         }
         menuScroll = ScrollView(context).apply { // a phone on its side is too short for all of it
-            background = GradientDrawable().apply { setColor(KEY_BG); cornerRadius = dp(12).toFloat() }
+            background = Look.raised(resources.displayMetrics.density, DockPanel.ROUND_DP)
             clipToOutline = true; isFocusable = false; isVerticalScrollBarEnabled = false
             addView(menuCard)
         }
@@ -1168,8 +1091,7 @@ class MainActivity : Activity() {
         menuCard.removeAllViews()
         menuItem(R.drawable.ic_notifications, "Notifications") { service?.openNotifications() ?: openAccessibilitySettings() }
         menuItem(R.drawable.ic_apps, "Applications") {
-            if (panel != Panel.DOCK) show(Panel.DOCK)
-            dockPanel.openAppList()
+            dockPanel.appList.open()
         }
         menuDivider()
         menuItem(R.drawable.ic_feedback, "Feedback") { openLink(R.drawable.ic_feedback, "$REPO/issues") }
@@ -1189,13 +1111,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(16), 0)
             addView(ImageView(context).apply { setImageResource(R.drawable.ic_github); setColorFilter(MUTED) },
-                LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(8) })
+                LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(8) })
             addView(TextView(context).apply { text = "Topcase ${BuildConfig.VERSION_NAME}"; setTextColor(MUTED); textSize = 12f })
             setOnClickListener { closeMenu(); openLink(R.drawable.ic_github, REPO) }
         }, LinearLayout.LayoutParams(MATCH, dp(48)))
     }
 
-    private fun menuDivider() = menuCard.addView(View(this).apply { setBackgroundColor(ENGAGED) },
+    private fun menuDivider() = menuCard.addView(View(this).apply { setBackgroundColor(Look.PREVIEW_EDGE) },
         LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(6), 0, dp(6)) })
 
     /** On the monitor if there is one, so Topcase stays here to scroll and type with. */

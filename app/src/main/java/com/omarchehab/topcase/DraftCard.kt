@@ -5,9 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
@@ -24,9 +22,6 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.textclassifier.TextClassifier
 import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.LinearLayout
 import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyMapper
@@ -48,36 +43,23 @@ class DraftCard(
     private val copy: (String) -> Unit,
     private val copied: () -> String?,
     onClear: () -> Unit,
-) : LinearLayout(context) {
+) : TextBox(context, R.drawable.ic_text, "Draft", onClear) {
 
-    private val density = resources.displayMetrics.density
     private val keys = KeyMapper()
     private var showing = false // it changes because the draft did, not the other way around
     private val field = Field(context)
-    private val clear = ImageButton(context)
 
     init {
-        gravity = Gravity.TOP
         visibility = GONE
-        isClickable = true // a near miss isn't a click on the monitor
-        background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = 12 * density }
         field.setOnClickListener { onTap() }
-        addView(ImageView(context).apply { setImageResource(R.drawable.ic_text); setColorFilter(Look.MUTED) },
-            LayoutParams(dp(24), dp(24)).apply { setMargins(dp(12), dp(12), 0, 0) })
-        field.setPadding(dp(10), dp(12), 0, dp(12))
-        addView(field, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(clear.apply {
-            setImageResource(R.drawable.ic_close); setColorFilter(Look.MUTED); contentDescription = "Clear"
-            setBackgroundColor(Color.TRANSPARENT); isFocusable = false
-            setOnClickListener { onClear() }
-        }, LayoutParams(dp(48), dp(48)))
+        hold(field)
     }
 
     /** Space to keep at the left and right, for the halves of the keyboard. With the Dock too, so it stays where it is. */
     var between: Pair<Int, Int>? = null
 
     /** There is nothing in it to touch, so a finger there is on what is behind it. */
-    val untouchable get() = clear.visibility != VISIBLE
+    val untouchable get() = !clearable
 
     override fun dispatchTouchEvent(e: MotionEvent) =
         if (e.actionMasked == MotionEvent.ACTION_DOWN && untouchable) false else super.dispatchTouchEvent(e)
@@ -87,13 +69,13 @@ class DraftCard(
         val shown = draft.text.isNotEmpty() || listening || offered
         if (shown && visibility == GONE) { alpha = 0f; ObjectAnimator.ofFloat(this, View.ALPHA, 1f).setDuration(APPEAR_MS).start() }
         visibility = if (shown) VISIBLE else GONE
-        clear.visibility = if (draft.text.isEmpty() && !listening) INVISIBLE else VISIBLE
+        clearable = draft.text.isNotEmpty() || listening
         showing = true
         field.isEnabled = draft.text.isNotEmpty()
         if (inUse != field.isFocused) if (inUse) field.requestFocus() else field.clearFocus()
         field.inUse = inUse
         field.setTextColor(if (inUse) Look.TEXT else Look.MUTED)
-        val wait = if (listening) "Listening…" else null
+        val wait = if (listening) "Listening…" else "Draft"
         if (field.hint != wait) field.hint = wait
         // Above the panel on a short screen it has one line and half the width, so there is trackpad to click a field with.
         val short = resources.configuration.screenHeightDp < SHORT_DP && between == null
@@ -101,7 +83,7 @@ class DraftCard(
         if (field.maxLines != lines) field.maxLines = lines
         val wide = if (short) resources.displayMetrics.widthPixels / 2 else LayoutParams.MATCH_PARENT
         (layoutParams as? MarginLayoutParams)?.let {
-            val left = dp(12) + (between?.first ?: 0); val right = dp(12) + (between?.second ?: 0)
+            val left = dp(14) + (between?.first ?: 0); val right = dp(14) + (between?.second ?: 0)
             if (it.width == wide && it.leftMargin == left && it.rightMargin == right) return@let
             it.width = wide; it.leftMargin = left; it.rightMargin = right
             layoutParams = it
@@ -142,16 +124,12 @@ class DraftCard(
     @SuppressLint("AppCompatCustomView")
     private inner class Field(context: Context) : EditText(context) {
         private var ready = false // Android reports a selection before this class exists
-        private val ink = Paint().apply { color = Look.CLICKING }
 
         var inUse = false
             set(value) { if (field != value) { field = value; isCursorVisible = value; invalidate() } }
 
         init {
-            background = null
-            textSize = 16f
             gravity = Gravity.TOP or Gravity.START
-            setHintTextColor(Look.MUTED)
             highlightColor = Look.ENGAGED
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -161,8 +139,7 @@ class DraftCard(
             importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
             importantForContentCapture = IMPORTANT_FOR_CONTENT_CAPTURE_NO
             setTextClassifier(TextClassifier.NO_OP)
-            // Android stops its own caret while the monitor has input focus, so this draws one that doesn't.
-            textCursorDrawable = ColorDrawable(Color.TRANSPARENT)
+            textCursorDrawable = ColorDrawable(Color.TRANSPARENT) // see drawCaret
             for (handle in listOf(textSelectHandle, textSelectHandleLeft, textSelectHandleRight)) handle?.setTint(Look.CLICKING)
             customSelectionActionModeCallback = Essentials
             customInsertionActionModeCallback = Essentials
@@ -242,9 +219,7 @@ class DraftCard(
             val lines = layout ?: return
             if (!inUse || at < 0 || at != selectionEnd) return
             val line = lines.getLineForOffset(at)
-            val w = 2 * density
-            val x = totalPaddingLeft + lines.getPrimaryHorizontal(at).coerceIn(0f, (width - totalPaddingLeft - totalPaddingRight - w).coerceAtLeast(0f))
-            canvas.drawRect(x, (totalPaddingTop + lines.getLineTop(line)).toFloat(), x + w, (totalPaddingTop + lines.getLineBottom(line)).toFloat(), ink)
+            drawCaret(canvas, this, lines.getPrimaryHorizontal(at), line)
         }
     }
 
@@ -260,8 +235,6 @@ class DraftCard(
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
         override fun onDestroyActionMode(mode: ActionMode) {}
     }
-
-    private fun dp(v: Int) = (v * density).toInt()
 
     private companion object {
         const val SHORT_DP = 500

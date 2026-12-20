@@ -18,14 +18,17 @@ import com.omarchehab.topcase.core.Pieces
 import com.omarchehab.topcase.core.Ripple
 
 /**
- * The clipboard is the same material as the Dock and the keyboard, see [Morph]: the keys it covers gather into its card
- * and its own keys, and come apart again, in a wave from the finger. Touches go to what is there next from the first frame.
+ * The clipboard is the same material as the Dock and the keyboard, see [Morph]: the keys it has no use for gather into its
+ * own, and come apart again, in a wave from the finger. Touches go to what is there next from the first frame.
  */
 @SuppressLint("ViewConstructor")
 class ClipWave(context: Context) : View(context) {
 
-    /** [cards] are the top card and the keys of [pane]; [covered] is what they stand in for, held by [behind]. */
-    class Parts(val pane: View, val cards: List<View>, val behind: List<View>, val covered: List<KeyButton>)
+    /** [cards] are the keys in [pane]; [covered] is what they stand in for, held by [behind]. Made before they change places. */
+    inner class Parts(val pane: View, val cards: List<KeyButton>, val behind: List<View>, val covered: List<KeyButton>) {
+        /** Where those were that are about to go. */
+        val places = (if (pane.visibility == VISIBLE) cards else covered).associateWith { boxOf(it, parent) }
+    }
 
     private val density = resources.displayMetrics.density
     private val plate = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -105,9 +108,9 @@ class ClipWave(context: Context) : View(context) {
     private class Card(val box: Box, val picture: Bitmap, val round: Float, val face: Int)
 
     private inner class Scene(p: Parts, opening: Boolean) {
-        private val cards = p.cards.map { Card(boxOf(it, parent), pictureOf(it), (it as? KeyButton)?.round ?: (DockPanel.ROUND_DP * density), (it as? KeyButton)?.face ?: Look.KEY_BG) }
+        private val cards = p.cards.map { Card(p.places[it] ?: boxOf(it, parent), pictureOf(it), it.round, it.face) }
         private val views = p.covered
-        private val boxes = views.map { boxOf(it, parent) }
+        private val boxes = views.map { p.places[it] ?: boxOf(it, parent) }
         private val pieces = Pieces.cut(cards.map { it.box }, boxes)
         private val springs = Ripple(boxes.map { it.middle }, if (opening) 1f else 0f) // 0 is the clipboard
 

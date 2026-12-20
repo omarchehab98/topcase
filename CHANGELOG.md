@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18
+After careful reflection, the clipboard has left the card-flipping industry. Everything you copied is now one list, in plain sight, each with a number, newest first. Open it and type to find the rest. 📋
+Applications saw this and felt seen: it now opens already searching, too. Same field, same arrow, same Enter.
+And consistency is no longer a value on our wall. It's a test that fails. 📐
+
 ## 1.17.1
 Copy something, open the clipboard, and there it is, on top. It used to wait politely behind the previous one. We've talked. 🃏
 

@@ -63,9 +63,11 @@ com.omarchehab.topcase
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── Fan.kt                the four buttons on top of the panels, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade
-    ├── ClipWave.kt            the clipboard gathers from what it covers, like Morph
-    ├── SearchField.kt         where a search is typed, for apps and clips
-    ├── ClipDeck.kt            what was copied, as a stack of cards to flip through
+    ├── ClipWave.kt            the keys of the clipboard gather from those they replace, like Morph
+    ├── TextBox.kt             where text is written: icon, words, "Clear". The same for searches and the draft
+    ├── SearchField.kt         a TextBox for a search
+    ├── Finder.kt              everything of one kind, full screen and ready to search: what AppList and ClipList share
+    ├── ClipList.kt            what was copied, numbered
     ├── Popover.kt             a card that grows out of what was pressed
     ├── Look.kt                colors, dark or light with the phone
     ├── KeySurface.kt          touches on the keys: fast typing, sliding, the space bar
@@ -74,11 +76,10 @@ com.omarchehab.topcase
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── KeyboardPanel.kt       the ground under the keys, in two halves when the phone is on its side
     ├── Morph.kt               draws the Dock and the keyboard turning into each other
-    ├── ClipPane.kt            the clipboard, in place of the two top rows of the keyboard
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app
-    ├── AppList.kt             all apps, full screen, and the search in them
-    ├── RowScroll.kt           its scrolling, which rests on whole rows
+    ├── AppList.kt             all apps
+    ├── RowScroll.kt           scrolling that rests on whole rows
     ├── AppCatalog.kt          the phone's apps and icons
     ├── AppFacts.kt            what Android knows about what each app is for
     ├── DesktopPages.kt        what scrolls in the windows on the monitor
@@ -233,8 +234,8 @@ takes no permission and no `<queries>` beyond the launcher one, because package 
 shows everything it declares. `AppPurpose` ties this to the words people type, with a few world-known names where Android
 has no notion, e.g. banks and taxis. `AppUse` keeps counts per app and purpose, never the typed text.
 
-While searching, `MainActivity` shows the keys without the rows meant for the monitor, and `onKey` and `onSpecial` hand
-every press to `AppList` first.
+While a `Finder` is open, `MainActivity` shows the keys without the rows meant for the monitor, and `onKey` and `onSpecial` hand
+every press to it first.
 
 ### Usage recording
 

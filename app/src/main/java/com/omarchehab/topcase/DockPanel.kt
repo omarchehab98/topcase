@@ -34,14 +34,14 @@ class DockPanel(
     private val isOpen: (id: String) -> Boolean,
     private val onQuit: (id: String) -> Unit,
     private val onPlace: (Place, icon: Int) -> Unit,
-    private val onTyping: (Boolean) -> Unit,
+    private val onFinder: (Finder) -> Unit,
     private val onFull: () -> Unit,
     header: View,
 ) : LinearLayout(context) {
 
-    val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onTyping)
+    val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onFinder)
     val menu = DockMenu(context)
-    private val row = DockRow(context, { if (!appList.isShown) openAppList() }, { open(it) }, ::lift)
+    private val row = DockRow(context, { if (!appList.isOpen) appList.open() }, { open(it) }, ::lift)
 
     private val places = LinearLayout(context)
     private val wide = resources.configuration.screenWidthDp > 600 // room for the header beside the icons
@@ -93,19 +93,13 @@ class DockPanel(
             use = use.only(installed)
         }
         if (!dragging && landing == null) arrange()
-        if (appList.isShown) appList.fill()
+        if (appList.isOpen) appList.fill()
     }
 
     val divider get() = row.line
 
     /** All the icons, empty places and window buttons. */
     val tiles get() = row.tiles + List(places.childCount, places::getChildAt)
-
-    fun openAppList() {
-        // The Dock may only just have been shown, and not have its height yet.
-        measure(MeasureSpec.makeMeasureSpec(surface.width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
-        appList.open(measuredHeight)
-    }
 
     private fun open(app: AppCatalog.App, purposes: Set<String> = emptySet()) {
         if (!onOpen(app.id)) return appList.close() // or it would cover the reason
@@ -173,7 +167,7 @@ class DockPanel(
         dragging = true
         arrange(if (fromDock) app.id else null, gap, home)
         val actions = if (fromDock) actions(app) else emptyList()
-        if (actions.isNotEmpty()) menu.open(app.label, actions, middleX, middleY - size * scale / 2)
+        if (actions.isNotEmpty()) menu.open(app.label, actions, middleX, middleY - size * scale / 2, middleY + size * scale / 2)
 
         val slop = ViewConfiguration.get(context).scaledTouchSlop
         val sx = surface.fingerX; val sy = surface.fingerY

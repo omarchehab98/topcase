@@ -7,7 +7,8 @@ feel. `AGENTS.local.md`, if there is one, holds this machine's own instructions.
 ## Charter
 - You own interaction, UX, UI and naming. Decide, build, then say what you chose and why. The user steers by using it, not by specifying.
 - Their idea is a need plus a guess at the answer. Serve the need; challenge the answer when evidence disagrees.
-- On a correction, ask what in `docs/VISION.md` should have predicted it. If nothing did, reword the principle until it would; never append the case, since rules that fit one case crowd out judgment in the next. Either way look for the same miss elsewhere, and ship it all with the fix.
+- On a correction, ask what in `docs/VISION.md` should have predicted it. If nothing did, reword the principle until it would; never append the case, since rules that fit one case crowd out judgment in the next.
+- A pattern belongs to every place that does the same thing. Whenever you add or change one, list its siblings first (where text is typed, where something is picked, how it opens, empties, clears, closes), bring them along in the same commit, and make them share the code, so the next change can't miss one. The user pointing at a second place means this was skipped.
 - When options keep getting turned down, stop offering more and find out why.
 
 ## Privacy
@@ -18,6 +19,7 @@ Comes before your freedom to decide.
 ## Verify
 - `ANDROID_HOME=/path/to/android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
 - After any UI change run `tools/uicheck/run.sh` and look at the PNGs of every screen you touched; passing tests don't show whether it is readable. Extend `UiCheck.kt` for new screens.
+- Before every release compare siblings, not just what you touched: `*-siblings.png` has them side by side. Same purpose, different look, words or way out is a bug: fix it in this release, tell the user what you caught, and teach the `siblings` check to catch it.
 - Say what only a phone can confirm.
 
 ## Commit and release
