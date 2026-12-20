@@ -36,7 +36,7 @@ class DockPanel(
     private val onQuit: (id: String) -> Unit,
     private val onPlace: (Place) -> Unit,
     private val onTyping: (Boolean) -> Unit,
-    private val say: (String) -> Unit,
+    private val onFull: () -> Unit,
     tools: View,
 ) : LinearLayout(context) {
 
@@ -185,7 +185,7 @@ class DockPanel(
                 when {
                     canceled || home -> Unit
                     to != null -> dock = dock.pin(app.id, to)
-                    over -> say("The Dock is full")
+                    over -> onFull()
                     fromDock -> dock = dock.remove(app.id)
                 }
                 land(app.id, icon, size, toDock = fromDock || to != null && !canceled)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1
+I've been told I make a lot of toasts. So I stopped raising a glass to every small thing. If something can't be done you'll feel it, and the line
+at the top says why. Great teams don't announce the work. They let it show. 🥂
+
 ## 1.8
 I stopped waiting to be asked. Lift your finger after moving the pointer and the buttons come to you. One of them is reader mode: one
 finger scrolls, two move the pointer. I also cut my panels from three to two, Dock and keyboard. Focus is a leadership choice. 📖

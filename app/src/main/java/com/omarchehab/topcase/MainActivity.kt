@@ -21,6 +21,7 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.Formatter
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
@@ -89,7 +90,6 @@ class MainActivity : Activity() {
     private val catalog by lazy { AppCatalog(applicationContext) }
     private lateinit var toolbarTitle: TextView
     private lateinit var draftCard: DraftCard
-    private var lastToast: Toast? = null
     private lateinit var statusBar: LinearLayout
     private lateinit var rowsContainer: LinearLayout
     private lateinit var root: LivingSurface
@@ -131,7 +131,7 @@ class MainActivity : Activity() {
                 refreshDraft()
                 if (!on) autoShift()
             },
-            onProblem = { toast(it) },
+            onProblem = ::tell,
         )
     }
 
@@ -294,7 +294,7 @@ class MainActivity : Activity() {
         statusDot.blinking = usage.enabled
         // Once Topcase is on, the words are just printed on the trackpad.
         statusBar.isClickable = service == null
-        statusText.text = when {
+        statusText.text = told ?: when {
             state == null -> "Tap to turn on"
             !ready -> "Connect a monitor"
             usage.enabled -> "Recording"
@@ -305,6 +305,7 @@ class MainActivity : Activity() {
     private fun openAccessibilitySettings() {
         if (service == null) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            // The only toast: it is for the settings, where nothing of Topcase shows.
             Toast.makeText(this, "Turn on Topcase, then come back", Toast.LENGTH_LONG).show()
         }
     }
@@ -339,13 +340,22 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) root.post { startDictation() }
-        else toast("Dictation needs the microphone")
+        else tell("Dictation needs the microphone")
     }
 
-    private fun toast(text: String, length: Int = Toast.LENGTH_LONG) {
-        lastToast?.cancel() // so repeated key presses don't queue up toasts
-        lastToast = Toast.makeText(this, text, length).also { it.show() }
+    /** Why something didn't happen: felt at once, and said for a moment in the line that always says how things stand. */
+    private fun tell(text: String) {
+        refuse()
+        told = text
+        refreshStatus()
+        handler.removeCallbacks(endTold)
+        handler.postDelayed(endTold, TOLD_MS)
     }
+
+    private fun refuse() { root.performHapticFeedback(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING) }
+
+    private var told: String? = null
+    private val endTold = Runnable { told = null; refreshStatus() }
 
     // ---- the draft ----
 
@@ -862,14 +872,14 @@ class MainActivity : Activity() {
         this, root, catalog, prefs,
         onOpen = { id ->
             val opened = service?.openApp(id) == true
-            if (!opened) toast(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
+            if (!opened) tell(if (service?.hasMonitor == true) "Couldn't open" else "Connect a monitor")
             opened
         },
         isOpen = { service?.isOpen(it) == true },
-        onQuit = { id -> service?.quitApp(id) { if (!it) toast("Couldn't quit") } },
-        onPlace = { if (service?.placeWindow(it) != true) toast("No window") },
+        onQuit = { id -> service?.quitApp(id) { if (!it) tell("Couldn't quit") } },
+        onPlace = { if (service?.placeWindow(it) != true) tell("No window") },
         onTyping = ::onSearchTyping,
-        say = { toast(it) },
+        onFull = ::refuse,
         tools = panelTools(Panel.DOCK),
     )
 
@@ -988,14 +998,14 @@ class MainActivity : Activity() {
     private fun openLink(url: String) {
         val page = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         if (service?.openLink(page) == true) return
-        try { startActivity(page) } catch (e: ActivityNotFoundException) { toast("Couldn't open") }
+        try { startActivity(page) } catch (e: ActivityNotFoundException) { tell("Couldn't open") }
     }
 
     private fun confirmDelete(size: String) {
         AlertDialog.Builder(this)
             .setMessage("Delete $size of logs?")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ -> usage.delete { toast("Deleted", Toast.LENGTH_SHORT) } }
+            .setPositiveButton("Delete") { _, _ -> usage.delete {} }
             .show()
     }
 
@@ -1022,7 +1032,7 @@ class MainActivity : Activity() {
     private fun shareLogs() {
         val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
         usage.export("topcase-${BuildConfig.VERSION_NAME}-usage-$stamp.zip") { file ->
-            if (file == null) return@export toast("Couldn't pack the logs")
+            if (file == null) return@export tell("Couldn't pack the logs")
             val uri = Uri.Builder().scheme("content").authority("$packageName.share").appendPath(file.name).build()
             val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1062,6 +1072,7 @@ class MainActivity : Activity() {
         const val TOOLBAR_DP = 40
         const val PANEL_DP = 5 * 46 + 2 * 36 + 7 * 4 + 40 + 20
         const val AGAIN_MS = 700L
+        const val TOLD_MS = 4000L
         const val LOW_PAD_DP = 160
         const val MAX_PANEL_FRACTION = 0.7f
 

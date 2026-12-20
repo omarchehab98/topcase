@@ -691,7 +691,7 @@ class UiCheck {
         TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java))
         TopcaseService::class.java.getDeclaredField("targetDisplayId").apply { isAccessible = true }.setInt(svc, 3)
         open(); press("Feedback"); app.nextStartedActivityForResult.let { assertEquals("$repo/issues", it.intent.dataString); assertEquals(3, it.options.getInt("android.activity.launchDisplayId")) }
-        app.checkActivities(true); open(); press("Feedback"); assertEquals("Couldn't open", org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); app.checkActivities(false)
+        app.checkActivities(true); open(); press("Feedback"); assertTrue(all(root).any { it is TextView && it.isShown && it.text.toString() == "Couldn't open" }); shot(root, "$name-told"); assertNull(org.robolectric.shadows.ShadowToast.getLatestToast()); app.checkActivities(false)
         // recording, with logs: the longest it gets, and all of it can be reached
         UsageRecorder.get(a).setEnabled(true); open(); shot(root, "$name-menu-long")
         val s = scroll(); assertTrue(s.bottom <= root.height); s.scrollTo(0, 99999); idle(50); shot(root, "$name-menu-end")

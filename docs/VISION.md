@@ -22,7 +22,8 @@ The first two are limits. The rest are weighed against each other.
 4. **Natural.** Behave as the hand already expects from the best of what it uses daily.
 5. **Minimal.** Everything on screen, every word and every setting has to earn its place. Start empty, and let the empty place
    show what goes there.
-6. **Within reach, felt before seen.** The person is looking at the monitor. Bring help to the finger, and prefer touch and light to words.
+6. **Within reach, felt before seen.** The person is looking at the monitor. Bring help to the finger, and prefer touch and light to words. An answer
+   belongs on the thing that was asked: a change shows itself, a refusal is felt, and what still needs words is said where the person already looks.
 7. **Proven by use.** Taste proposes; recorded use and the person's hands decide.
 
 ## Design system: one living surface
