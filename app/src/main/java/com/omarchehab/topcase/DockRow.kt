@@ -23,7 +23,7 @@ class DockRow(
 
     private val cells = HashMap<String, Cell>()
     private val outlines = ArrayList<Cell>() // of empty places
-    private val line = View(context).apply { setBackgroundColor(Look.ENGAGED); alpha = 0f }
+    val line = View(context).apply { setBackgroundColor(Look.ENGAGED); alpha = 0f }
     private var pinned = emptyList<AppCatalog.App?>()
     private var recent = emptyList<AppCatalog.App?>()
     var gap: Int? = null
@@ -50,6 +50,8 @@ class DockRow(
 
     /** How many slots there are for pinned icons. */
     val slots get() = pinned.size
+
+    val tiles: List<View> get() = (cells.values + outlines.filter { it.view.isClickable }).filter { it.view.alpha > 0 }.map { it.image }
 
     fun holds(v: View) = v.parent === this
 

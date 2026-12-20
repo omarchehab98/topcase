@@ -109,7 +109,7 @@ class UiCheck {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }
     private fun idle(ms: Long) = Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
-    private fun show(a: MainActivity, p: com.omarchehab.topcase.core.Panel) { MainActivity::class.java.declaredMethods.first { it.name == "show" }.apply { isAccessible = true }.invoke(a, p); idle(50) }
+    private fun show(a: MainActivity, p: com.omarchehab.topcase.core.Panel) { MainActivity::class.java.declaredMethods.first { it.name == "show" }.apply { isAccessible = true }.invoke(a, p); idle(50); all(a.window.decorView).filterIsInstance<Morph>().forEach { it.finish() } }
     private fun shot(root: View, name: String) {
         val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b))
         File(System.getenv("UICHECK_OUT"), "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -384,6 +384,91 @@ class UiCheck {
     @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun sideDay() = onSide("day")
     @Test @Config(qualifiers = "w740dp-h360dp-land-night-420dpi") fun sideSmall() = onSide("small")
     @Test @Config(qualifiers = "w640dp-h360dp-land-night-420dpi") fun sideSmallest() = onSide("smallest")
+    /** The Dock becomes the keyboard and back: every moment of it, to look at. */
+    private fun morph(name: String, columns: Int) {
+        sixApps(); RuntimeEnvironment.getApplication().getSharedPreferences("MainActivity", 0).edit().putString("dock_apps", "abcd".map { "app.$it/Main" }.joinToString("\n") + "\n\napp.e/Main\napp.f/Main").commit()
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); repeat(8) { Thread.sleep(40); idle(40) }
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val morph = all(root).filterIsInstance<Morph>().single(); val dock = all(root).filterIsInstance<DockPanel>().single(); val keys = all(root).filterIsInstance<KeyboardPanel>().single()
+        fun frame(): Bitmap { val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b)); return b }
+        fun press(d: String) { all(root).first { it.isShown && it.contentDescription == d }.performClick() }
+        fun strip(of: String, frames: List<Bitmap>) {
+            val w = root.width / 2; val h = root.height / 2; val b = Bitmap.createBitmap(w * columns, h * ((frames.size + columns - 1) / columns), Bitmap.Config.ARGB_8888); val c = Canvas(b)
+            for ((i, f) in frames.withIndex()) c.drawBitmap(f, null, android.graphics.Rect(i % columns * w, i / columns * h, i % columns * w + w, i / columns * h + h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            File(System.getenv("UICHECK_OUT"), "$name-morph-$of.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        fun near(a: Bitmap, b: Bitmap): Float { var off = 0; var n = 0; for (y in 0 until a.height step 7) for (x in 0 until a.width step 7) { n++; val p = a.getPixel(x, y); val q = b.getPixel(x, y); if (maxOf(Math.abs(Color.red(p) - Color.red(q)), Math.abs(Color.green(p) - Color.green(q)), Math.abs(Color.blue(p) - Color.blue(q))) > 12) off++ }; return off.toFloat() / n }
+        var t = 10_000L; morph.clock = { t }
+        for ((of, d) in listOf("open" to "Keyboard", "close" to "Dock")) {
+            val before = frame(); press(d); idle(20); assertTrue("$of doesn't run", morph.isShown); assertEquals(of == "open", keys.isShown); assertEquals(of == "close", dock.isShown)
+            val start = t; val film = (0..11).map { t = start + it * 32L; frame() }; strip(of, listOf(before) + film)
+            assertTrue("${near(before, film[0])}", near(before, film[0]) < 0.01f) // it begins as what was there
+            t = start + 600; val end = frame(); idle(800); assertFalse(morph.isShown); assertEquals(1f, dock.alpha, 0f); assertEquals(1f, keys.alpha, 0f)
+            val after = frame(); assertTrue("${near(end, after)}", near(end, after) < 0.01f) // and ends as what stays
+            t += 1000
+        }
+        // turned round halfway
+        press("Keyboard"); idle(20); var start = t; val film = ArrayList<Bitmap>(); for (i in 0..4) { t = start + i * 32L; film += frame() }
+        press("Dock"); idle(20); start = t; for (i in 0..8) { t = start + i * 32L; film += frame() }
+        assertTrue("${near(film[4], film[5])}", near(film[4], film[5]) < 0.01f); strip("turn", film)
+    }
+    /** The new panel takes touches before it has been drawn once, the old one none, and pressing again turns it round. */
+    private fun morphTouch(name: String) {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        val morph = all(root).filterIsInstance<Morph>().single(); val keys = all(root).filterIsInstance<KeyboardPanel>().single(); val dock = all(root).filterIsInstance<DockPanel>().single()
+        var frames = 0; val pad = root.pad as TrackpadView; val real = pad.onPadFrame; pad.onPadFrame = { frames++; real?.invoke(it) }
+        fun mid(v: View) = IntArray(2).also(v::getLocationInWindow).let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
+        fun find(d: String) = all(root).first { it.isShown && (it.contentDescription == d || (it as? Button)?.text?.toString() == d) }
+        fun tap(p: Pair<Float, Float>) { val t = android.os.SystemClock.uptimeMillis(); for (act in 0..1) root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, p.first, p.second, 0)) }
+        fun frame() = root.draw(Canvas(Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)))
+        val places = all(dock).filter { it.isShown && it.contentDescription == "Add an application" }.size; assertEquals(places, dock.tiles.count { (it.parent as View).contentDescription == "Add an application" })
+        val switch = mid(find("Keyboard")); val window = mid(find("Right")); var typed = ""
+        tap(switch); idle(16); assertTrue(morph.isShown); assertEquals(0f, keys.alpha, 0f)
+        tap(mid(find("H"))); idle(1); typed += "H"; assertEquals(typed, svc.draft.text); assertTrue(morph.isShown)
+        tap(window); idle(1); assertFalse(all(root).any { it is TextView && it.isShown && it.text.toString() == "No window" }) // a key now, or trackpad
+        frame(); val at = svc.draft.text
+        // halfway, again at the same spot: back to the Dock, whose buttons are there at once
+        tap(switch); idle(16); assertTrue(morph.isShown); assertTrue(dock.isShown); assertFalse(keys.isShown)
+        frame(); frames = 0; tap(mid(find("Clipboard"))); idle(1); find("Close clipboard"); tap(mid(find("Close clipboard"))); idle(1); assertEquals(0, frames); assertEquals(at, svc.draft.text)
+        for (i in 1..6) { tap(switch); idle(40); frame() }; assertTrue(dock.isShown) // as often as one likes
+        idle(1500); assertFalse(morph.isShown); assertEquals(1f, dock.alpha, 0f); assertEquals(1f, keys.alpha, 0f)
+        // the trackpad is free meanwhile
+        tap(switch); idle(16); frames = 0; val card = all(root).filterIsInstance<DraftCard>().single(); tap(Pair(root.width / 2f, mid(card).second + card.height / 2f + 40)); assertEquals(2, frames)
+        var t = android.os.SystemClock.uptimeMillis(); morph.clock = { t }; idle(1500); tap(mid(find("Dock"))); idle(16); frame(); t += 130; shot(root, "$name-morph-draft"); assertTrue(card.isShown); morph.clock = android.os.SystemClock::uptimeMillis; idle(1500); tap(mid(find("Keyboard"))); idle(16); assertTrue(morph.isShown)
+        // going away ends it
+        a.onConfigurationChanged(a.resources.configuration); idle(50); assertFalse(morph.isShown); assertTrue(find("Shift").isShown)
+    }
+    /** Without animations the panels change places at once. And while the apps are being read, nothing is drawn as missing. */
+    @Test fun morphNone() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("MainActivity", 0).edit().putString("dock_apps", "app.a/Main\napp.b/Main\napp.c/Main\n\n").commit()
+        AppCatalog::class.java.getDeclaredField("shared").apply { isAccessible = true }.set(null, null)
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val dock = all(root).filterIsInstance<DockPanel>().single(); val morph = all(root).filterIsInstance<Morph>().single()
+        assertEquals(3, dock.tiles.size) // the window buttons
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, 0f)
+        try {
+            all(root).first { it.isShown && it.contentDescription == "Keyboard" }.performClick(); assertFalse(morph.isShown)
+            val keys = all(root).filterIsInstance<KeyboardPanel>().single(); assertTrue(keys.isShown); assertEquals(1f, keys.alpha, 0f); assertFalse(dock.isShown)
+        } finally { android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, 1f) }
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun morphTouchPortrait() = morphTouch("portrait")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun morphTouchLandscape() = morphTouch("landscape")
+    /** Six applications on the Dock, each with its own color. */
+    private fun sixApps() {
+        val pm = Shadows.shadowOf(RuntimeEnvironment.getApplication().packageManager)
+        for ((i, n) in "abcdef".withIndex()) {
+            val c = android.content.ComponentName("app.$n", "Main")
+            pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = c.packageName; name = "Main"; nonLocalizedLabel = "$n"; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = c.packageName } })
+            pm.addIntentFilterForActivity(c, android.content.IntentFilter("android.intent.action.MAIN").apply { addCategory("android.intent.category.LAUNCHER") })
+            pm.addActivityIcon(c, android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Color.HSVToColor(floatArrayOf(i * 57f + 10, 0.6f, 0.9f))); setSize(96, 96) })
+        }
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun morphPortrait() = morph("portrait", 7)
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun morphLandscape() = morph("landscape", 3)
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun morphDay() = morph("day", 7)
     /** While Topcase is off, what needs it leads to where it is turned on. */
     @Test fun offLeadsToOn() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

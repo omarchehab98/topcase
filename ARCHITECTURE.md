@@ -48,6 +48,8 @@ com.omarchehab.topcase
 │   ├── AppPurpose.kt         what apps are for, in the words people type
 │   ├── AppUse.kt             which apps are opened most, and for what
 │   ├── Typo.kt               how far a slipped finger is from a word
+│   ├── Ripple.kt             springs that turn one after another, in a wave from the finger
+│   ├── Pieces.kt             which part of the Dock each key is cut from
 │   ├── DockApps.kt           which apps are on the Dock, and where the icons go
 │   └── Geometry.kt           Point, Bounds
 │
@@ -67,6 +69,7 @@ com.omarchehab.topcase
     ├── MonitorKeys.kt        what keys do on the monitor without a field: scroll, go back, move focus
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
     ├── KeyboardPanel.kt       the ground under the keys, in two halves when the phone is on its side
+    ├── Morph.kt               draws the Dock and the keyboard turning into each other
     ├── ClipPane.kt            the clipboard, in place of what either panel holds
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app

@@ -77,10 +77,11 @@ class KeySurface(
     }
 
     private fun keyAt(x: Float, y: Float, odds: ((Char) -> Float)?): KeyButton? {
-        val keys = mutableListOf<KeyButton>()
-        collect(this, keys)
+        val keys = all
         return KeyPicker.pick(keys.map(::spot), x, y, AIM_UP_DP * density, MAX_GAP_DP * density, odds)?.let { keys[it] }
     }
+
+    val all: List<KeyButton> get() = mutableListOf<KeyButton>().also { collect(this, it) }
 
     /** Only what is shown: a hidden row keeps its old place, on top of the keys that moved there. */
     private fun collect(g: ViewGroup, out: MutableList<KeyButton>) {

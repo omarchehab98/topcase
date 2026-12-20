@@ -50,8 +50,8 @@ class KeyboardPanel(context: Context) : LinearLayout(context) {
         canvas.drawPath(shape, ground)
     }
 
-    private companion object {
-        const val EDGE_DP = 5
+    companion object {
+        private const val EDGE_DP = 5
         const val ROUND_DP = 20
     }
 }

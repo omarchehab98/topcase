@@ -105,6 +105,11 @@ class DockPanel(
         if (appList.isShown) appList.fill()
     }
 
+    val divider get() = row.line
+
+    /** All the icons, empty places and window buttons. */
+    val tiles get() = row.tiles + List(places.childCount, places::getChildAt)
+
     /** The clipboard in place of what it covers. */
     fun showClips(show: Boolean) {
         row.visibility = if (show) INVISIBLE else VISIBLE
@@ -258,7 +263,7 @@ class DockPanel(
 
     private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {
         setImageResource(icon); setColorFilter(Look.TEXT); contentDescription = label; isFocusable = false
-        background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(12).toFloat() }
+        background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(ROUND_DP).toFloat() }
         setOnClickListener { onPlace(place) }
     }
 
@@ -275,5 +280,6 @@ class DockPanel(
         private const val SINGLE_DP = 58
         private const val TOOL_DP = 48
         const val SIDE_DP = 8
+        const val ROUND_DP = 12
     }
 }

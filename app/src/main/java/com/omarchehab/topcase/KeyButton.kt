@@ -78,7 +78,12 @@ class KeyButton(
 
     override fun setBackgroundColor(color: Int) { fill = color; background = shape; paintFill() }
     override fun setPressed(pressed: Boolean) { super.setPressed(pressed); if (fill != 0) paintFill() }
-    private fun paintFill() = shape.setColor(if (isPressed) Look.lit(fill) else fill)
+    private fun paintFill() = shape.setColor(face)
+
+    val round get() = minOf(shape.cornerRadius, width / 2f, height / 2f)
+
+    /** Its color now. */
+    val face get() = if (isPressed) Look.lit(fill) else fill
 
     /** A finger landed on it, or slid to it ([quiet]). */
     fun press(quiet: Boolean = false) {
@@ -120,13 +125,35 @@ class KeyButton(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        drawMarks(canvas, 1f)
+    }
+
+    /** Everything on it but the key itself, exactly where it always is. */
+    fun drawLabel(canvas: Canvas, alpha: Float) {
+        layout?.let {
+            val color = paint.color
+            paint.color = faded(currentTextColor, alpha)
+            canvas.save()
+            canvas.translate(compoundPaddingLeft.toFloat(), (baseline - it.getLineBaseline(0)).toFloat())
+            it.draw(canvas)
+            canvas.restore()
+            paint.color = color
+        }
+        drawMarks(canvas, alpha)
+    }
+
+    private fun faded(color: Int, alpha: Float) = (color and 0xFFFFFF) or ((255 * alpha).toInt() shl 24)
+
+    private fun drawMarks(canvas: Canvas, alpha: Float) {
         icon?.let {
             val half = (minOf(width, height) * 0.23f).toInt()
             it.setBounds(width / 2 - half, height / 2 - half, width / 2 + half, height / 2 + half)
             it.setTint(currentTextColor)
+            it.alpha = (255 * alpha).toInt()
             it.draw(canvas)
         }
         if (hint != null) {
+            hintPaint.color = faded(Look.MUTED, alpha)
             canvas.drawText(hint, width - width * 0.1f, hintPaint.textSize * 1.15f, hintPaint)
         }
     }

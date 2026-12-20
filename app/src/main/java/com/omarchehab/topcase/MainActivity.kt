@@ -82,7 +82,7 @@ class MainActivity : Activity() {
     private val readers = mutableListOf<ImageButton>() // the same
     private lateinit var again: View
     private val headers = mutableMapOf<Panel, Header>()
-    private lateinit var keysArea: LinearLayout
+    private lateinit var keysArea: KeySurface
     private val leftKeys = mutableListOf<View>()
     private var monitorKeys = emptyList<View>() // of no use in a search on the phone
     private var listening = false
@@ -101,6 +101,7 @@ class MainActivity : Activity() {
     private lateinit var root: LivingSurface
     private lateinit var keyPreview: TextView
     private lateinit var fan: Fan
+    private lateinit var morph: Morph
 
     private val handler = Handler(Looper.getMainLooper())
     private val pollRunnable = Runnable { pollForService() }
@@ -170,6 +171,7 @@ class MainActivity : Activity() {
         applyKeyboardPolicy()
         closeMenu()
         fan.stop()
+        morph.finish()
         endAgain.run()
         guardTop()
         usage.flushNow()
@@ -247,10 +249,15 @@ class MainActivity : Activity() {
         b.contentDescription = if (reader) "Pointer" else "Reader"
     }
 
-    private fun show(next: Panel) {
-        panel = next
+    private fun show(next: Panel) = change(next, root.fingerX, root.fingerY)
+
+    /** In a wave from [x], [y], where the finger is. */
+    private fun change(next: Panel, x: Float, y: Float) {
+        val turns = next != panel && !searching
         if (clipboardOpen) showClipboard(false)
+        panel = next
         refreshPanel()
+        if (turns) morph.turn(next == Panel.KEYBOARD, x, y)
         if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift() }
     }
 
@@ -267,6 +274,7 @@ class MainActivity : Activity() {
     /** For a search in the app list, the keys stand in for the Dock. They type there, see [onKey] and [onSpecial]. */
     private fun onSearchTyping(on: Boolean) {
         if (clipboardOpen) showClipboard(false)
+        morph.finish()
         searching = on
         keyboardPanel.half = halfWidth()
         for (v in monitorKeys) v.visibility = if (on) View.GONE else View.VISIBLE
@@ -581,6 +589,8 @@ class MainActivity : Activity() {
             headers[on] = this
         }
 
+        val buttons get() = (0 until childCount).map(::getChildAt).filter { it is ImageButton }
+
         private fun refill() = clips.fill()
         private fun pasted() { word = null; showClipboard(false); autoShift() }
 
@@ -833,6 +843,14 @@ class MainActivity : Activity() {
         root.addView(dockPanel.menu, FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
 
+        morph = Morph(this) {
+            Morph.Parts(
+                dockPanel, dockPanel.tiles, dockPanel.divider, headers.getValue(Panel.DOCK).buttons,
+                keyboardPanel, keysArea.all, headers.getValue(Panel.KEYBOARD).buttons,
+            )
+        }
+        root.addView(morph, FrameLayout.LayoutParams(MATCH, MATCH))
+
         // Above the keyboard panel so the bubble is never clipped by it.
         keyPreview = makeKeyPreview()
         root.addView(keyPreview)
@@ -880,6 +898,7 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         fan.stop()
+        morph.finish()
         endAgain.run()
         if (clipboardOpen) showClipboard(false)
         mics.clear(); readers.clear()
@@ -949,7 +968,7 @@ class MainActivity : Activity() {
             val at = IntArray(2).also(pressed::getLocationInWindow); val origin = IntArray(2).also(root::getLocationInWindow)
             again.layoutParams = FrameLayout.LayoutParams(pressed.width, pressed.height).apply { leftMargin = at[0] - origin[0]; topMargin = at[1] - origin[1] }
         }
-        show(panel.other)
+        (again.layoutParams as FrameLayout.LayoutParams).let { change(panel.other, it.leftMargin + it.width / 2f, it.topMargin + it.height / 2f) }
         again.visibility = View.VISIBLE
         handler.removeCallbacks(endAgain)
         handler.postDelayed(endAgain, AGAIN_MS)

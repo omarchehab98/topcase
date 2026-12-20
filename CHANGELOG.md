@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.11
+The Dock and the keyboard are now one team. Tap the switch and your icons break into keys, in a wave from your finger. Tap again and they regroup. Yes, you can do it all day. 🌊
+
 ## 1.10.2
 Swiping in from the side no longer sends you back. The edges of your trackpad now report to the trackpad. 🧱
 

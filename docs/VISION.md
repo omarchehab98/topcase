@@ -81,6 +81,9 @@ Holding an icon opens its actions, and moving on
 drags it instead, so one gesture serves both. Pressing a window button again takes the next width: half, a third, two
 thirds at the sides; full screen, two thirds, a third in the center. Window lists stay out until daily use asks for them.
 
+The two are one material. Pressing the switch sends a wave from the finger: icons and buttons come apart into keys, or
+gather again, lit as it passes. It takes a third of a second, never makes anyone wait, and turns round when pressed again.
+
 ## The keyboard
 
 It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
