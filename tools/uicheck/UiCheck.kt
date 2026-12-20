@@ -832,6 +832,34 @@ class UiCheck {
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun hintsPortrait() = hints("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun hintsLandscape() = hints("landscape")
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun hintsDay() = hints("day")
+    /** What comes up beside a keyboard or a mouse is what the table says, the hand has the last word, and both panels stay within reach. */
+    private fun gears(name: String) {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("displayManager").apply { isAccessible = true }.set(svc, a.getSystemService(android.hardware.display.DisplayManager::class.java))
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun beside(g: com.omarchehab.topcase.core.Gear) { svc.onState!!.invoke(TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false), g)); idle(1500) }
+        fun shown(d: String) = all(root).any { it.isShown && it.contentDescription == d }
+        fun press(d: String) { all(root).first { it.isShown && it.contentDescription == d }.performClick(); idle(1500) }
+        fun panel() = com.omarchehab.topcase.core.Panel.entries.single { shown(it.other.label) }
+        for (g in com.omarchehab.topcase.core.Gear.entries) for (from in com.omarchehab.topcase.core.Panel.entries) {
+            beside(com.omarchehab.topcase.core.Gear.NONE); if (panel() != from) press(from.label)
+            idle(4500); beside(g); val there = panel(); assertEquals("$g $from", g.panel ?: from, there); if (from.label == "Keyboard") shot(root, "$name-gear-${g.name.lowercase()}")
+            press(there.other.label); assertEquals(there.other, panel()); beside(g); assertEquals("$g", there.other, panel())
+            press("Clipboard"); beside(com.omarchehab.topcase.core.Gear.NONE); beside(g); assertTrue(shown("Back")); press("Back"); assertEquals("$g", g.panel ?: there.other, panel())
+        }
+        // not under a finger, but as soon as it is gone
+        beside(com.omarchehab.topcase.core.Gear.NONE); if (panel().label != "Keyboard") press("Keyboard"); idle(4500)
+        val t = android.os.SystemClock.uptimeMillis(); fun finger(act: Int) = root.dispatchTouchEvent(MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), act, root.width / 2f, root.height / 4f, 0))
+        finger(MotionEvent.ACTION_DOWN); beside(com.omarchehab.topcase.core.Gear.KEYBOARD); assertEquals("Keyboard", panel().label); finger(MotionEvent.ACTION_CANCEL); idle(2000); assertEquals("Dock", panel().label)
+        // a new start isn't a new connection
+        press("Keyboard"); TopcaseService::class.java.getDeclaredField("gear").apply { isAccessible = true }.set(svc, com.omarchehab.topcase.core.Gear.KEYBOARD)
+        val b = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); idle(1600)
+        assertTrue(all(b.findViewById(android.R.id.content)).any { it.isShown && it.contentDescription == "Dock" })
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun gearsPortrait() = gears("portrait")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun gearsLandscape() = gears("landscape")
     /** The Dock turns into the keyboard for the clipboard, starting and ending as what is really there. A keyboard that is there stays as it is. */
     private fun clipWave(name: String, columns: Int) {
         sixApps(); RuntimeEnvironment.getApplication().getSharedPreferences("MainActivity", 0).edit().putString("dock_apps", "abcd".map { "app.$it/Main" }.joinToString("\n") + "\n\napp.e/Main\napp.f/Main").commit()

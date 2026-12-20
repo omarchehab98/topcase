@@ -55,6 +55,7 @@ import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.PadFrame
 import com.omarchehab.topcase.core.PadPhase
+import com.omarchehab.topcase.core.Gear
 import com.omarchehab.topcase.core.Panel
 import com.omarchehab.topcase.core.LongPressSymbols
 import com.omarchehab.topcase.core.Modifier
@@ -297,13 +298,13 @@ class MainActivity : Activity() {
 
     /** What shows, all of it. It changes here and nowhere else; the panel and reader mode are remembered between runs. */
     private var changed: Screen? = null
-    private val screen get() = changed ?: Screen(Panel.of(prefs.getInt(PREF_PANEL, 0)), prefs.getBoolean(PREF_READER, false)).also { changed = it }
+    private val screen get() = changed ?: Screen(Panel.of(prefs.getInt(PREF_PANEL, 0)), prefs.getBoolean(PREF_READER, false), gear = Gear.entries.firstOrNull { it.name == prefs.getString(PREF_GEAR, null) } ?: Gear.NONE).also { changed = it }
     private val panel get() = screen.panel
 
     private fun on(event: Screen.Event) {
         val next = screen.on(event)
-        if (next.panel != panel || next.reader != screen.reader)
-            prefs.edit().putInt(PREF_PANEL, next.panel.saved).putBoolean(PREF_READER, next.reader).apply()
+        if (next.panel != panel || next.reader != screen.reader || next.gear != screen.gear)
+            prefs.edit().putInt(PREF_PANEL, next.panel.saved).putBoolean(PREF_READER, next.reader).putString(PREF_GEAR, next.gear.name).apply()
         changed = next
     }
 
@@ -341,6 +342,18 @@ class MainActivity : Activity() {
         refreshPanel()
         if (turns) morph.turn(next == Panel.KEYBOARD, x, y)
         if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift(); if (turns) offerDraft() }
+    }
+
+    /** Something to type or point with came or went. Nothing moves under a finger or a text being written. */
+    private fun refreshGear() {
+        val now = state?.gear ?: return
+        if (now == screen.gear || root.touched || draftInUse) return
+        val was = panel
+        on(Screen.Event.Beside(now))
+        if (panel == was || finder != null) return // a list leads back to it by itself
+        disarm()
+        refreshPanel()
+        morph.turn(panel == Panel.KEYBOARD, root.width / 2f, root.height.toFloat())
     }
 
     private fun refreshPanel() {
@@ -428,6 +441,7 @@ class MainActivity : Activity() {
             state = null
             refreshDraft()
         }
+        refreshGear() // what had to wait
         if (yieldingFocus && (svc == null || svc.phoneSystemUiFocused())) { lent = svc != null && !draftInUse; yieldFocus(false) }
         handler.postDelayed(pollRunnable, POLL_MS)
     }
@@ -437,6 +451,7 @@ class MainActivity : Activity() {
         if (!ready) yieldFocus(false)
         state = s
         refreshStatus()
+        refreshGear()
     }
 
     /** The dot is a red light while recording. The words still say if something needs doing first. */
@@ -1379,6 +1394,7 @@ class MainActivity : Activity() {
         const val REQUEST_MIC = 1
         const val PREF_PANEL = "keyboard_mode"
         const val PREF_READER = "reader"
+        const val PREF_GEAR = "gear"
         const val ASK_MS = 120L
         const val AFTER_ENTER_MS = 400L
         const val DOUBLE_SPACE_MS = 700L

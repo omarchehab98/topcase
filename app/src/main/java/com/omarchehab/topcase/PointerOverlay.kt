@@ -14,7 +14,7 @@ import android.view.WindowManager
  * TYPE_ACCESSIBILITY_OVERLAY window attached to that display's context — available to an enabled
  * accessibility service without SYSTEM_ALERT_WINDOW. All view ops run on the main thread.
  */
-class PointerOverlay(private val serviceContext: Context) {
+class PointerOverlay(private val serviceContext: Context, /** It is holding or picking something. */ private val busy: () -> Boolean = { false }) {
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -25,7 +25,23 @@ class PointerOverlay(private val serviceContext: Context) {
 
     private var reader = false
 
-    fun setReader(on: Boolean) = main.post { reader = on; view?.reader = on }
+    fun setReader(on: Boolean) = main.post { reader = on; view?.reader = on; showNow() }
+
+    /** Otherwise it goes once the trackpad is left alone, so that a mouse has the only arrow. */
+    var stays = true
+        set(on) { field = on; show() }
+
+    fun show() = main.post { showNow() }
+
+    private val hide = object : Runnable {
+        override fun run() { if (busy()) main.postDelayed(this, REST_MS) else view?.animate()?.alpha(0f)?.setDuration(FADE_MS) }
+    }
+
+    private fun showNow() {
+        main.removeCallbacks(hide)
+        view?.run { animate().cancel(); alpha = 1f }
+        if (!stays) main.postDelayed(hide, REST_MS)
+    }
 
     fun attach(display: Display) = main.post {
         if (attachedDisplayId == display.displayId && view != null) return@post
@@ -52,6 +68,7 @@ class PointerOverlay(private val serviceContext: Context) {
             view = v
             params = p
             attachedDisplayId = display.displayId
+            showNow()
             Log.i(TAG, "pointer overlay attached to display ${display.displayId}")
         } catch (t: Throwable) {
             Log.e(TAG, "failed to attach pointer overlay", t)
@@ -62,6 +79,7 @@ class PointerOverlay(private val serviceContext: Context) {
         val wm = windowManager ?: return@post
         val v = view ?: return@post
         val p = params ?: return@post
+        showNow()
         p.x = x.toInt()
         p.y = y.toInt()
         runCatching { wm.updateViewLayout(v, p) }
@@ -89,5 +107,7 @@ class PointerOverlay(private val serviceContext: Context) {
 
     private companion object {
         const val TAG = "TopcasePointer"
+        const val REST_MS = 2000L
+        const val FADE_MS = 200L
     }
 }

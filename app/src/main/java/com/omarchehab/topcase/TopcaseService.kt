@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -33,6 +34,7 @@ import com.omarchehab.topcase.core.ClipHistory
 import com.omarchehab.topcase.core.PointerController
 import com.omarchehab.topcase.core.Pane
 import com.omarchehab.topcase.core.DictationSpan
+import com.omarchehab.topcase.core.Gear
 import com.omarchehab.topcase.core.DisplayInfo
 import com.omarchehab.topcase.core.Draft
 import com.omarchehab.topcase.core.MonitorPicker
@@ -69,7 +71,7 @@ import com.omarchehab.topcase.core.WindowPicker
  */
 class TopcaseService : AccessibilityService() {
 
-    data class State(val monitor: DisplayInfo?)
+    data class State(val monitor: DisplayInfo?, val gear: Gear = Gear.NONE)
 
     var onState: ((State) -> Unit)? = null
         set(value) { field = value; value?.invoke(currentState()) }
@@ -134,7 +136,7 @@ class TopcaseService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        overlay = PointerOverlay(this)
+        overlay = PointerOverlay(this) { fingerDown || spread.isOpen }
         sink = AccessibilityInputSink(this, overlay) { usage.note("dragcancel") }
         pipeline = InputPipeline(sink, pointer)
         pipeline.onClick = { onClick?.invoke(it) }
@@ -144,7 +146,9 @@ class TopcaseService : AccessibilityService() {
         pipeline.scrollFrom = { p -> page?.takeIf { reader && it.first == p }?.second ?: p }
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, main)
+        inputs.registerInputDeviceListener(inputListener, main)
         instance = this
+        seeGear()
         refreshDisplays()
         AppCatalog.of(this).refresh() // ready before the Dock is
     }
@@ -164,6 +168,7 @@ class TopcaseService : AccessibilityService() {
         topEdge.set(0) {}
         if (lookerThread.isAlive) lookerThread.quitSafely()
         if (::displayManager.isInitialized) runCatching { displayManager.unregisterDisplayListener(displayListener) }
+        inputs.unregisterInputDeviceListener(inputListener); main.removeCallbacks(lookAtGear)
         if (::overlay.isInitialized) runCatching { overlay.detach() }
         spread.remove()
     }
@@ -212,7 +217,7 @@ class TopcaseService : AccessibilityService() {
             if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) onRefused?.invoke()
             return
         }
-        if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting(); landedMs = frame.timeMs }
+        if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting(); overlay.show(); landedMs = frame.timeMs }
         perform(displayId, gestures.onFrame(frame), frame.timeMs)
         main.removeCallbacks(rest)
         if (gestures.mayHold) main.postDelayed(rest, GestureRecognizer.REST_MS - (frame.timeMs - landedMs).coerceIn(0, GestureRecognizer.REST_MS))
@@ -1316,7 +1321,38 @@ class TopcaseService : AccessibilityService() {
             }
         )
 
-    private fun currentState() = State(if (targetDisplayId == INVALID) null else findMonitor())
+    // ---- what lies beside the phone ----
+
+    private var gear = Gear.NONE
+    private val inputs by lazy { getSystemService(InputManager::class.java) }
+    private val lookAtGear = Runnable { seeGear() }
+    private val inputListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(id: Int) = gearSoon()
+        override fun onInputDeviceRemoved(id: Int) = gearSoon()
+        override fun onInputDeviceChanged(id: Int) = gearSoon() // Android may learn that it has letters only as one is typed
+    }
+
+    /** A receiver comes as several devices, one after the other. */
+    private fun gearSoon() {
+        main.removeCallbacks(lookAtGear)
+        main.postDelayed(lookAtGear, GEAR_MS)
+    }
+
+    private fun seeGear() {
+        val now = Gear.of(inputs.inputDeviceIds.toList().mapNotNull(inputs::getInputDevice).map {
+            Gear.Device(
+                external = it.isExternal,
+                letters = it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC,
+                points = it.supportsSource(InputDevice.SOURCE_MOUSE) || it.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE),
+            )
+        })
+        if (now == gear) return
+        gear = now
+        overlay.stays = now.pointerStays
+        notifyState()
+    }
+
+    private fun currentState() = State(if (targetDisplayId == INVALID) null else findMonitor(), gear)
 
     private fun notifyState() {
         val s = currentState()
@@ -1347,6 +1383,7 @@ class TopcaseService : AccessibilityService() {
         private const val CONNECT_MS = 250L
         private const val DRAG_MS = 10_000L // or until it ends
         private const val FIELD_MS = 400L
+        private const val GEAR_MS = 1000L
         private const val WRITE_MS = 1000L // longer than a field takes to show what was written
         private const val TYPING_MS = 700L // longer than between two keys, so that no word lands inside another
         private const val LOOK_MS = 200L

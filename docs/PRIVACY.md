@@ -11,6 +11,7 @@ anything anywhere.** Nor does it hand what you say to anything that can.
 | Accessibility: see windows and what is on them | Finding the text field you clicked, the window the Dock should move, the apps that are open, and the page that keys or reader mode scroll | Reading along. Nothing on the screen is ever written down |
 | Accessibility: gestures and keys | Clicking, scrolling and typing on the monitor, when you do it on the phone | Acting by itself |
 | Microphone, asked for on first use | Dictation, while the microphone button shows Stop. It ends by itself after a minute without a word | Listening at any other time |
+| Whether a keyboard or a mouse is connected | Showing what helps beside it | Anything else. Which one it is isn't looked at |
 | The list of installed apps that have an icon | The Dock and Applications | Anything else |
 
 ## What it keeps

@@ -37,12 +37,6 @@ class PointerView(context: Context) : View(context) {
     var reader = false
         set(on) { field = on; invalidate() }
 
-    private var alphaLevel = 1f
-    fun setDimmed(dimmed: Boolean) {
-        alphaLevel = if (dimmed) 0.35f else 1f
-        invalidate()
-    }
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(size, size)
     }
@@ -60,8 +54,6 @@ class PointerView(context: Context) : View(context) {
         path.lineTo(w * 0.70f, h * 0.55f)
         path.close()
         fill.color = if (reader) READER else Color.WHITE
-        fill.alpha = (255 * alphaLevel).toInt()
-        outline.alpha = (255 * alphaLevel).toInt()
         canvas.drawPath(path, fill)
         canvas.drawPath(path, outline)
     }

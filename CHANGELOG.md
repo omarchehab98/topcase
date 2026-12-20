@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.44
+Topcase now notices the company you keep. Connect a keyboard and the Dock comes up by itself. Grab a mouse and our arrow steps aside, so there's only one on the monitor. Prefer it otherwise? One press, and you win. 🖱️
+
 ## 1.43
 Real keyboards are people too. Plug one in or let it doze off, and Topcase keeps its list open and its ears on. Type or press Enter while you talk, and your words no longer trip over each other. ⌨️
 

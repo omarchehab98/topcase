@@ -20,6 +20,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Switch | The button that swaps the panels | |
 | Pointer mode, reader mode | One finger moves the pointer and two scroll; the other way round | cursor mode |
 | Keyboard | Topcase's own. Otherwise say system keyboard | |
+| Gear | What lies beside the phone to type and point with: nothing, a keyboard, a mouse or both. In code and docs only | peripherals |
 | Half | A piece of the keyboard, one at each thumb, when the phone is on its side | split keyboard |
 | Dock | Pinned apps, recent apps and the window buttons | |
 | Slot | Room for one pinned app; an empty one has a dashed outline | |

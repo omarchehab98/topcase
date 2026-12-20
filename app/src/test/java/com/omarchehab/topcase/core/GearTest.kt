@@ -1,0 +1,21 @@
+package com.omarchehab.topcase.core
+
+import com.omarchehab.topcase.core.Gear.Device
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class GearTest {
+    private val phone = Device(external = false, letters = true, points = true)
+    private val headset = Device(external = true, letters = false, points = false)
+    private val keyboard = Device(external = true, letters = true, points = false)
+    private val mouse = Device(external = true, letters = false, points = true)
+
+    @Test fun `what is beside the phone, in any order and number`() {
+        assertEquals(Gear.NONE, Gear.of(listOf()))
+        assertEquals(Gear.NONE, Gear.of(listOf(phone, headset)))
+        assertEquals(Gear.KEYBOARD, Gear.of(listOf(phone, keyboard, headset, keyboard)))
+        assertEquals(Gear.MOUSE, Gear.of(listOf(mouse, phone)))
+        assertEquals(Gear.BOTH, Gear.of(listOf(phone, mouse, keyboard)))
+        assertEquals("a keyboard with a trackpad", Gear.BOTH, Gear.of(listOf(Device(external = true, letters = true, points = true))))
+    }
+}

@@ -115,6 +115,10 @@ windows the center goes to and fro between full screen and the room they leave. 
 them, so its own resize bar is between them and one press sizes both. With a third one in the middle none are joined, and each keeps its own width.
 A move waits for a finger on the trackpad, since Android carries out one touch at a time. Window lists stay out until daily use asks for them.
 
+A real keyboard or a mouse beside the phone changes what comes up, never what is possible: with a keyboard the Dock, with a
+mouse only one pointer on the monitor. The hand has the last word, nothing moves under a finger, and what leaves takes nothing
+along, since such things doze off. All of it is one table, `core/Gear.kt`.
+
 The two are one material. Pressing the switch sends a wave from the finger: icons and buttons come apart into keys, or
 gather again, lit as it passes. It takes a third of a second, never makes anyone wait, and turns round when pressed again.
 

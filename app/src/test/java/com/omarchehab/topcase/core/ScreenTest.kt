@@ -1,5 +1,6 @@
 package com.omarchehab.topcase.core
 
+import com.omarchehab.topcase.core.Screen.Event.Beside
 import com.omarchehab.topcase.core.Screen.Event.Closed
 import com.omarchehab.topcase.core.Screen.Event.Opened
 import com.omarchehab.topcase.core.Screen.Event.Read
@@ -11,13 +12,13 @@ import org.junit.Test
 
 class ScreenTest {
     private val events = Panel.entries.map(::Show) + listOf(Read(true), Read(false)) +
-        Find.entries.flatMap { listOf(Opened(it, true), Opened(it, false), Closed(it)) }
+        Find.entries.flatMap { listOf(Opened(it, true), Opened(it, false), Closed(it)) } + Gear.entries.map(::Beside)
 
     /** Every screen there can be: whatever is reached from the first by any presses in any order. */
     private val all = generateSequence(setOf(Screen())) { seen -> (seen + seen.flatMap { s -> events.map(s::on) }).takeIf { it.size > seen.size } }.last()
 
-    @Test fun `there are twenty screens, and no impossible one`() {
-        assertEquals(2 * 2 * (1 + 2 * 2), all.size)
+    @Test fun `there are twenty screens for each gear, and no impossible one`() {
+        assertEquals(Gear.entries.size * 2 * 2 * (1 + 2 * 2), all.size)
         for (s in all) if (s.open == null) assertFalse("$s", s.searching)
     }
 
@@ -53,6 +54,19 @@ class ScreenTest {
 
     @Test fun `the keys are up for the keyboard and for a search`() {
         for (s in all) assertEquals("$s", s.searching || s.open == null && s.panel == Panel.KEYBOARD, s.keys)
+    }
+
+    @Test fun `what comes or goes changes the panel and nothing else`() {
+        for (s in all) for (g in Gear.entries) assertEquals(s.copy(gear = g, panel = s.on(Beside(g)).panel), s.on(Beside(g)))
+    }
+
+    @Test fun `the hand has the last word until something comes that has another answer`() {
+        for (s in all) for (p in Panel.entries) for (g in Gear.entries.filter { it.panel == s.gear.panel }) s.copy(open = null, searching = false).on(Show(p)).let { assertEquals("$s $g", p, it.on(Beside(g)).panel) }
+    }
+
+    @Test fun `what leaves takes nothing along`() {
+        val less = listOf(Gear.BOTH to Gear.KEYBOARD, Gear.BOTH to Gear.MOUSE, Gear.BOTH to Gear.NONE, Gear.KEYBOARD to Gear.NONE, Gear.MOUSE to Gear.NONE)
+        for (s in all) for ((from, to) in less) if (s.gear == from) assertEquals("$s $to", s.panel, s.on(Beside(to)).panel)
     }
 
     @Test fun `the row is the same three in every view`() {
