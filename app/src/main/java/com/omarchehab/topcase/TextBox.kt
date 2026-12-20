@@ -80,8 +80,8 @@ abstract class TextBox(context: Context, icon: Int, private val name: String, pr
     }
 
     /** What it says with no words in it yet. */
-    protected fun waits(listening: Boolean) {
-        val says = if (listening) "Listening…" else name
+    protected fun waits(listening: Boolean, told: String? = null) {
+        val says = told ?: if (listening) "Listening…" else name
         if (field.hint != says) field.hint = says
     }
 

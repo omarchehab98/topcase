@@ -158,6 +158,10 @@ back. The flag is cleared when the activity pauses, the display goes away, or ph
 system UI takes focus or a finger touches the draft, since key events sent to an app with no focusable window cause an ANR. While Topcase is
 open, `SoftKeyboardController` is set to `SHOW_MODE_HIDDEN`; leaving sets it back to `AUTO`.
 
+Topcase takes focus back for a while to see what was copied, over a whole-screen list (only a window with focus gets Android's
+"back") and after it was away. Setting the flag again isn't enough to return it: the phone stays the display in use until something
+touches the monitor. `returnFocus` makes a touch there that clicks nothing, and keys typed meanwhile wait for it.
+
 ### Real key events
 
 ESC, TAB, arrows and CTRL/ALT combos can't be expressed as text edits. They go through the accessibility

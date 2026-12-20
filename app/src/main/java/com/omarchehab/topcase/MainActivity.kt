@@ -169,10 +169,10 @@ class MainActivity : Activity() {
         dictation.cancel()
         disarm()
         endTold.run(); endOffer.run() // or they would still be there on return
-        lent = false
+        lent = (lent || yieldingFocus) && !draftInUse // on return, the keys are still for the monitor
         yieldFocus(false)
         applyKeyboardPolicy()
-        closeMenu()
+        closeMenu(); dockPanel.menu.close()
         fan.stop()
         morph.finish()
         endAgain.run()
@@ -200,6 +200,8 @@ class MainActivity : Activity() {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (root.padInView) hide(WindowInsets.Type.navigationBars()) else show(WindowInsets.Type.navigationBars())
         }
+        // Only a window that can have input focus gets a "back".
+        if (!root.padInView) borrowFocus() else if (!selecting) giveBack()
         guardTop()
     }
 
@@ -224,7 +226,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { service?.takeCopied(); if (!selecting) giveBack() }
+        if (hasFocus) { service?.takeCopied(); if (!selecting && root.padInView) giveBack() }
         // A recent desktop touch tells this apart from losing focus to the notification shade.
         if (!hasFocus && resumed && service?.touchedDesktopWithin(FOCUS_MOVE_MS) == true) yieldFocus(true)
     }
@@ -232,7 +234,6 @@ class MainActivity : Activity() {
     // Android lets only the app with input focus see what was copied. So as the clipboard opens, Topcase borrows it from
     // the monitor, looks, and gives it back.
     private var lent = false
-    private var gaveBackMs = 0L
     private var selecting = false // a finger is at work on a search, and Android's handles and toolbar need the focus to stay
 
     private fun borrowFocus() {
@@ -246,7 +247,21 @@ class MainActivity : Activity() {
         lent = false
         if (state?.monitor == null) return
         yieldFocus(true)
-        gaveBackMs = SystemClock.uptimeMillis()
+        returnFocus()
+    }
+
+    private var returning = false
+    private val held = ArrayList<Key>() // typed while the monitor gets input focus back
+
+    private fun returnFocus() {
+        val svc = service ?: return
+        if (returning || svc.draft.inUse) return
+        returning = true
+        svc.returnFocus {
+            returning = false
+            val keys = held.toList(); held.clear()
+            if (resumed) { keys.forEach(::type); if (keys.isNotEmpty()) autoShift() }
+        }
     }
 
     private fun yieldFocus(yield: Boolean) {
@@ -323,7 +338,7 @@ class MainActivity : Activity() {
         val typed = keyboardPanel.visibility == View.VISIBLE
         val opens = f.isOpen && finder == null
         morph.finish()
-        if (f === clipList) { if (f.isOpen) { service?.watchClips { clipList.fill() }; borrowFocus() } else service?.watchClips(null) }
+        if (f === clipList) { if (f.isOpen) { service?.watchClips(clipList::renew); borrowFocus() } else service?.watchClips(null) }
         if (finder !== f || !f.isOpen) selecting = false
         if (!f.isOpen) giveBack()
         dockPanel.menu.close()
@@ -340,6 +355,8 @@ class MainActivity : Activity() {
         if (f.isOpen) coverFinder(f)
         if (panel == Panel.DOCK && (opens || !f.isOpen && typed)) morph.turn(opens, root.fingerX, root.fingerY)
         if (!f.isOpen && panel == Panel.KEYBOARD) offerDraft() else refreshDraft()
+        val onKeys = screen.keys && root.fingerY >= keyboardPanel.top && !keyboardPanel.inGap(root.fingerX)
+        if (!f.isOpen && was === f && !onKeys) linger {} // a second tap isn't for what was behind it
     }
 
     /** Its rows stay above the panel or, with the keys in halves, between them all the way down. */
@@ -367,7 +384,7 @@ class MainActivity : Activity() {
                 svc.isSpeaking = { dictation.active }
                 svc.onSpoken = { dictation.stop() }
                 svc.onDraft = { refreshDraft() }
-                svc.onFieldChange = { word = null; shift.used(); autoShift() }
+                svc.onFieldChange = { word = null; shift.used(); autoShift(); refreshDraft() }
                 refreshDraft()
                 applyReader()
                 applyKeyboardPolicy()
@@ -382,9 +399,9 @@ class MainActivity : Activity() {
         }
         if (svc == null) {
             state = null
-            refreshStatus()
+            refreshDraft()
         }
-        if (yieldingFocus && (svc == null || svc.phoneSystemUiFocused())) yieldFocus(false)
+        if (yieldingFocus && (svc == null || svc.phoneSystemUiFocused())) { lent = svc != null && !draftInUse; yieldFocus(false) }
         handler.postDelayed(pollRunnable, POLL_MS)
     }
 
@@ -453,6 +470,7 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             else -> {
+                finder?.type() // what is said goes where the keys do
                 dictation.start()
             }
         }
@@ -473,7 +491,7 @@ class MainActivity : Activity() {
 
     private fun say(icon: Int, text: String) {
         told = Hint(icon, text)
-        refreshStatus()
+        refreshTold()
         handler.removeCallbacks(endTold)
         handler.postDelayed(endTold, TOLD_MS)
     }
@@ -481,7 +499,12 @@ class MainActivity : Activity() {
     private fun refuse() { root.performHapticFeedback(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING) }
 
     private var told: Hint? = null
-    private val endTold = Runnable { told = null; refreshStatus() }
+    private val endTold = Runnable { told = null; refreshTold() }
+
+    private fun refreshTold() {
+        refreshStatus()
+        for (f in finders()) f.told = told?.text
+    }
 
     // ---- the draft ----
 
@@ -562,6 +585,7 @@ class MainActivity : Activity() {
             if (key !is Key.Press || !key.repeat) openAccessibilitySettings()
             return
         }
+        if (returning && !svc.draft.inUse) { held += key; return }
         val act = svc.actFor(key)
         val done = act != KeyAct.DRAFT && svc.act(act, key)
         when {
@@ -625,7 +649,13 @@ class MainActivity : Activity() {
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
         if (!repeat) toFinder = typedIn != null && armed.isEmpty()
-        if (toFinder) { typedIn?.press(keyCode, repeat); return }
+        if (toFinder) {
+            val was = finder
+            typedIn?.press(keyCode, repeat)
+            // Pasted, and once more to send it: by then the Dock may be back where the key was.
+            if (keyCode == AndroidKey.ENTER && was === clipList && finder == null && !screen.keys) linger(::enterAgain)
+            return
+        }
         if (!repeat) {
             heldModifiers = takeModifiers()
             if (if (keyCode == AndroidKey.ENTER) shift.touched else shift.chosen && keyCode != AndroidKey.DEL) {
@@ -645,6 +675,8 @@ class MainActivity : Activity() {
         if (!repeat && (keyCode == AndroidKey.DEL || draftInUse)) autoShift()
         if (keyCode == AndroidKey.ENTER) handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) // sending empties the field
     }
+
+    private fun enterAgain() { linger(::enterAgain); type(Key.Press(AndroidKey.ENTER, emptySet())) }
 
     /** CTRL and ALT apply to one key, then switch off. */
     private fun takeModifiers(): Set<Modifier> = armed.toSet().also { armed.clear(); refreshModifiers() }
@@ -692,16 +724,14 @@ class MainActivity : Activity() {
     private fun holdClip(clip: String, tile: View) {
         val at = IntArray(2).also(tile::getLocationInWindow); val origin = IntArray(2).also(root::getLocationInWindow)
         tile.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
-        val remove = DockMenu.Item(R.drawable.ic_delete, "Delete") { service?.clips?.remove(clip) }
+        val remove = DockMenu.Item(R.drawable.ic_delete, "Delete") { clipList.lose { service?.delete(clip) } }
         dockPanel.menu.open(clip.trim().take(60).replace('\n', ' '), listOf(remove), at[0] - origin[0] + tile.width / 2f, (at[1] - origin[1]).toFloat(), (at[1] - origin[1] + tile.height).toFloat())
     }
 
     private fun paste(clip: String) {
         clipList.close()
-        // The field has only just got the keys back if the clipboard was open for a moment.
-        val wait = gaveBackMs + CONNECT_MS - SystemClock.uptimeMillis()
-        val put = { type(Key.Text(clip)); autoShift() }
-        if (wait > 0) handler.postDelayed(put, wait) else put()
+        returnFocus()
+        type(Key.Text(clip)); autoShift()
         service?.clips?.add(clip) // used last, so first
     }
 
@@ -980,7 +1010,7 @@ class MainActivity : Activity() {
         keyPreview = makeKeyPreview()
         root.addView(keyPreview)
 
-        again = View(this).apply { visibility = View.GONE; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; setOnClickListener { switchAt(this, panel.other) } }
+        again = View(this).apply { visibility = View.GONE; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; setOnClickListener { onAgain() } }
         root.addView(again)
 
         menu = buildMenu()
@@ -1055,7 +1085,7 @@ class MainActivity : Activity() {
     private fun kind(f: Finder) = if (f === clipList) Find.CLIPS else Find.APPS
 
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
-    private fun fanButtons() = rowButtons(panel.other)
+    private fun fanButtons() = rowButtons(if (screen.keys) Panel.DOCK else Panel.KEYBOARD)
 
     /** The four, wherever they show: on the Dock, on the keyboard, over a list and around a finger. Only the switch depends on where. */
     private fun rowButtons(next: Panel) = screen.row(listening, next).map { b ->
@@ -1111,6 +1141,20 @@ class MainActivity : Activity() {
             again.layoutParams = FrameLayout.LayoutParams(pressed.width, pressed.height).apply { leftMargin = at[0] - origin[0]; topMargin = at[1] - origin[1] }
         }
         (again.layoutParams as FrameLayout.LayoutParams).let { change(to, it.leftMargin + it.width / 2f, it.topMargin + it.height / 2f) }
+        stay { switchAt(again, panel.other) }
+    }
+
+    private var onAgain = {}
+
+    /** Where the finger was, a tap does [then] for a moment, and not what has come there meanwhile. */
+    private fun linger(then: () -> Unit) {
+        val size = dp(LINGER_DP)
+        again.layoutParams = FrameLayout.LayoutParams(size, size).apply { leftMargin = (root.fingerX - size / 2).toInt(); topMargin = (root.fingerY - size / 2).toInt() }
+        stay(then)
+    }
+
+    private fun stay(then: () -> Unit) {
+        onAgain = then
         again.visibility = View.VISIBLE
         handler.removeCallbacks(endAgain)
         handler.postDelayed(endAgain, AGAIN_MS)
@@ -1283,7 +1327,7 @@ class MainActivity : Activity() {
         const val KEYS_DP = 5f * KEY_DP + 2 * SMALL_KEY_DP + 7 * KEY_GAP_DP + TOOLBAR_DP
         const val PANEL_DP = KEYS_DP + 20
         const val AGAIN_MS = 350L // a second press comes sooner; later ones are for the key that is there now
-        const val CONNECT_MS = 400L
+        const val LINGER_DP = 56
         const val DRAFT_GAP_DP = 14 // inside the plate
         const val PLATE_INSET_DP = 8
         const val PLATE_LEAST_DP = 48

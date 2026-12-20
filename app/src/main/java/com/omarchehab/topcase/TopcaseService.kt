@@ -275,6 +275,19 @@ class TopcaseService : AccessibilityService() {
         look()
     }
 
+    /**
+     * Brings input focus back to the monitor after Topcase had it, and runs [then] once a field there can take text
+     * again, or once there clearly is none.
+     */
+    fun returnFocus(then: () -> Unit) {
+        if (!hasMonitor || SystemClock.uptimeMillis() - openedMs < RETURN_MS) return then() // an app just opened has it
+        main.postDelayed({
+            val until = SystemClock.uptimeMillis() + if (inputConnection() == null && monitorKeys.reach()) RETURN_MS else EDITOR_MS
+            fun look() { if (inputConnection() != null || SystemClock.uptimeMillis() >= until) then() else main.postDelayed(::look, CALM_LOOK_MS) }
+            look()
+        }, FOCUS_MS)
+    }
+
     // An app takes a moment to come to the front. A window button pressed in that moment is for it.
     private var opened: String? = null
     private var openedMs = 0L
@@ -580,7 +593,7 @@ class TopcaseService : AccessibilityService() {
 
     private fun deliverSoon() {
         stopDelivery()
-        if (draft.isEmpty) return
+        if (draft.isEmpty || watching) return // with the clipboard open, the click is for a clip, and the draft out of sight
         deliveryTries = 0
         delivering = true
         main.postDelayed(delivery, DELIVERY_RETRY_MS)
@@ -1012,8 +1025,14 @@ class TopcaseService : AccessibilityService() {
         if (about.extras?.getBoolean(SENSITIVE) == true) return
         val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: return
         val copy = text to about.timestamp // the same words copied again are the latest again
+        if (text == deleted?.first && about.timestamp <= deleted!!.second) return
         if (copy != taken) { taken = copy; clips.add(text) }
     }
+
+    private var deleted: Pair<String, Long>? = null
+
+    /** Android may hold it still, and it shouldn't come back from there. */
+    fun delete(clip: String) { deleted = clip to System.currentTimeMillis(); clips.remove(clip) }
 
     /** The last text copied. Android tells only while Topcase has input focus; otherwise, the last through Topcase. */
     fun copied(): String? =
@@ -1100,6 +1119,7 @@ class TopcaseService : AccessibilityService() {
             overlay.moveTo(p.x, p.y)
         } else {
             overlay.detach()
+            lastClick = null
             openApps.clear()
             onOpenApps?.invoke()
         }
@@ -1131,6 +1151,9 @@ class TopcaseService : AccessibilityService() {
         private const val SENSITIVE = "android.content.extra.IS_SENSITIVE" // has a name from Android 13 on
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
+        const val FOCUS_MS = 120L // until Android has settled who has it
+        const val EDITOR_MS = 300L
+        const val RETURN_MS = 700L // with the touch that it takes
         const val CALM_MS = 250L // a tap sent to the monitor is over by then
         const val CALM_WAIT_MS = 3000L
         const val CALM_LOOK_MS = 60L

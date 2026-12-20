@@ -47,6 +47,8 @@ class Fan(
     private var downX = 0f
     private var downY = 0f
     private var openedMs = 0L
+    private var tappedMs = 0L
+    private var again = false // a second tap on a button that is gone
     private var shown = emptyMap<View, Button>()
     private var pressed: View? = null
     private val held = ArrayList<PadFrame>() // of a touch on a button, until it is a tap or not
@@ -61,6 +63,8 @@ class Fan(
     fun onFrame(f: PadFrame, pass: (PadFrame) -> Unit) {
         touch.onFrame(f)
         val lone = f.pointerCount == 1
+        if (f.phase == PadPhase.DOWN && lone) again = f.timeMs - tappedMs < AGAIN_MS && hypot(f.x - downX, f.y - downY) <= SIZE_DP * density
+        if (again) return
         if (f.phase == PadPhase.DOWN && lone) {
             removeCallbacks(lifted); removeCallbacks(unused)
             downX = f.x; downY = f.y
@@ -80,6 +84,7 @@ class Fan(
             if (still && button != null && !f.cancelled) {
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
                 log("fan-tap")
+                tappedMs = f.timeMs
                 button.run()
             } else touch.forEach(pass)
             return
@@ -139,6 +144,7 @@ class Fan(
         const val WAIT_MS = 400L
         /** Nobody aims at something sooner than this after it appears. */
         const val SEEN_MS = 200L
+        const val AGAIN_MS = 350L // a second tap comes sooner
         const val UNUSED_MS = 4000L
         private const val SLOP_DP = 8
         private const val SIZE_DP = 52

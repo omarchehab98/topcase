@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.32
+Back from a phone call? Your keys still go to the monitor. The clipboard hands them back too, so pasting into a terminal lands in the terminal. Enter twice pastes and sends, tapping twice opens once, and deleting a clip keeps your place. If something can't be done, the search field tells you why. 🔑
+
 ## 1.31
 Three's company again. Put an app in the middle and one on each side, and they all stay. Start scrolling while a window is still on its way? It waits for your finger, then finishes the job. And quitting an app no longer leaves the window buttons daydreaming. 🪟
 

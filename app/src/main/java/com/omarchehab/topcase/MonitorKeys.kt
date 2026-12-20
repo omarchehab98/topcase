@@ -87,6 +87,14 @@ class MonitorKeys(
         }, TOUCH_MS)
     }
 
+    /** Brings input focus back to the monitor. Returns whether that takes a moment. */
+    fun reach(): Boolean {
+        val d = desk() ?: return false
+        if (windows(d).any { it.isFocused }) return false
+        focused(d) {}
+        return true
+    }
+
     private fun clickFocused(d: Desk): Boolean {
         val n = focusedNode(d)?.takeIf { it.isClickable } ?: return false
         if (!n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return false

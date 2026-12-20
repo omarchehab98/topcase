@@ -14,8 +14,8 @@ class SearchField(context: Context, name: String, onTap: () -> Unit, onClear: ()
     }
 
     /** [typing]: the keys type here. [found]: something matches. */
-    fun show(query: TextEdit, typing: Boolean, found: Boolean, listening: Boolean) {
-        waits(listening)
+    fun show(query: TextEdit, typing: Boolean, found: Boolean, listening: Boolean, told: String?) {
+        waits(listening, told)
         field.setTextColor(if (found) Look.TEXT else Look.MUTED)
         clearable = query.text.isNotEmpty()
         write(query, typing)

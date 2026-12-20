@@ -267,6 +267,43 @@ class UiCheck {
         joins = false; desk.clear(); kept.clear(); open.clear(); open("chat"); go("LEFT"); go("LEFT"); open("code")
         repeat(2) { go("RIGHT") }; go("RIGHT"); at("code", 1707, 2560)
     }
+    /** Whoever had the keys gets them back, and a second tap isn't for what was behind the first. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun keysGoBack() {
+        sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600); repeat(8) { Thread.sleep(40); idle(40) }
+        fun call(m: String, vararg v: Any) = MainActivity::class.java.declaredMethods.first { it.name == m && it.parameterCount == v.size }.apply { isAccessible = true }.invoke(a, *v)
+        fun find(d: String) = all(root).first { it.isShown && (it.contentDescription == d || (it as? Button)?.text?.toString().equals(d, true)) }
+        fun press(d: String) { find(d).performClick(); idle(50) }
+        fun mid(v: View): Pair<Float, Float> { val p = IntArray(2).also(v::getLocationInWindow); return p[0] + v.width / 2f to p[1] + v.height / 2f }
+        fun tap(p: Pair<Float, Float>) { val t = android.os.SystemClock.uptimeMillis(); for (act in 0..1) root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, p.first, p.second, 0)); idle(60) }
+        fun takes() = a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
+        val monitor = TopcaseService.State(com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1440, false)); call("renderState", monitor)
+        // after a call, or a look at something else on the phone
+        call("yieldFocus", true); call("onPause"); assertTrue(takes()); call("onResume"); call("renderState", monitor); a.onWindowFocusChanged(true); assertFalse(takes())
+        // a list over the whole trackpad can be left with Android's back gesture, which only a window with the keys gets
+        all(root).filterIsInstance<DockPanel>().single().appList.open(); idle(400); assertFalse(root.padInView); assertTrue(takes()); a.onWindowFocusChanged(true); assertTrue(takes()); press("Back"); idle(400); assertFalse(takes())
+        // why not stands where the name does
+        for (i in 1..6) svc.clips.add("clip $i")
+        val list = all(root).filterIsInstance<ClipList>().single(); press("Clipboard"); idle(700)
+        val words = all(list).filterIsInstance<EditText>().single(); press("Control"); press("C"); assertEquals("Nothing selected", words.hint.toString()); shot(root, "told-in-field"); idle(4100); assertEquals("Clipboard", words.hint.toString())
+        // the fan offers what the row does
+        val fan = all(root).filterIsInstance<Fan>().single(); val offered = Fan::class.java.getDeclaredField("buttons").apply { isAccessible = true }.get(fan) as () -> List<Fan.Button>
+        assertEquals(listOf("Clipboard", "Reader", "Dock", "Dictate"), offered().map { it.label })
+        // one deleted after the other
+        fun number() = all(list).filterIsInstance<TextView>().first { it.isShown && " / " in it.text }.text.toString()
+        press("↓"); press("↓"); assertEquals("3 / 6", number()); list.lose { svc.delete("clip 4") }; assertEquals("3 / 5", number()); assertFalse("clip 4" in svc.clips.items)
+        // one that comes while a finger is on the row doesn't lose the tap
+        press("↑"); press("↑"); val row = mid(all(list).first { it.isShown && it is TextView && it.text.toString() == "clip 6" }); val t = android.os.SystemClock.uptimeMillis()
+        root.dispatchTouchEvent(MotionEvent.obtain(t, t, 0, row.first, row.second, 0)); svc.clips.add("clip 7"); root.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, 1, row.first, row.second, 0)); idle(60)
+        assertEquals("clip 6", svc.draft.text); assertFalse(list.isOpen)
+        // the same tap again is for nothing
+        var frames = 0; val pad = root.pad as TrackpadView; val real = pad.onPadFrame; pad.onPadFrame = { frames++; real?.invoke(it) }
+        tap(row); assertEquals(0, frames); idle(400); tap(row); assertEquals(2, frames); svc.clearDraft()
+        // Enter pastes, and Enter again is Enter, though the Dock is back
+        press("Clipboard"); idle(700); val enter = mid(find("Enter")); tap(enter); assertEquals("clip 6", svc.draft.text); tap(enter); assertEquals("clip 6\n", svc.draft.text); svc.clearDraft()
+    }
     /** A search is a text field like any other: Control with A, C, X, V and Z, a caret to move, and a finger to select with. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun searchesAreTextFields() {
         sixApps(); val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

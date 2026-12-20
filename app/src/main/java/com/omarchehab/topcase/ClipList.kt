@@ -8,6 +8,7 @@ import android.text.SpannableString
 import android.text.TextUtils
 import android.text.style.BackgroundColorSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -30,6 +31,33 @@ class ClipList(
     private var found = emptyList<String>()
 
     override val strips get() = true
+
+    private var touched = false
+    private var due = false
+
+    /** A row being touched stays, or the touch would be lost. */
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) touched = true
+        val took = super.dispatchTouchEvent(e)
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+            touched = false
+            if (due) post(::renew) // a click comes after this
+        }
+        return took
+    }
+
+    /** The clips have changed. */
+    fun renew() {
+        due = touched
+        if (!due && isOpen) fill()
+    }
+
+    /** [delete]s one and stays where it was, so several can go one after the other. */
+    fun lose(delete: () -> Unit) {
+        val at = lit
+        delete()
+        fill(at)
+    }
 
     override fun take(at: Int) { found.getOrNull(at)?.let(onPaste) }
 

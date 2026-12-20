@@ -57,11 +57,16 @@ abstract class Finder(
     var listening = false
         set(value) { field = value; refreshField() }
 
+    /** Why something didn't happen. The line that says so elsewhere is covered, so it stands where the name does. */
+    var told: String? = null
+        set(value) { field = value; refreshField() }
+
     private var said: String? = null // what was there before the words being said now
 
     /** Everything there is to take, in order, as [show] left it. */
     protected val items = mutableListOf<View>()
-    private var lit = -1
+    protected var lit = -1
+        private set
 
     init {
         orientation = VERTICAL
@@ -121,7 +126,8 @@ abstract class Finder(
         onChange(this)
     }
 
-    private fun type() {
+    /** Brings the keys up to type here. */
+    fun type() {
         if (typing) return
         typing = true
         onChange(this)
@@ -254,18 +260,19 @@ abstract class Finder(
         if (before && !some && q.isNotBlank()) performHapticFeedback(HapticFeedbackConstants.REJECT, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
     }
 
-    fun fill() {
+    /** Shows what there is now, with number [at] lit. */
+    fun fill(at: Int = 0) {
         compact = strips
         some = show(query.trim())
         if (compact && !single && !fits()) { compact = false; show(query.trim()) }
         shape()
-        light(if (offers || query.isNotBlank()) 0 else -1)
+        light(if (offers || query.isNotBlank()) at.coerceIn(0, maxOf(0, items.size - 1)) else -1)
         nothing.text = if (query.isBlank()) none else "Nothing like it"
         nothing.visibility = if (some) GONE else VISIBLE
         refreshField()
     }
 
-    private fun refreshField() = field.show(edit, typing, some, listening && typing)
+    private fun refreshField() = field.show(edit, typing, some, listening && typing, told)
 
     protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
