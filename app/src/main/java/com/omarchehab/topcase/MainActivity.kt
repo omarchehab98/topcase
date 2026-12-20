@@ -190,7 +190,8 @@ class MainActivity : Activity() {
         wiredService?.onOpenApps = null
         wiredService?.onManualInput = null
         wiredService?.isSpeaking = null
-        wiredService?.onSpoken = null
+        wiredService?.isListening = null
+            wiredService?.onSplit = null
         wiredService?.onDraft = null
         wiredService?.onFieldChange = null
         wiredService = null
@@ -387,14 +388,16 @@ class MainActivity : Activity() {
             wiredService?.onOpenApps = null
             wiredService?.onManualInput = null
             wiredService?.isSpeaking = null
-            wiredService?.onSpoken = null
+            wiredService?.isListening = null
+            wiredService?.onSplit = null
             wiredService?.onDraft = null
             wiredService?.onFieldChange = null
             wiredService = svc
             if (svc != null) {
                 svc.onManualInput = { dictation.cancel() }
                 svc.isSpeaking = { dictation.active }
-                svc.onSpoken = { dictation.stop() }
+                svc.isListening = { dictation.listening }
+                svc.onSplit = { dictation.split() }
                 svc.onDraft = { refreshDraft() }
                 svc.onFieldChange = { word = null; shift.used(); autoShift(); refreshDraft() }
                 refreshDraft()

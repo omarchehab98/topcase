@@ -57,6 +57,7 @@ Check this first for anything new that covers it.
 - On a web page Enter is the key itself: with a list of names open, it takes the lit one. *To confirm on a phone.*
 
 **Edit a page.** Put a sentence into a document full of mentions and lists.
+- Speaking goes on through a click. What was said stays, and the rest goes to the field now clicked, or over what is now selected.
 - Dictation writes at the caret and leaves the rest of the page alone. *To confirm on a phone.*
 
 **Speak a long prompt.** Stop to think, go on, read it over.

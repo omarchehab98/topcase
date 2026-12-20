@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.37
+Dictation got manners. Music and videos pause while you talk and pick up where they left off. Click somewhere else mid-sentence and the rest of your words follow you there. And if another app has the microphone, Topcase now says so instead of nodding along. 🎙️
+
 ## 1.36
 Tidying day. Reader mode moved into the menu, where it stays on until you say stop. Hold a recent app on the Dock and "Remove" shows it the door. And three fingers on the trackpad no longer scroll. They're resting up for something. 🤫
 

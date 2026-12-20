@@ -391,6 +391,20 @@ class UiCheck {
         // or after a moment without them
         mic("Dictate"); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
         assertTrue(all(root).any { it.isShown && it.contentDescription == "Dictate" })
+        // what plays is asked to pause while it listens, and no longer
+        val audio = Shadows.shadowOf(a.getSystemService(android.media.AudioManager::class.java)); fun asked() = audio.lastAudioFocusRequest?.audioFocusRequest
+        fun given() = audio.lastAbandonedAudioFocusRequest
+        svc.clearDraft(); mic("Dictate"); assertEquals(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, asked()!!.focusGain)
+        // silence, as while looking for a field, doesn't end it, and neither does a click: what was said stays, the rest comes after
+        hear("buy milk"); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_NO_MATCH); idle(200); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200)
+        assertTrue(all(root).any { it.isShown && it.contentDescription == "Stop dictation" }); hear("and call"); svc.onSplit!!.invoke(); assertTrue(svc.isListening!!.invoke())
+        val before = svc.draft.text; svc.changeDraft(com.omarchehab.topcase.core.TextEdit("")); hear("and call Sam"); assertEquals("buy milk and call", before); assertEquals("Sam", svc.draft.text); heard("and call Sam today"); assertEquals("Sam today", svc.draft.text)
+        hear("at noon"); assertEquals("Sam today at noon", svc.draft.text)
+        // nobody there for long
+        idle(61_000); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200); assertTrue(all(root).any { it.isShown && it.contentDescription == "Dictate" }); assertTrue(asked() === given()); assertEquals("Sam today at noon", svc.draft.text)
+        // just after a click, words wait for the field
+        mic("Dictate"); TopcaseService::class.java.getDeclaredMethod("holdWords", Long::class.java).apply { isAccessible = true }.invoke(svc, 400L); svc.clearDraft()
+        hear("one"); hear("one two"); svc.onSplit!!.invoke(); hear("one two three"); assertEquals("", svc.draft.text); idle(500); assertEquals("one two three", svc.draft.text)
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)

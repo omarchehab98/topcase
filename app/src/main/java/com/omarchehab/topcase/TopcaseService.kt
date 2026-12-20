@@ -84,14 +84,17 @@ class TopcaseService : AccessibilityService() {
     private lateinit var displayManager: DisplayManager
     private val main = Handler(Looper.getMainLooper())
 
-    /** Called when the user clicks or types, either of which ends a dictation in progress. */
+    /** Called when the user types, which ends a dictation in progress. */
     var onManualInput: (() -> Unit)? = null
 
     /** Words may still come in. */
     var isSpeaking: (() -> Boolean)? = null
 
-    /** That was all to be said; the last words are still wanted. */
-    var onSpoken: (() -> Unit)? = null
+    /** More is being said. */
+    var isListening: (() -> Boolean)? = null
+
+    /** What is said from here on goes somewhere else than what was said. */
+    var onSplit: (() -> Unit)? = null
 
     /** Called once a click on the monitor has had time to focus a field. */
     var onFieldChange: (() -> Unit)? = null
@@ -223,10 +226,16 @@ class TopcaseService : AccessibilityService() {
             if (action !is GestureAction.Move) lastDesktopTouchMs = SystemClock.uptimeMillis()
             val clicks = action == GestureAction.LeftClick && !pipeline.caught
             val says = clicks && writesDraft && isSpeaking?.invoke() == true
+            val listens = isListening?.invoke() == true
             if (clicks || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
+            // Somebody who clicks while speaking goes on speaking, into what is now clicked or over what is now selected.
+            if (listens) when {
+                clicks || action == GestureAction.RightClick || action == GestureAction.DragEnd -> { onSplit?.invoke(); holdWords(FIELD_MS) }
+                action == GestureAction.DragStart -> { onSplit?.invoke(); holdWords(DRAG_MS) }
+            }
             if (clicks) {
-                // Spoken to the draft, all of it goes to the field now clicked. If nothing was said yet, it will be there.
-                if (!says) manualInput() else if (!draft.isEmpty) { onSpoken?.invoke(); hearUntilMs = SystemClock.uptimeMillis() + HEAR_MS }
+                // Spoken to the draft, all of it goes to the field now clicked, with the last words that are still to come.
+                if (!listens) { if (!says) manualInput() else hearUntilMs = SystemClock.uptimeMillis() + HEAR_MS }
                 followFocus = false
                 lastClick = pointer.positionFor(displayId)
                 clickedMs = SystemClock.uptimeMillis()
@@ -410,7 +419,7 @@ class TopcaseService : AccessibilityService() {
 
     /** Windows are moving, so the last click no longer says where to type. The focus does. */
     private fun leaveClickedField() {
-        manualInput()
+        splitOrEnd()
         leaveDraft()
         dropProof()
         lastDesktopTouchMs = SystemClock.uptimeMillis()
@@ -481,8 +490,28 @@ class TopcaseService : AccessibilityService() {
         edit = TextEdit(text, if (n.isFocused && n.textSelectionEnd in 0..text.length) n.textSelectionEnd else text.length)
     }
 
+    // What is said just after a click waits until the field clicked is there to take it.
+    private val heldWords = ArrayList<Pair<String, Boolean>>()
+    private var holdUntilMs = 0L
+    private val releaseWords = Runnable {
+        holdUntilMs = 0
+        heldWords.toList().also { heldWords.clear() }.forEach { (words, final) -> dictate(words, final) }
+    }
+
+    private fun holdWords(ms: Long) {
+        main.removeCallbacks(releaseWords)
+        holdUntilMs = SystemClock.uptimeMillis() + ms
+        main.postDelayed(releaseWords, ms + 1) // after the field has been settled on
+    }
+
     /** Write the recognizer's current guess for this utterance, replacing its previous guess. */
     fun dictate(words: String, final: Boolean) {
+        if (SystemClock.uptimeMillis() < holdUntilMs) {
+            if (words.isBlank() && !final) return
+            if (words.isNotBlank() && heldWords.lastOrNull()?.second == false) heldWords.removeAt(heldWords.size - 1)
+            heldWords += words to final
+            return
+        }
         if (words.isNotBlank()) {
             dropProof()
             val n = targetField()
@@ -618,7 +647,7 @@ class TopcaseService : AccessibilityService() {
         }
         // Insert at the caret the click placed; an unfocused field has none, so that appends.
         if (n != null) { if (n.isFocused) stale = true else syncBuffer() }
-        manualInput()
+        splitOrEnd()
         if (deliver(n)) clearDraft() else stopDelivery()
     }
 
@@ -635,7 +664,11 @@ class TopcaseService : AccessibilityService() {
         return write(n, edit.insert(draft.between(edit.text.take(edit.start), edit.text.drop(edit.end))))
     }
 
+    /** What was said is done with. What is still being said goes to what comes now. */
+    private fun splitOrEnd() { if (isListening?.invoke() == true) onSplit?.invoke() else manualInput() }
+
     private fun manualInput() {
+        main.removeCallbacks(releaseWords); heldWords.clear(); holdUntilMs = 0
         span = null
         spoken = null
         draft.endUtterance()
@@ -1214,6 +1247,7 @@ class TopcaseService : AccessibilityService() {
         private const val DELIVERY_TRIES = 10
         private const val MAX_NODES = 3000
         private const val CONNECT_MS = 250L
+        private const val DRAG_MS = 10_000L // or until it ends
         private const val FIELD_MS = 400L
         private const val LOOK_MS = 200L
         private const val OPENS_MS = 3000L
