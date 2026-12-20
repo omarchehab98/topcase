@@ -82,8 +82,9 @@ class KeySurface(
         return KeyPicker.pick(keys.map(::spot), x, y, AIM_UP_DP * density, MAX_GAP_DP * density, previous)?.let { keys[it] }
     }
 
+    /** Only what is shown: a hidden row keeps its old place, on top of the keys that moved there. */
     private fun collect(g: ViewGroup, out: MutableList<KeyButton>) {
-        for (i in 0 until g.childCount) when (val v = g.getChildAt(i)) {
+        for (v in (0 until g.childCount).map(g::getChildAt).filter { it.visibility == VISIBLE }) when (v) {
             is KeyButton -> if (v.width > 0) out += v
             is ViewGroup -> collect(v, out)
         }

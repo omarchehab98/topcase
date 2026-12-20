@@ -237,9 +237,9 @@ class MainActivity : Activity() {
     private fun onSearchTyping(on: Boolean) {
         if (clipboardOpen) showClipboard(false)
         for (v in monitorKeys) v.visibility = if (on) View.GONE else View.VISIBLE
-        page = LETTERS; shift.reset(); lastLetter = null
+        shift.reset(); lastLetter = null
         armed.clear(); refreshModifiers()
-        populateRows()
+        if (page == LETTERS) refreshShift() else { page = LETTERS; populateRows() }
         keyboardPanel.visibility = if (on || panel == Panel.KEYBOARD) View.VISIBLE else View.GONE
         // Keeps its place, so an icon held in the list can be dropped on it at once.
         dockPanel.visibility = if (panel != Panel.DOCK) View.GONE else if (on) View.INVISIBLE else View.VISIBLE

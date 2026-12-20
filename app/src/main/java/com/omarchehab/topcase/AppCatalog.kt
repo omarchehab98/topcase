@@ -3,6 +3,10 @@ package com.omarchehab.topcase
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
@@ -14,9 +18,18 @@ import kotlin.concurrent.thread
 /** The phone's apps, as its launcher would list them. */
 class AppCatalog(private val context: Context) {
 
-    class App(val id: String, val label: String, private val loaded: Drawable) {
+    /** [picture]: its icon, drawn ahead. Android's own are drawn in layers, which held up the phone for a whole list of them. */
+    class App(val id: String, val label: String, private val picture: Bitmap, private val resources: Resources) {
         /** One for each view that shows it: a drawable answers to a single view. */
-        val icon get() = loaded.constantState?.newDrawable() ?: loaded
+        val icon: Drawable get() = BitmapDrawable(resources, picture)
+    }
+
+    private fun draw(icon: Drawable): Bitmap {
+        val size = (ICON_DP * context.resources.displayMetrics.density).toInt()
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+            icon.setBounds(0, 0, size, size)
+            icon.draw(Canvas(it))
+        }
     }
 
     var apps: List<App> = emptyList()
@@ -38,7 +51,7 @@ class AppCatalog(private val context: Context) {
                     .filter { it.activityInfo.packageName != context.packageName }
                     .map { r ->
                         val id = ComponentName(r.activityInfo.packageName, r.activityInfo.name).flattenToShortString()
-                        known[id] ?: App(id, r.loadLabel(pm).toString(), r.loadIcon(pm))
+                        known[id] ?: App(id, r.loadLabel(pm).toString(), draw(r.loadIcon(pm)), context.resources)
                     }
                     .distinctBy { it.id }
                     .sortedWith { a, b -> Collator.getInstance().compare(a.label, b.label) }
@@ -59,4 +72,6 @@ class AppCatalog(private val context: Context) {
             main.post { if (apps.map { it.id } == found.map { it.id }) { texts = read; search = all } }
         }
     }
+
+    private companion object { const val ICON_DP = 60 } // a little more than they are shown at, for one that is lifted
 }

@@ -52,7 +52,7 @@ class UiCheck {
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
         val full = Rect(0, 38, 2560, 1813); var mail = Rect(504, 335, 2347, 1705); var chat: Rect? = null
-        var min = 600; var snaps = 0; var drags = 0; var whole = true
+        var min = 600; var snaps = 0; var drags = 0; var whole = true; var stuck = false
         fun show() {
             fun window(id: Int, app: String, r: Rect) = android.view.accessibility.AccessibilityWindowInfo.obtain().also {
                 val root = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = app }
@@ -72,7 +72,7 @@ class UiCheck {
         val windows = DesktopWindows(svc, { _, x1, y1, x2, y2, _, done ->
             drags++
             assertTrue("in a bottom corner", y1 > mail.bottom - 35 && y1 < mail.bottom && y1 == y2 && minOf(x1 - mail.left, mail.right - x1) in 1f..35f)
-            val by = (x2 - x1).toInt()
+            val by = if (stuck && mail != full) 0 else (x2 - x1).toInt()
             if (x1 - mail.left < 35) mail = Rect(minOf(mail.left + by, mail.right - min), 38, mail.right, 1813) else mail = Rect(mail.left, 38, maxOf(mail.right + by, mail.left + min), 1813)
             show(); done(whole)
         }) { it.run() }
@@ -85,9 +85,13 @@ class UiCheck {
         press("LEFT"); press("LEFT"); repeat(80) { idle(60) }; assertEquals(0 to 853, mail.left to mail.right)
         // an app that can't get narrower goes on to the next width, in the same press
         min = 1280; mail = Rect(504, 335, 2347, 1705); show(); assertEquals(0 to 1280, go("LEFT")); assertEquals(0 to 1706, go("LEFT")); min = 600
-        // joined to another window, it is parted first: full screen, then one drag
+        // beside another window its edge just moves, without a jump over the full screen
         go("LEFT"); chat = Rect(1280, 38, 2560, 1813); show(); snaps = 0; drags = 0
-        assertEquals(0 to 853, go("LEFT")); assertEquals(1 to 1, snaps to drags); chat = null; show()
+        assertEquals(0 to 853, go("LEFT")); chat = Rect(853, 38, 2560, 1813); show()
+        assertEquals(0 to 1706, go("LEFT")); assertEquals(0 to 2, snaps to drags)
+        // joined so that its edge doesn't give, it is parted first
+        go("LEFT"); chat = Rect(1280, 38, 2560, 1813); stuck = true; show(); snaps = 0; drags = 0
+        assertEquals(0 to 853, go("LEFT")); assertEquals(1 to 2, snaps to drags); stuck = false; chat = null; show()
         // a drag cut short ends it there
         go("CENTER"); whole = false; drags = 0; assertEquals(427 to 2560, go("CENTER")); assertEquals(1, drags); whole = true
     }
@@ -420,6 +424,11 @@ class UiCheck {
         assertTrue(has("Enter")); assertFalse(row.isShown); assertFalse(has("Escape")); assertFalse(all(root).any { it is Button && it.isShown && it.text.toString() == "Escape" }); assertFalse(has("Clipboard"))
         assertEquals(names.size, tiles().size); shot(root, "$name-search-empty")
         key("Enter"); assertNull(started.nextStartedActivity) // nothing asked for yet
+        // touched on the glass, every key types itself: the hidden rows above have no say
+        for (k in "qwertyuiopasdfghjklzxcvbnm") {
+            val b = all(root).filterIsInstance<KeyButton>().first { it.isShown && it.text.toString() == k.toString() }
+            for (part in listOf(0.2f, 0.5f, 0.8f)) { val at = mid(b).let { Pair(it.first, it.second + (part - 0.5f) * b.height) }; touch(0, at); touch(1, at); idle(20); assertTrue("$k at $part", says(k.toString())); key("Backspace"); if (!has("Enter")) { one("Search").performClick(); idle(50) } }
+        }
         type("ca"); assertEquals(setOf("Calculator", "Calendar", "Camera", "Canvas"), tiles().take(4).toSet()); assertTrue(says("ca")); shot(root, "$name-search")
         val keysTop = IntArray(2).also { (one("Enter").parent.parent as View).getLocationInWindow(it) }[1]
         val first = all(scroll).first { it.contentDescription == tiles()[0] }; assertTrue(IntArray(2).also(first::getLocationInWindow)[1] + first.height <= keysTop) // above the keys

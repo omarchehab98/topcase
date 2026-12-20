@@ -49,15 +49,19 @@ class DesktopWindows(
         fun go(windows: List<WindowPicker.Titled>, to: Width): Boolean {
             val w = windows[0].window
             val snaps = to == place.steps[0]
-            // Full screen first parts it from a window it is joined to.
-            if (snaps || tiling.isJoined(w, windows.map { it.window }, place)) {
-                if (!snap(monitor.id, monitor.width, if (snaps) place else Place.CENTER)) { end(); return false }
-                settle(w) { if (snaps) arrived(it, to) else if (tiling.same(it[0].window, w)) end() else dragEdges(it, to, 0) }
-            } else dragEdges(windows, to, 0)
+            if (!snaps) { dragEdges(windows, to, 0, tiling.isJoined(w, windows.map { it.window }, place)); return true }
+            if (!snap(monitor.id, monitor.width, place)) { end(); return false }
+            settle(w) { arrived(it, to) }
             return true
         }
 
-        private fun dragEdges(windows: List<WindowPicker.Titled>, to: Width, moved: Int) {
+        /** Full screen parts a window from the one it is joined to. A big jump to look at, so only where its edge won't give. */
+        private fun part(w: DeskWindow, to: Width) {
+            if (!snap(monitor.id, monitor.width, Place.CENTER)) return end()
+            settle(w) { if (tiling.same(it[0].window, w)) end() else dragEdges(it, to, 0, false) }
+        }
+
+        private fun dragEdges(windows: List<WindowPicker.Titled>, to: Width, moved: Int, joined: Boolean) {
             val (w, bar) = windows[0]
             val edge = tiling.edge(w, place, to, moved) ?: return arrived(windows, to)
             val inside = (bar.bottom - bar.top) / 5f // about 8dp; the corner reaches 22dp into the window
@@ -67,7 +71,8 @@ class DesktopWindows(
             drag(monitor.id, x, y, x + edge.to - at, y, EDGE_MS) { whole ->
                 if (!whole) end() else settle(w) { now ->
                     // The first edge didn't give, so the second won't either.
-                    if (tiling.same(now[0].window, w) && moved == 0) arrived(now, to) else dragEdges(now, to, moved + 1)
+                    if (!tiling.same(now[0].window, w) || moved > 0) dragEdges(now, to, moved + 1, joined)
+                    else if (joined) part(now[0].window, to) else arrived(now, to)
                 }
             }
         }

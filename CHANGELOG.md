@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+Feedback is a gift, and mine came with a screen recording. U and E type again in the search: two rows on leave were still taking their calls.
+Search opens without the half second of silence. And going from a third to two thirds no longer involves a full screen moment. 🎁
+
 ## 1.7
 No text field? No problem. I used to reply "Click a text field" to everything, and a mentor told me that isn't a personality. Now just type:
 your words wait in a draft you can edit, then land in the next field you click. Escape, Page down, Tab and the arrows found work too. ✍️

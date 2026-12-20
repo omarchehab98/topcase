@@ -42,6 +42,7 @@ class AppList(
     /** What is searched for; null while not searching. */
     private var query: String? = null
     private var found = emptyList<Pair<AppCatalog.App, Found>>()
+    private var all: List<AppCatalog.App>? = null // what the list holds, when that is every app
 
     /** The keys are up, and type here. */
     var typing = false
@@ -80,7 +81,7 @@ class AppList(
 
     fun cover(height: Int) = scroll.setPadding(dp(8), 0, dp(8), height + dp(8))
 
-    fun close() { visibility = GONE; endSearch(); list.removeAllViews() }
+    fun close() { visibility = GONE; endSearch(); list.removeAllViews(); all = null }
 
     /** Out of the search first, then out of the list. */
     fun back() { if (query == null) close() else { endSearch(); fill(); scroll.toTop() } }
@@ -147,6 +148,8 @@ class AppList(
         val byId = catalog.apps.associateBy { it.id }
         found = if (q.isBlank()) emptyList() else find(q).mapNotNull { f -> byId[f.id]?.let { it to f } }
         refreshTitle()
+        if (q.isBlank() && all === catalog.apps) return // beginning a search changes nothing yet
+        all = catalog.apps.takeIf { q.isBlank() }
         list.removeAllViews()
         val columns = if (resources.configuration.screenWidthDp > 600) 8 else 5
         val shown = if (q.isBlank()) catalog.apps.map { it to emptySet<String>() } else found.map { (app, f) -> app to f.purposes }
