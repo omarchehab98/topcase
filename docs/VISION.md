@@ -13,8 +13,9 @@ beats what would look good in a list of features.
 The first two are limits. The rest are weighed against each other.
 
 1. **The person is in charge.** Topcase acts only on what they start, and they can stop it at any moment by moving against it.
-2. **Private.** What happens on the phone stays on the phone unless the person sends it. Trust comes from being checkable: take
-   the least access, say plainly what it is for, and keep both in the open.
+2. **Private.** Nothing leaves the phone unless the person sends it. Topcase has no way to the internet, so it may use whatever
+   it can see there to help, the screen included. The line is drawn at what could get out: a log or a message holds the least
+   that serves, and says so plainly. Trust comes from being checkable, so every access and its purpose is in the open.
 3. **Intent first.** Start from what the person is trying to do, not from what a feature or its parts need. The intent outlives
    the state: when the usual way is missing, do the nearest thing that still serves it, instead of refusing or disappearing. Carry it all the way through;
    a step Topcase can take is never left to them. Offer only what can be served well; once offered, it never goes dead.
@@ -80,8 +81,11 @@ middle of a key always types that key. Only typing lives on the keys; editing si
 
 ## The pointer
 
-Precise when slow, fast when quick, and a flick goes about as far as the hand expects. It is tuned on the finger alone: it never
-reads the screen to guess what is meant, and only ever clicks where the pointer is.
+Precise when slow, fast when quick, and a flick goes about as far as the hand expects. It is tuned on the finger alone.
+
+**Where it is going,** once the basics are solid: aiming becomes shared work. The phone knows where the buttons are, so a slow
+pointer can lean toward the one it is heading for, and glide in. It only helps a movement the person is making and gives way as soon as
+they head elsewhere. Without one clear aim it does nothing, dragging gets no help, and a click lands where the pointer is, never on a guess.
 
 ## Brand
 
