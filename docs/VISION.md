@@ -61,6 +61,7 @@ a tap or stroke that comes at once is the trackpad's, as if they weren't there (
 
 **Modes.** A trackpad that behaves differently has to say so: in reader mode the line at the top reads "Reader" in place of
 "Ready". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
+The clipboard needs the pointer, so reader mode steps aside while it is open and comes back after.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
 shorten a word: "Applications", "Control".
@@ -71,7 +72,8 @@ The bottom of the phone is always one of two things: the Dock or the keyboard. B
 the clipboard and reader mode on the left, the switch between them and the microphone on the right. The buttons around a
 lifted finger are always these four, in this order. The Dock does what
 Rectangle and the Dock do on a Mac, with no more than is needed: pinned apps, the ones opened last, and places
-for the front window. It starts empty, with outlines that invite the first apps. The user arranges them by
+for the front window. It starts empty, with outlines that invite the first apps. An outline means
+nothing else: while icons load, their places stay blank. The user arranges them by
 dragging; only recent apps move by themselves. All apps open over the whole screen, with the Dock still there to drop
 onto. A search there finds an app by its name, however it is shortened or misspelled, or by what it is for. The keys come up in
 place of the Dock, the first app found is lit, and Enter opens it. What gets opened rises; what was typed is never kept.

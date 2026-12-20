@@ -187,7 +187,7 @@ class UiCheck {
         assertFalse(shown("q")); assertTrue(all(root).any{it is TextView && it.text.toString()=="See you at 7" && it.isShown})
         assertEquals(h0, (btn("Escape").parent.parent as View).height)
         all(root).first{it is TextView && it.text.toString()=="See you at 7"}.performLongClick(); idle(50); assertEquals(2, svc.clips.items.size)
-        all(root).first{it.contentDescription=="Back to keyboard"}.performClick(); idle(50); assertTrue(shown("Q")) // a letter would start a sentence
+        all(root).first{it.contentDescription=="Close clipboard"}.performClick(); idle(50); assertTrue(shown("Q")) // a letter would start a sentence
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val h = (btn("Escape").parent.parent as View).height
         btn("?123").performClick(); idle(50); shot(root, "$name-sym"); assertEquals(h, (btn("Escape").parent.parent as View).height)
@@ -291,15 +291,52 @@ class UiCheck {
         val dock = all(root).filterIsInstance<DockPanel>().single()
         val h = dock.height; val at = middle("Clipboard")
         press("Clipboard"); shot(root, "$name-dock-clips-none"); assertTrue(has("Text you copy or cut here is kept here")); assertTrue(has("Copy")); assertFalse(has("Add an application"))
-        press("Back to dock"); assertTrue(has("Add an application")); assertFalse(has("Copy"))
+        press("Close clipboard"); assertTrue(has("Add an application")); assertFalse(has("Copy"))
         val clip = "See you at seven, by the fountain"
         listOf("Flight 117, seat 14C", "https://example.com/recipes/lemon-cake?serves=8", clip).forEach(svc.clips::add)
-        press("Clipboard"); shot(root, "$name-dock-clips"); assertEquals(at, middle("Back to dock")); assertEquals(h, dock.height)
+        press("Clipboard"); shot(root, "$name-dock-clips"); assertEquals(at, middle("Close clipboard")); assertEquals(h, dock.height)
         assertTrue(named(clip).single().height >= 44 * a.resources.displayMetrics.density)
         press(clip); assertTrue(has("Add an application")); assertEquals(clip, svc.draft.text)
         press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
-        press("Clipboard"); shot(root, "$name-clips"); press("Back to keyboard"); assertTrue(has("Shift"))
+        press("Clipboard"); shot(root, "$name-clips"); press("Close clipboard"); assertTrue(has("Shift"))
+        // the clipboard needs the pointer; reader mode comes back after it, unless the person chose otherwise there
+        val fan = all(root).filterIsInstance<Fan>().single()
+        val read = MainActivity::class.java.getDeclaredMethod("pickReader", Boolean::class.java).apply { isAccessible = true }
+        fun inFan(d: String) = (MainActivity::class.java.getDeclaredMethod("fanButtons").apply { isAccessible = true }.invoke(a) as List<*>).map { it as Fan.Button }.first { it.label == d }.run()
+        // looking for a monitor, which isn't here, would end reader mode
+        (MainActivity::class.java.getDeclaredField("handler").apply { isAccessible = true }.get(a) as android.os.Handler).removeCallbacksAndMessages(null)
+        press("Reader"); assertTrue(fan.reader); press("Clipboard"); assertFalse(fan.reader); assertFalse(has("Reader") || has("Pointer")); press("Close clipboard"); assertTrue(fan.reader); assertTrue(has("Pointer"))
+        press("Clipboard"); inFan("Reader"); inFan("Pointer"); press("Close clipboard"); assertFalse(fan.reader)
+        press("Clipboard"); inFan("Reader"); press("Close clipboard"); assertTrue(fan.reader)
+        press("Clipboard"); inFan("Close clipboard"); assertTrue(fan.reader); read.invoke(a, false); press("Clipboard"); press("Close clipboard"); assertFalse(fan.reader)
+    }
+    /** Before the apps are read, the Dock keeps their places. It never looks as if nothing was on it. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockWhileReading() {
+        val app = RuntimeEnvironment.getApplication(); val pm = Shadows.shadowOf(app.packageManager)
+        fun idOf(n: String) = android.content.ComponentName("app.${n.lowercase()}", "Main")
+        fun install(n: String) {
+            val c = idOf(n)
+            pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = c.packageName; name = "Main"; nonLocalizedLabel = n; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = c.packageName } })
+            pm.addIntentFilterForActivity(c, android.content.IntentFilter("android.intent.action.MAIN").apply { addCategory("android.intent.category.LAUNCHER") })
+            pm.addActivityIcon(c, android.graphics.drawable.ColorDrawable(Color.CYAN))
+        }
+        for (names in listOf(listOf("Maps", "Music", "Notes", "Clock"), listOf("Radio"))) {
+            val pinned = names.map { idOf(it).flattenToShortString() }
+            AppCatalog::class.java.getDeclaredField("shared").apply { isAccessible = true }.set(null, null)
+            app.getSharedPreferences("MainActivity", 0).edit().putString("dock_apps", com.omarchehab.topcase.core.DockApps(pinned).save()).commit()
+            val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get() // finds no apps yet, as before they are read
+            val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0); idle(400)
+            val row = all(root).filterIsInstance<DockRow>().single()
+            fun seen(empty: Boolean) = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.contentDescription != null && it.alpha > 0.3f && (it.contentDescription == "Add an application") == empty }
+            val empty = seen(true).map { it.x }; assertEquals(if (pinned.size == 1) 2 else 0, empty.size); assertTrue(seen(false).isEmpty())
+            shot(root, "dock-reading-${pinned.size}")
+            names.forEach(::install); all(root).filterIsInstance<DockPanel>().single().refresh()
+            for (i in 1..100) { Thread.sleep(20); idle(40); if (seen(false).size == pinned.size) break }
+            idle(400); assertEquals(pinned.size, seen(false).size); assertEquals("nothing moves as they come", empty, seen(true).map { it.x })
+            shot(root, "dock-read-${pinned.size}")
+            names.forEach { pm.removeActivity(idOf(it)) }
+        }
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockClipsPortrait() = dockClips("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun dockClipsLandscape() = dockClips("landscape")

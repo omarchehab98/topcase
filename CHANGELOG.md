@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+Your Dock now comes to work prepared. Apps load ahead, and nobody pretends your pinned ones were never hired.
+The clipboard closes with an X. Reader mode steps out for the meeting and comes right back. 📋
+
 ## 1.10
 Turn the phone on its side. The Dock fits in one row, and the keyboard splits in two, one half per thumb, with trackpad in between.
 Hybrid work, finally done right. 🤸

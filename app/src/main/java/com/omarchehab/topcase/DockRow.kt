@@ -29,6 +29,7 @@ class DockRow(
     var gap: Int? = null
         private set
     private var held: String? = null
+    private var kept = 0
     var plan = DockLayout(0f, 1f, 0, 0)
         private set
 
@@ -40,10 +41,10 @@ class DockRow(
     /**
      * A null in [pinned] is an empty place, outlined unless it is the one at [gap], held open for the dragged
      * icon. A null in [recent] is also held open. [held] is the icon being dragged or landing, which appears
-     * and disappears at once since its double is over it.
+     * and disappears at once since its double is over it. The first [kept] places are never outlined.
      */
-    fun show(pinned: List<AppCatalog.App?>, recent: List<AppCatalog.App?>, gap: Int?, held: String?) {
-        this.pinned = pinned; this.recent = recent; this.gap = gap; this.held = held
+    fun show(pinned: List<AppCatalog.App?>, recent: List<AppCatalog.App?>, gap: Int?, held: String?, kept: Int) {
+        this.kept = kept; this.pinned = pinned; this.recent = recent; this.gap = gap; this.held = held
         arrange(animate = isLaidOut && width > 0)
     }
 
@@ -83,7 +84,7 @@ class DockRow(
             }
             settle(cell, x, 1f, animate)
         }
-        val empty = pinned.indices.filter { pinned[it] == null && it != gap }
+        val empty = pinned.indices.filter { pinned[it] == null && it != gap && it >= kept }
         while (outlines.size < empty.size) outlines += makeOutline()
         for ((n, cell) in outlines.withIndex()) {
             val i = empty.getOrNull(n)

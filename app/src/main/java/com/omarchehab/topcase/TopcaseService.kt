@@ -128,6 +128,7 @@ class TopcaseService : AccessibilityService() {
         displayManager.registerDisplayListener(displayListener, main)
         instance = this
         refreshDisplays()
+        AppCatalog.of(this).refresh() // ready before the Dock is
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {

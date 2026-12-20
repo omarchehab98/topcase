@@ -1,5 +1,6 @@
 package com.omarchehab.topcase
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -15,8 +16,8 @@ import com.omarchehab.topcase.core.AppText
 import java.text.Collator
 import kotlin.concurrent.thread
 
-/** The phone's apps, as its launcher would list them. */
-class AppCatalog(private val context: Context) {
+/** The phone's apps, as its launcher would list them. One for the process, so what the service read is there when Topcase opens. */
+class AppCatalog private constructor(private val context: Context) {
 
     /** [picture]: its icon, drawn ahead. Android's own are drawn in layers, which held up the phone for a whole list of them. */
     class App(val id: String, val label: String, private val picture: Bitmap, private val resources: Resources) {
@@ -35,34 +36,50 @@ class AppCatalog(private val context: Context) {
     var apps: List<App> = emptyList()
         private set
 
+    /** Those on the Dock, read ahead of [apps]. */
+    private var early = emptyMap<String, App>()
+
+    fun app(id: String): App? = byId[id] ?: early[id]
+    private var byId = emptyMap<String, App>()
+
+    /** Runs when [apps], or the first few of them, have changed. */
+    var onChanged: () -> Unit = {}
+
     /** Finds [apps]. By name at first, and by what they are for a moment later. */
     var search = AppSearch(emptyList())
         private set
     private var texts = emptyMap<String, AppText>()
 
-    /** Reads the list in the background, keeping icons it already has. [onChanged] runs if it differs. */
-    fun refresh(onChanged: () -> Unit) {
-        val known = apps.associateBy { it.id }
+    /** Reads the list in the background, keeping icons it already has. The first time, those of [first] come first. */
+    fun refresh(first: List<String> = emptyList()) {
+        val known = byId
         val knownTexts = texts
         thread(name = "topcase-apps") {
             val pm = context.packageManager
+            val main = Handler(Looper.getMainLooper())
+            val ahead = if (known.isNotEmpty()) emptyMap() else first.mapNotNull { id ->
+                runCatching {
+                    val a = pm.getActivityInfo(ComponentName.unflattenFromString(id)!!, 0)
+                    App(id, a.loadLabel(pm).toString(), draw(a.loadIcon(pm)), context.resources)
+                }.getOrNull()
+            }.associateBy { it.id }
+            if (ahead.isNotEmpty()) main.post { if (apps.isEmpty()) { early = ahead; onChanged() } }
             val found = runCatching {
                 pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .filter { it.activityInfo.packageName != context.packageName }
                     .map { r ->
                         val id = ComponentName(r.activityInfo.packageName, r.activityInfo.name).flattenToShortString()
-                        known[id] ?: App(id, r.loadLabel(pm).toString(), draw(r.loadIcon(pm)), context.resources)
+                        known[id] ?: ahead[id] ?: App(id, r.loadLabel(pm).toString(), draw(r.loadIcon(pm)), context.resources)
                     }
                     .distinctBy { it.id }
                     .sortedWith { a, b -> Collator.getInstance().compare(a.label, b.label) }
             }.getOrDefault(emptyList())
-            val main = Handler(Looper.getMainLooper())
             val same = found.map { it.id } == known.keys.toList()
             if (same && found.all { it.id in knownTexts }) return@thread
             val names = AppSearch(found.map { knownTexts[it.id] ?: AppText(it.id, listOf(it.label), it.id.substringBefore('/')) })
             main.post {
                 if (found.map { it.id } == apps.map { it.id }) return@post
-                apps = found
+                apps = found; byId = found.associateBy { it.id }; early = emptyMap()
                 search = names
                 onChanged()
             }
@@ -73,5 +90,13 @@ class AppCatalog(private val context: Context) {
         }
     }
 
-    private companion object { const val ICON_DP = 60 } // a little more than they are shown at, for one that is lifted
+    companion object {
+        private const val ICON_DP = 60 // a little more than they are shown at, for one that is lifted
+        @SuppressLint("StaticFieldLeak") // the application's context
+        private var shared: AppCatalog? = null
+
+        fun of(context: Context): AppCatalog = context.applicationContext.let { app ->
+            shared?.takeIf { it.context === app } ?: AppCatalog(app).also { shared = it }
+        }
+    }
 }

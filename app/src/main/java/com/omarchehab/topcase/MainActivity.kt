@@ -86,12 +86,13 @@ class MainActivity : Activity() {
     private var listening = false
     private var draftInUse = false
     private var clipboardOpen = false
+    private var readAgain = false // reader mode was on when the clipboard opened
     private var searching = false // on the phone, with the keys
     private val split get() = Look.onSide(resources.configuration) && !searching // the keys are in two halves
     private lateinit var dictation: Dictation
     private lateinit var keyboardPanel: KeyboardPanel
     private lateinit var dockPanel: DockPanel
-    private val catalog by lazy { AppCatalog(applicationContext) }
+    private val catalog by lazy { AppCatalog.of(this) }
     private lateinit var draftCard: DraftCard
     private lateinit var statusBar: LinearLayout
     private lateinit var rowsContainer: LinearLayout
@@ -145,7 +146,12 @@ class MainActivity : Activity() {
         resumed = true
         handler.removeCallbacks(pollRunnable)
         pollForService()
-        if (panel == Panel.DOCK) dockPanel.refresh() // apps may have come or gone
+        dockPanel.refresh() // apps may have come or gone
+    }
+
+    override fun onDestroy() {
+        dockPanel.release()
+        super.onDestroy()
     }
 
     override fun onPause() {
@@ -296,7 +302,7 @@ class MainActivity : Activity() {
 
     private fun renderState(s: TopcaseService.State) {
         val ready = s.monitor != null
-        if (!ready) { yieldFocus(false); reader = false }
+        if (!ready) { yieldFocus(false); pickReader(false) }
         state = s
         refreshStatus()
     }
@@ -514,8 +520,17 @@ class MainActivity : Activity() {
 
     // ---- clipboard view ----
 
-    /** Swap what the panel holds for the clipboard, or back. The panel keeps its size. */
+    /** What the person chose, which the clipboard then leaves as it is. */
+    private fun pickReader(on: Boolean) { readAgain = false; reader = on }
+
+    /**
+     * Swap what the panel holds for the clipboard, or back. The panel keeps its size. Pasting needs the pointer, so
+     * reader mode waits until the clipboard closes.
+     */
     private fun showClipboard(show: Boolean) {
+        if (show != clipboardOpen) {
+            if (show) { readAgain = reader; reader = false } else pickReader(reader || readAgain)
+        }
         clipboardOpen = show
         for ((on, h) in headers) h.showClips(show && on == panel)
         dockPanel.showClips(show && panel == Panel.DOCK)
@@ -529,6 +544,7 @@ class MainActivity : Activity() {
      * the right the switch and the microphone. If [flat], the clipboard opens inside it.
      */
     private inner class Header(private val on: Panel, private val flat: Boolean) : LinearLayout(this@MainActivity) {
+        private val mode = iconButton(R.drawable.ic_reader, "Reader") { pickReader(!reader) }.also { readers += it; showReader(it) }
         private val button = iconButton(R.drawable.ic_clipboard, "Clipboard") { showClipboard(!clipboardOpen) }
         private val title = TextView(context).apply {
             setTextColor(TEXT); textSize = 14f
@@ -546,7 +562,7 @@ class MainActivity : Activity() {
         init {
             gravity = Gravity.CENTER_VERTICAL
             addView(button)
-            addView(iconButton(R.drawable.ic_reader, "Reader") { reader = !reader }.also { readers += it; showReader(it) })
+            addView(mode)
             addView(title, LayoutParams(0, MATCH, 1f))
             if (flat) addView(clips, LayoutParams(0, MATCH, 1f))
             val switch = iconButton(icon(on.other), on.other.label) {}
@@ -561,8 +577,9 @@ class MainActivity : Activity() {
         private fun pasted() { word = null; showClipboard(false); autoShift() }
 
         fun showClips(show: Boolean) {
-            button.setImageResource(if (show) R.drawable.ic_back else R.drawable.ic_clipboard)
-            button.contentDescription = if (show) "Back to ${on.label.lowercase()}" else "Clipboard"
+            button.setImageResource(if (show) R.drawable.ic_close else R.drawable.ic_clipboard)
+            button.contentDescription = if (show) "Close clipboard" else "Clipboard"
+            mode.visibility = if (show) View.GONE else View.VISIBLE
             title.text = if (show) "Clipboard" else ""
             if (flat) title.visibility = if (show) View.GONE else View.VISIBLE
             if (show) refill()
@@ -854,8 +871,8 @@ class MainActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         fan.stop()
         endAgain.run()
+        if (clipboardOpen) showClipboard(false)
         mics.clear(); readers.clear()
-        clipboardOpen = false
         val index = root.indexOfChild(dockPanel.appList)
         for (p in panels() + dockPanel.appList + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
@@ -877,10 +894,10 @@ class MainActivity : Activity() {
     private fun fanButtons(): List<Fan.Button> {
         val next = panel.other
         return listOf(
-            if (clipboardOpen) Fan.Button(R.drawable.ic_back, "Back to ${panel.label.lowercase()}") { showClipboard(false) }
+            if (clipboardOpen) Fan.Button(R.drawable.ic_close, "Close clipboard") { showClipboard(false) }
             else Fan.Button(R.drawable.ic_clipboard, "Clipboard") { showClipboard(true) },
-            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { reader = false }
-            else Fan.Button(R.drawable.ic_reader, "Reader") { reader = true },
+            if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { pickReader(false) }
+            else Fan.Button(R.drawable.ic_reader, "Reader") { pickReader(true) },
             Fan.Button(icon(next), next.label) { show(next) },
             if (listening) Fan.Button(R.drawable.ic_stop, "Stop dictation") { toggleDictation() }
             else Fan.Button(R.drawable.ic_mic, "Dictate") { toggleDictation() },

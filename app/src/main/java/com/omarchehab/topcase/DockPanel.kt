@@ -49,6 +49,8 @@ class DockPanel(
     private val single = Look.onSide(resources.configuration) // everything in one row
     private val placesDp = if (resources.configuration.screenWidthDp < 700) 104 else 150 // its window buttons, after the first two tools
 
+    private val onRead = { changed() }
+
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
         set(value) = prefs.edit().putString(PREF, value.save()).apply()
@@ -73,7 +75,8 @@ class DockPanel(
         }, if (single) LayoutParams(dp(placesDp), dp(TOOL_DP)).apply { setMargins(dp(2 * TOOL_DP), -(high + dp(TOOL_DP)) / 2, 0, (high - dp(TOOL_DP)) / 2) }
         else LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACES_DP)))
         if (!wide) addView(clips, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP + PLACES_DP)).apply { topMargin = -dp(ROW_DP + PLACES_DP) })
-        arrange()
+        catalog.onChanged = onRead
+        changed()
         row.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ -> if (r - l != oldR - oldL) post { if (!dragging) arrange() } }
     }
 
@@ -87,11 +90,17 @@ class DockPanel(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    fun refresh() = catalog.refresh {
-        if (catalog.apps.isEmpty()) return@refresh
-        val installed = catalog.apps.map { it.id }.toSet()
-        dock = dock.only(installed)
-        use = use.only(installed)
+    /** The catalog outlives the screen. */
+    fun release() { if (catalog.onChanged === onRead) catalog.onChanged = {} }
+
+    fun refresh() = dock.let { catalog.refresh(it.pinned + it.recent) }
+
+    private fun changed() {
+        if (catalog.apps.isNotEmpty()) {
+            val installed = catalog.apps.map { it.id }.toSet()
+            dock = dock.only(installed)
+            use = use.only(installed)
+        }
         if (!dragging && landing == null) arrange()
         if (appList.isShown) appList.fill()
     }
@@ -121,15 +130,17 @@ class DockPanel(
      * [gap], or where a recent one was if [home].
      */
     private fun arrange(held: String? = null, gap: Int? = null, home: Boolean = false) {
-        val byId = catalog.apps.associateBy { it.id }
+        // Until the apps are read, theirs are places kept free. An outline would say that nothing was ever there.
+        val reading = catalog.apps.isEmpty()
         val lifted = held.takeIf { gap != null || home || dragging }
-        val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(lifted)).mapNotNull { byId[it] }.toMutableList()
+        val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(lifted)).map(catalog::app).filter { it != null || reading }.toMutableList()
+        val kept = if (reading) pinned.size else 0
         if (gap != null) pinned.add(gap.coerceAtMost(pinned.size), null)
         while (pinned.size < DockApps.SLOTS) pinned.add(null)
         val widthDp = if (row.width > 0) row.width / resources.displayMetrics.density else resources.configuration.screenWidthDp - 2f * SIDE_DP
-        val recent = dock.recent.filter { it in byId && (it != lifted || home) }
-            .take(DockLayout.recentRoom(widthDp, pinned.size)).map { if (it == lifted) null else byId[it] }
-        row.show(pinned, recent, gap, held)
+        val recent = dock.recent.filter { (reading || catalog.app(it) != null) && (it != lifted || home) }
+            .take(DockLayout.recentRoom(widthDp, pinned.size)).map { if (it == lifted) null else catalog.app(it) }
+        row.show(pinned, recent, gap, held, kept)
     }
 
     // ---- holding an icon ----
