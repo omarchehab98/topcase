@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -31,7 +32,7 @@ class KeyButton(
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Look.MUTED
         textAlign = Paint.Align.RIGHT
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9f, resources.displayMetrics)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics)
     }
     /** Drawn centred, in the text colour, instead of a label. */
     var icon: Drawable? = null
@@ -54,6 +55,7 @@ class KeyButton(
 
     init {
         isAllCaps = false
+        typeface = Typeface.SANS_SERIF // a button is bolder, and its letters look cramped
         isFocusable = false
         minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
         setPadding(0, 0, 0, 0)
@@ -68,7 +70,10 @@ class KeyButton(
     /** The space bar: sliding along it moves the caret. */
     var movesCaret = false
 
-    private val shape = GradientDrawable().apply { cornerRadius = 7 * resources.displayMetrics.density }
+    private val shape = GradientDrawable().apply { cornerRadius = 9 * resources.displayMetrics.density }
+
+    /** Round ends, for the two keys at the bottom corners that do something other than type. */
+    fun pill() = apply { shape.cornerRadius = 99 * resources.displayMetrics.density }
     private var fill = 0
 
     override fun setBackgroundColor(color: Int) { fill = color; background = shape; paintFill() }

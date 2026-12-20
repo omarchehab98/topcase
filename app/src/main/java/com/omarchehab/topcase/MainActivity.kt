@@ -482,7 +482,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(PANEL_BG)
             isClickable = true // a near miss isn't a click on the monitor
-            setPadding(dp(8), dp(8), dp(8), dp(12))
+            setPadding(dp(6), dp(8), dp(5), dp(12))
             visibility = View.GONE
         }
         toolbarTitle = TextView(this).apply {
@@ -615,14 +615,14 @@ class MainActivity : Activity() {
     /** Gboard-style bottom row: mode-switch · comma · wide space · period · enter. */
     private fun bottomRow() = row {
         if (page == LETTERS) {
-            addView(specialKey("?123", 1.5f) { page = SYMBOLS; shift.reset(); populateRows() })
+            addView(specialKey("?123", 1.5f) { page = SYMBOLS; shift.reset(); populateRows() }.pill())
         } else {
-            addView(specialKey("ABC", 1.5f) { page = LETTERS; populateRows(); autoShift() })
+            addView(specialKey("ABC", 1.5f) { page = LETTERS; populateRows(); autoShift() }.pill())
         }
-        addView(charKey(if (page == MORE_SYMBOLS) '<' else ','))
-        addView(specialKey("Space", 5f) { onSpace() }.apply { movesCaret = true })
-        addView(charKey(if (page == MORE_SYMBOLS) '>' else '.'))
-        addView(iconKey(R.drawable.ic_enter, "Enter") { onSpecial(AndroidKey.ENTER, repeat = false) })
+        addView(charKey(if (page == MORE_SYMBOLS) '<' else ',').apply { setBackgroundColor(SPECIAL_BG) })
+        addView(specialKey("", 5f) { onSpace() }.apply { movesCaret = true; contentDescription = "Space"; setBackgroundColor(KEY_BG) })
+        addView(charKey(if (page == MORE_SYMBOLS) '>' else '.').apply { setBackgroundColor(SPECIAL_BG) })
+        addView(iconKey(R.drawable.ic_enter, "Enter") { onSpecial(AndroidKey.ENTER, repeat = false) }.pill())
     }
 
     private fun backspaceKey() = heldKey("", 1.5f, AndroidKey.DEL, KEY_DP).apply {
@@ -687,7 +687,7 @@ class MainActivity : Activity() {
     private fun row(block: LinearLayout.() -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         isBaselineAligned = false // keys of different text sizes line up by their edges
-        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) }
+        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = keyHeight(KEY_GAP_DP) }
         block()
     }
 
@@ -698,10 +698,10 @@ class MainActivity : Activity() {
     }
 
     private fun KeyButton.style(weight: Float, heightDp: Int, special: Boolean) = apply {
-        textSize = if (special) 12f else 17f
+        textSize = if (!special) 22f else if (heightDp == SMALL_KEY_DP) 12f else 15f
         setTextColor(if (special) MUTED else TEXT)
         setBackgroundColor(if (special) SPECIAL_BG else KEY_BG)
-        layoutParams = LinearLayout.LayoutParams(0, keyHeight(heightDp), weight).apply { marginEnd = dp(3) }
+        layoutParams = LinearLayout.LayoutParams(0, keyHeight(heightDp), weight).apply { marginStart = dp(2); marginEnd = dp(3) }
     }
 
     private fun charKey(c: Char): KeyButton {
@@ -729,12 +729,12 @@ class MainActivity : Activity() {
     // ---- key-preview bubble (Gboard-style) ----
 
     private fun makeKeyPreview() = TextView(this).apply {
-        setTextColor(TEXT); textSize = 26f; isAllCaps = false; gravity = Gravity.CENTER
-        setPadding(dp(16), dp(6), dp(16), dp(10))
+        setTextColor(TEXT); textSize = 32f; isAllCaps = false; gravity = Gravity.CENTER
+        minHeight = dp(60); includeFontPadding = false
         visibility = View.GONE
         elevation = dp(8).toFloat()
         background = GradientDrawable().apply {
-            setColor(Look.PREVIEW_BG); cornerRadius = dp(10).toFloat()
+            setColor(Look.PREVIEW_BG); cornerRadius = dp(30).toFloat()
             setStroke(dp(1), Look.PREVIEW_EDGE)
         }
         layoutParams = FrameLayout.LayoutParams(WRAP, WRAP)
@@ -742,14 +742,15 @@ class MainActivity : Activity() {
 
     private fun showKeyPreview(anchor: View, label: String) {
         keyPreview.text = label
+        keyPreview.minWidth = maxOf(dp(48), anchor.width + dp(8))
         val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         keyPreview.measure(spec, spec)
         val a = IntArray(2); anchor.getLocationOnScreen(a)
         val r = IntArray(2); root.getLocationOnScreen(r)
         (keyPreview.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = Gravity.TOP or Gravity.START
-            leftMargin = (a[0] - r[0] + anchor.width / 2 - keyPreview.measuredWidth / 2).coerceAtLeast(dp(2))
-            topMargin = (a[1] - r[1] - keyPreview.measuredHeight - dp(6)).coerceAtLeast(dp(2))
+            leftMargin = (a[0] - r[0] + anchor.width / 2 - keyPreview.measuredWidth / 2).coerceIn(dp(2), maxOf(dp(2), root.width - keyPreview.measuredWidth - dp(2)))
+            topMargin = (a[1] - r[1] - keyPreview.measuredHeight - dp(4)).coerceAtLeast(dp(2))
         }
         keyPreview.requestLayout()
         keyPreview.visibility = View.VISIBLE
@@ -1072,10 +1073,11 @@ class MainActivity : Activity() {
         const val WRAP = FrameLayout.LayoutParams.WRAP_CONTENT
 
         // Key heights, and the whole panel's height at full size, in dp.
-        const val KEY_DP = 46
-        const val SMALL_KEY_DP = 36
+        const val KEY_DP = 43
+        const val SMALL_KEY_DP = 33
+        const val KEY_GAP_DP = 7 // between rows
         const val TOOLBAR_DP = 40
-        const val PANEL_DP = 5 * 46 + 2 * 36 + 7 * 4 + 40 + 20
+        const val PANEL_DP = 5 * KEY_DP + 2 * SMALL_KEY_DP + 7 * KEY_GAP_DP + TOOLBAR_DP + 20
         const val AGAIN_MS = 700L
         const val TOLD_MS = 4000L
         const val LOW_PAD_DP = 160

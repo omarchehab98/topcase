@@ -558,7 +558,7 @@ class UiCheck {
         TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
         fun byDesc(d: String) = all(root).first { it.contentDescription == d && it.isShown }
         fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString().equals(t, ignoreCase = true) }
-        fun tap(vararg keys: String) { for (k in keys) { if (k == "Backspace" || k == "Enter") byDesc(k).performClick() else btn(k).performClick() }; idle(20) }
+        fun tap(vararg keys: String) { for (k in keys) { if (k == "Backspace" || k == "Enter" || k == "Space") byDesc(k).performClick() else btn(k).performClick() }; idle(20) }
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); org.robolectric.shadows.ShadowToast.reset()
         val field = all(root).filterIsInstance<EditText>().single(); fun text() = svc.draft.text.also { assertEquals(it, field.text.toString()) }
         fun at(from: Int, to: Int = from) { assertEquals(from, svc.draft.edit.start); assertEquals(to, svc.draft.edit.end); assertEquals(from, minOf(field.selectionStart, field.selectionEnd)); assertEquals(to, maxOf(field.selectionStart, field.selectionEnd)) }

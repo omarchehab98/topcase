@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.8
+Bigger letters, more room between the keys, a rounder pop-up. Same keyboard, better posture.
+The space bar no longer says "Space". It knows who it is. 💅
+
 ## 1.8.7
 The keyboard used to listen to your last letter. Now it listens to the whole word. After "tomo", an R that lands a little off is still an R.
 The middle of every key still types that key. Empowerment, but with boundaries. 🎯
