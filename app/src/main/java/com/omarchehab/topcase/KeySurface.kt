@@ -86,7 +86,7 @@ class KeySurface(
     private fun collect(g: ViewGroup, out: MutableList<KeyButton>) {
         for (v in (0 until g.childCount).map(g::getChildAt).filter { it.visibility == VISIBLE }) when (v) {
             is KeyButton -> if (v.width > 0) out += v
-            is ViewGroup -> collect(v, out)
+            is ViewGroup -> if (v.visibility == VISIBLE) collect(v, out)
         }
     }
 

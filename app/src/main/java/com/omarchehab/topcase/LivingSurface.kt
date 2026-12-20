@@ -191,6 +191,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
             val v = group.getChildAt(i)
             val cx = x + group.scrollX - v.left; val cy = y + group.scrollY - v.top
             if (v.visibility != VISIBLE || cx < 0 || cy < 0 || cx >= v.width || cy >= v.height) continue
+            if (v is KeyboardPanel && v.inGap(cx)) continue
             (v as? ViewGroup)?.let { g -> viewAt(g, cx, cy) }?.let { return it }
             if (v === pad || v.isClickable) return v
         }

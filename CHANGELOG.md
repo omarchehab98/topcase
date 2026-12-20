@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10
+Turn the phone on its side. The Dock fits in one row, and the keyboard splits in two, one half per thumb, with trackpad in between.
+Hybrid work, finally done right. 🤸
+
 ## 1.9
 Clipboard, reader, switch, microphone. Four icons, one order: on the Dock, on the keyboard and around your finger.
 We call it alignment. It took one meeting. 🤝

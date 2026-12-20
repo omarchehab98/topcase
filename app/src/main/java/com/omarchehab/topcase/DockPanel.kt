@@ -45,6 +45,9 @@ class DockPanel(
     private val row = DockRow(context, { if (!appList.isShown) openAppList() }, { open(it) }, ::lift)
 
     private val places = LinearLayout(context)
+    private val wide = resources.configuration.screenWidthDp > 600 // room for the header beside the icons
+    private val single = Look.onSide(resources.configuration) // everything in one row
+    private val placesDp = if (resources.configuration.screenWidthDp < 700) 104 else 150 // its window buttons, after the first two tools
 
     private var dock: DockApps
         get() = DockApps.load(prefs.getString(PREF, "").orEmpty())
@@ -59,17 +62,29 @@ class DockPanel(
         setBackgroundColor(Look.PANEL_BG)
         isClickable = true // so a tap between buttons doesn't click on the monitor
         clipChildren = false
-        val wide = resources.configuration.screenWidthDp > 600 // room for it beside the icons
         if (!wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP)))
-        if (wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP)).apply { topMargin = -dp(ROW_DP) })
+        val high = dp(if (single) SINGLE_DP else ROW_DP)
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, high))
+        if (wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, high).apply { topMargin = -high })
         addView(places.apply {
             addView(place(R.drawable.ic_window_left, "Left", Place.LEFT), cell())
             addView(place(R.drawable.ic_window_full, "Center", Place.CENTER), cell())
             addView(place(R.drawable.ic_window_right, "Right", Place.RIGHT), cell())
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACES_DP)))
+        }, if (single) LayoutParams(dp(placesDp), dp(TOOL_DP)).apply { setMargins(dp(2 * TOOL_DP), -(high + dp(TOOL_DP)) / 2, 0, (high - dp(TOOL_DP)) / 2) }
+        else LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACES_DP)))
         if (!wide) addView(clips, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP + PLACES_DP)).apply { topMargin = -dp(ROW_DP + PLACES_DP) })
         arrange()
+        row.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ -> if (r - l != oldR - oldL) post { if (!dragging) arrange() } }
+    }
+
+    /** In one row the icons are between the buttons: in the middle of the phone, unless six of them need more. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (single) (row.layoutParams as LayoutParams).apply {
+            val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            leftMargin = dp(2 * TOOL_DP + placesDp)
+            rightMargin = (room - leftMargin - dp((DockApps.MAX_PINNED * DockLayout.PITCH).toInt())).coerceIn(dp(2 * TOOL_DP), leftMargin)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     fun refresh() = catalog.refresh {
@@ -84,7 +99,7 @@ class DockPanel(
     /** The clipboard in place of what it covers. */
     fun showClips(show: Boolean) {
         row.visibility = if (show) INVISIBLE else VISIBLE
-        places.visibility = if (show && clips.parent === this) INVISIBLE else VISIBLE
+        places.visibility = if (show && (single || clips.parent === this)) INVISIBLE else VISIBLE
     }
 
     fun openAppList() {
@@ -111,7 +126,7 @@ class DockPanel(
         val pinned: MutableList<AppCatalog.App?> = (dock.pinned - setOfNotNull(lifted)).mapNotNull { byId[it] }.toMutableList()
         if (gap != null) pinned.add(gap.coerceAtMost(pinned.size), null)
         while (pinned.size < DockApps.SLOTS) pinned.add(null)
-        val widthDp = resources.configuration.screenWidthDp - 2f * SIDE_DP
+        val widthDp = if (row.width > 0) row.width / resources.displayMetrics.density else resources.configuration.screenWidthDp - 2f * SIDE_DP
         val recent = dock.recent.filter { it in byId && (it != lifted || home) }
             .take(DockLayout.recentRoom(widthDp, pinned.size)).map { if (it == lifted) null else byId[it] }
         row.show(pinned, recent, gap, held)
@@ -246,6 +261,8 @@ class DockPanel(
         private const val FAR_DP = 150
         private const val ROW_DP = 68
         private const val PLACES_DP = 52
+        private const val SINGLE_DP = 58
+        private const val TOOL_DP = 48
         const val SIDE_DP = 8
     }
 }

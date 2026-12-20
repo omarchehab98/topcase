@@ -77,6 +77,9 @@ class DraftCard(
         }, LayoutParams(dp(48), dp(48)))
     }
 
+    /** Space to keep at the left and right, for the halves of the keyboard. With the Dock too, so it stays where it is. */
+    var between: Pair<Int, Int>? = null
+
     fun show(draft: TextEdit, inUse: Boolean, listening: Boolean) {
         visibility = if (draft.text.isEmpty() && !listening) GONE else VISIBLE
         showing = true
@@ -86,14 +89,19 @@ class DraftCard(
         field.setTextColor(if (inUse) Look.TEXT else Look.MUTED)
         val wait = if (listening) "Listening…" else null
         if (field.hint != wait) field.hint = wait
-        // In landscape there is one line above the keyboard, and half of it stays trackpad, to click a field with.
-        val short = resources.configuration.screenHeightDp < SHORT_DP
+        // Above the panel on a short screen it has one line and half the width, so there is trackpad to click a field with.
+        val short = resources.configuration.screenHeightDp < SHORT_DP && between == null
         val lines = if (short) 1 else 5
         if (field.maxLines != lines) field.maxLines = lines
         hint.visibility = if (short || draft.text.isEmpty()) GONE else VISIBLE
         field.setPadding(dp(14), dp(12), 0, dp(if (hint.visibility == GONE) 12 else 6))
         val wide = if (short) resources.displayMetrics.widthPixels / 2 else LayoutParams.MATCH_PARENT
-        layoutParams?.let { if (it.width != wide) { it.width = wide; layoutParams = it } }
+        (layoutParams as? MarginLayoutParams)?.let {
+            val left = dp(12) + (between?.first ?: 0); val right = dp(12) + (between?.second ?: 0)
+            if (it.width == wide && it.leftMargin == left && it.rightMargin == right) return@let
+            it.width = wide; it.leftMargin = left; it.rightMargin = right
+            layoutParams = it
+        }
         field.become(draft)
         showing = false
     }

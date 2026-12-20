@@ -31,6 +31,9 @@ object Look {
     var dark = true
         private set
 
+    /** A phone on its side: little height, and a thumb at either end. */
+    fun onSide(c: Configuration) = c.screenHeightDp < 500 && c.screenWidthDp >= 640
+
     /** Views take their colors as they are made, so this comes before any of them. */
     fun follow(c: Configuration) {
         dark = c.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

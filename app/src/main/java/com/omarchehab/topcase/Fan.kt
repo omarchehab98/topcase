@@ -2,6 +2,7 @@ package com.omarchehab.topcase
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -31,8 +32,8 @@ import kotlin.math.hypot
 class Fan(
     context: Context,
     private val buttons: () -> List<Button>,
-    /** Top and bottom of the free trackpad, or null if this is no time to open. */
-    private val room: () -> Pair<Float, Float>?,
+    /** The free trackpad, or null if this is no time to open. */
+    private val room: () -> RectF?,
     private val log: (String) -> Unit,
 ) : FrameLayout(context) {
 
@@ -90,11 +91,12 @@ class Fan(
     }
 
     private fun open() {
-        val (top, bottom) = room() ?: return
+        val room = room() ?: return
         if (isOpen) return
         val size = (SIZE_DP * density).toInt()
         val all = buttons()
-        val at = FanLayout.around(liftX, liftY.coerceIn(top, maxOf(top, bottom)), all.size, REACH_DP * density, size / 2f + 6 * density, width.toFloat(), top, bottom)
+        val at = FanLayout.around(liftX.coerceIn(room.left, room.right) - room.left, liftY.coerceIn(room.top, maxOf(room.top, room.bottom)), all.size, REACH_DP * density, size / 2f + 6 * density, room.width(), room.top, room.bottom)
+            .map { it.copy(x = it.x + room.left) }
         if (at.isEmpty()) return
         shown = all.withIndex().associate { (i, b) ->
             val v = ImageView(context).apply {

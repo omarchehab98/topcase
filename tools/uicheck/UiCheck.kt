@@ -176,7 +176,7 @@ class UiCheck {
         assertFalse(says("Notifications")); assertFalse(all(root).filterIsInstance<StatusDot>().any { it.blinking }); status(true); assertTrue(says("Ready")); assertFalse(says("Recording")); status(false)
         svc.dictate("remind me to", false); svc.dictate("Remind me to call", true); svc.dictate("Sam tonight", false); idle(50)
         assertEquals("Remind me to call Sam tonight", svc.draft.text)
-        assertTrue(says("Remind me to call Sam tonight")); assertEquals(name == "portrait", says("Click a text field")); assertEquals(2, byDesc("Dictate").size)
+        assertTrue(says("Remind me to call Sam tonight")); assertTrue(says("Click a text field")); assertEquals(2, byDesc("Dictate").size)
         shot(root, "$name-draft")
         byDesc("Clear").single().performClick(); idle(50)
         assertEquals("", svc.draft.text); assertFalse(says("Click a text field"))
@@ -304,6 +304,46 @@ class UiCheck {
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun dockClipsPortrait() = dockClips("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun dockClipsLandscape() = dockClips("landscape")
     @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun dockClipsDay() = dockClips("day")
+    /** On its side the phone has the Dock in one row, and a half of the keyboard at each thumb with trackpad between. */
+    private fun onSide(name: String) {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun find(d: String) = all(root).filter { it.isShown && (it.contentDescription == d || (it as? Button)?.text?.toString() == d) }
+        fun mid(v: View) = IntArray(2).also(v::getLocationInWindow).let { Pair(it[0] + v.width / 2f, it[1] + v.height / 2f) }
+        fun touch(act: Int, vararg at: Pair<Float, Float>, from: Int = 0) { val t = android.os.SystemClock.uptimeMillis()
+            val ids = Array(at.size) { i -> MotionEvent.PointerProperties().apply { id = from + i } }; val c = Array(at.size) { i -> MotionEvent.PointerCoords().apply { x = at[i].first; y = at[i].second } }
+            root.dispatchTouchEvent(MotionEvent.obtain(t, t, act, at.size, ids, c, 0, 0, 1f, 1f, 0, 0, 0, 0)) }
+        val pad = root.pad as TrackpadView; var frames = 0; val real = pad.onPadFrame; pad.onPadFrame = { frames++; real?.invoke(it) }
+        // one row: nothing above or below anything else, nothing over anything else
+        val row = listOf("Clipboard", "Reader", "Left", "Center", "Right", "Add an application", "Keyboard", "Dictate").flatMap(::find).sortedBy { mid(it).first }; assertEquals(10, row.size)
+        assertEquals(1, row.map { mid(it).second.toInt() / 4 }.distinct().size); for ((l, r) in row.zipWithNext()) assertTrue(mid(l).first + l.width / 2f <= 1 + mid(r).first - r.width / 2f)
+        shot(root, "$name-side-dock"); val corner = listOf("Clipboard", "Reader", "Keyboard", "Dictate").map { mid(find(it).single()).first }
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); shot(root, "$name-side-keyboard")
+        assertEquals(corner, listOf("Clipboard", "Reader", "Dock", "Dictate").map { mid(find(it).single()).first })
+        val bar = all(root).first { it.contentDescription == "Menu" }.parent as View; val keys = all(root).filterIsInstance<KeyboardPanel>().single()
+        assertTrue("${keys.top} ${bar.bottom}", keys.top >= bar.bottom); for (k in all(keys).filterIsInstance<KeyButton>().filter { it.isShown }) assertTrue(k.text.toString(), k.width > 0 && k.height >= 55)
+        // between the halves it is trackpad down to the edge; on them it is keys
+        val gap = Pair(root.width / 2f, root.height - 30f)
+        touch(0, gap); touch(2, Pair(gap.first, gap.second - 200)); touch(1, Pair(gap.first, gap.second - 200)); assertEquals(3, frames); assertEquals("", svc.draft.text)
+        fun key(k: String) = mid(find(k).first())
+        val down = MotionEvent.ACTION_POINTER_DOWN or (1 shl 8); val up = MotionEvent.ACTION_POINTER_UP
+        val h = key("H"); val e = key("E"); touch(0, h); touch(down, h, e); touch(up, h, e); touch(1, e, from = 1) // one thumb before the other has lifted
+        idle(20); assertEquals("He", svc.draft.text); assertEquals(3, frames)
+        for (s in find("Space")) { touch(0, mid(s)); touch(1, mid(s)); idle(20) }; assertEquals(2, find("Space").size); assertTrue(svc.draft.text, svc.draft.text.startsWith("He") && svc.draft.text.length > 2)
+        // the draft is between them, in sight
+        val card = all(root).filterIsInstance<DraftCard>().single(); assertTrue(card.isShown && (card.left >= keys.gapLeft) && (card.right <= keys.gapRight)); shot(root, "$name-side-draft")
+        val place = card.left to card.width; show(a, com.omarchehab.topcase.core.Panel.DOCK); assertEquals(place, card.left to card.width); shot(root, "$name-side-dock-draft"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
+        // the clipboard takes the left half; the right one still types, and nothing types under the clips
+        find("Clipboard").single().performClick(); idle(50); assertTrue(find("Q").isEmpty() && find("q").isEmpty()); shot(root, "$name-side-clips")
+        val before = svc.draft.text; touch(0, mid(keys).copy(first = 200f)); touch(1, mid(keys).copy(first = 200f)); idle(20); assertEquals(before, svc.draft.text)
+        find("Backspace").single().let { touch(0, mid(it)); touch(1, mid(it)) }; idle(20); assertEquals(before.length - 1, svc.draft.text.length)
+    }
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun sideLandscape() = onSide("landscape")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun sideDay() = onSide("day")
+    @Test @Config(qualifiers = "w740dp-h360dp-land-night-420dpi") fun sideSmall() = onSide("small")
+    @Test @Config(qualifiers = "w640dp-h360dp-land-night-420dpi") fun sideSmallest() = onSide("smallest")
     /** While Topcase is off, what needs it leads to where it is turned on. */
     @Test fun offLeadsToOn() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()

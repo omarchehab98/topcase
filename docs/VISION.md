@@ -86,6 +86,12 @@ when typing fast, automatic capitals, a space bar that moves the caret. The odds
 middle of a key always types that key. Only typing lives on the keys; editing sits behind the clipboard button, here and on the Dock. Swipe typing, autocorrect and suggestions are out; for anything long there is the
 microphone.
 
+## On its side
+
+Height is scarce and a thumb is at either end. So the Dock is one row, with the icons between what the thumbs press
+most, and the keyboard parts into two halves with trackpad between them, from top to bottom. A draft appears there too.
+A search has no trackpad to leave free, so its keys stay together.
+
 ## The pointer
 
 Precise when slow, fast when quick, and a flick goes about as far as the hand expects. It is tuned on the finger alone.

@@ -66,6 +66,7 @@ com.omarchehab.topcase
     ├── DraftCard.kt          the draft, as a text field only Topcase's keys write in
     ├── MonitorKeys.kt        what keys do on the monitor without a field: scroll, go back, move focus
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
+    ├── KeyboardPanel.kt       the ground under the keys, in two halves when the phone is on its side
     ├── ClipPane.kt            the clipboard, in place of what either panel holds
     ├── DockRow.kt             its icons, gliding into place
     ├── DockMenu.kt            what can be done with an icon, e.g. quit the app

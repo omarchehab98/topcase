@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -80,12 +81,15 @@ class MainActivity : Activity() {
     private lateinit var again: View
     private val headers = mutableMapOf<Panel, Header>()
     private lateinit var keysArea: LinearLayout
+    private val leftKeys = mutableListOf<View>()
     private var monitorKeys = emptyList<View>() // of no use in a search on the phone
     private var listening = false
     private var draftInUse = false
     private var clipboardOpen = false
+    private var searching = false // on the phone, with the keys
+    private val split get() = Look.onSide(resources.configuration) && !searching // the keys are in two halves
     private lateinit var dictation: Dictation
-    private lateinit var keyboardPanel: LinearLayout
+    private lateinit var keyboardPanel: KeyboardPanel
     private lateinit var dockPanel: DockPanel
     private val catalog by lazy { AppCatalog(applicationContext) }
     private lateinit var draftCard: DraftCard
@@ -243,11 +247,14 @@ class MainActivity : Activity() {
         dockPanel.appList.close()
         dockPanel.menu.close()
         if (mode == Panel.DOCK) dockPanel.refresh()
+        refreshDraft()
     }
 
     /** For a search in the app list, the keys stand in for the Dock. They type there, see [onKey] and [onSpecial]. */
     private fun onSearchTyping(on: Boolean) {
         if (clipboardOpen) showClipboard(false)
+        searching = on
+        keyboardPanel.half = halfWidth()
         for (v in monitorKeys) v.visibility = if (on) View.GONE else View.VISIBLE
         shift.reset(); word = null
         armed.clear(); refreshModifiers()
@@ -384,6 +391,7 @@ class MainActivity : Activity() {
     private fun refreshDraft() {
         val svc = service
         val inUse = svc?.draft?.inUse == true
+        draftCard.between = if (split) keyboardPanel.reach.let { (l, r) -> l.toInt() to r.toInt() } else null
         draftCard.show(svc?.draft?.edit ?: TextEdit(), inUse, listening && svc?.writesDraft == true)
         // The keys are the monitor's again, so touching them shouldn't take its focus.
         if (draftInUse && !inUse && state?.monitor != null && !hasWindowFocus()) yieldFocus(true)
@@ -481,14 +489,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildKeyboardPanel(): LinearLayout {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(PANEL_BG)
-            isClickable = true // a near miss isn't a click on the monitor
-            setPadding(dp(6), dp(8), dp(5), dp(12))
-            visibility = View.GONE
-        }
+    private fun buildKeyboardPanel(): KeyboardPanel {
+        searching = false
+        val panel = KeyboardPanel(this)
+        panel.visibility = View.GONE
+        panel.half = halfWidth()
         val header = Header(Panel.KEYBOARD, flat = false)
         panel.addView(header)
         monitorKeys = listOf(header)
@@ -514,8 +519,9 @@ class MainActivity : Activity() {
         clipboardOpen = show
         for ((on, h) in headers) h.showClips(show && on == panel)
         dockPanel.showClips(show && panel == Panel.DOCK)
-        if (show) headers.getValue(Panel.KEYBOARD).clips.layoutParams = FrameLayout.LayoutParams(MATCH, keysArea.height)
-        keysArea.visibility = if (show) View.INVISIBLE else View.VISIBLE
+        if (show) headers.getValue(Panel.KEYBOARD).clips.layoutParams = FrameLayout.LayoutParams(if (split) halfWidth() else MATCH, keysArea.height)
+        // In two halves, only the one under its button makes way.
+        for (keys in if (split) leftKeys else listOf(keysArea)) keys.visibility = if (show) View.INVISIBLE else View.VISIBLE
     }
 
     /**
@@ -566,6 +572,7 @@ class MainActivity : Activity() {
 
     /** Every page has the same number of rows, so switching pages doesn't resize the keyboard. */
     private fun populateRows() {
+        leftKeys.removeAll { it.parent?.parent === rowsContainer }
         rowsContainer.removeAllViews()
         letterKeys.clear()
         shiftKey = null
@@ -574,29 +581,18 @@ class MainActivity : Activity() {
             SYMBOLS -> {
                 rowsContainer.addView(keyRow("@#\$_&-+()/"))
                 rowsContainer.addView(keyRow("%^=~<>[]{}"))
-                rowsContainer.addView(row {
-                    addView(specialKey("=\\<", 1.5f) { page = MORE_SYMBOLS; populateRows() })
-                    for (c in "*\"':;!?") addView(charKey(c))
-                    addView(backspaceKey())
-                })
+                rowsContainer.addView(lastRow("*\"':;!?") { specialKey("=\\<", it) { page = MORE_SYMBOLS; populateRows() } })
             }
             MORE_SYMBOLS -> {
                 rowsContainer.addView(keyRow("~`|•√π÷×¶∆"))
                 rowsContainer.addView(keyRow("£¢€¥^°={}"))
-                rowsContainer.addView(row {
-                    addView(specialKey("?123", 1.5f) { page = SYMBOLS; populateRows() })
-                    for (c in "\\©®™℅[]") addView(charKey(c))
-                    addView(backspaceKey())
-                })
+                rowsContainer.addView(lastRow("\\©®™℅[]") { specialKey("?123", it) { page = SYMBOLS; populateRows() } })
             }
             else -> { // LETTERS — Gboard's layout with its number row on
                 rowsContainer.addView(keyRow("qwertyuiop"))
                 rowsContainer.addView(centeredKeyRow("asdfghjkl"))
-                rowsContainer.addView(row {
-                    shiftKey = iconKey(R.drawable.ic_shift, "Shift") { shift.tap(SystemClock.uptimeMillis()); refreshShift() }
-                    addView(shiftKey)
-                    for (c in "zxcvbnm") addView(charKey(c))
-                    addView(backspaceKey())
+                rowsContainer.addView(lastRow("zxcvbnm") { weight ->
+                    iconKey(R.drawable.ic_shift, "Shift", weight) { shift.tap(SystemClock.uptimeMillis()); refreshShift() }.also { shiftKey = it }
                 })
             }
         }
@@ -605,24 +601,37 @@ class MainActivity : Activity() {
     }
 
     /** Gboard-style bottom row: mode-switch · comma · wide space · period · enter. */
-    private fun bottomRow() = row {
+    private fun bottomRow() = halves({
         if (page == LETTERS) {
             addView(specialKey("?123", 1.5f) { page = SYMBOLS; shift.reset(); populateRows() }.pill())
         } else {
             addView(specialKey("ABC", 1.5f) { page = LETTERS; populateRows(); autoShift() }.pill())
         }
         addView(charKey(if (page == MORE_SYMBOLS) '<' else ',').apply { setBackgroundColor(SPECIAL_BG) })
-        addView(specialKey("", 5f) { onSpace() }.apply { movesCaret = true; contentDescription = "Space"; setBackgroundColor(KEY_BG) })
+        addView(spaceKey())
+    }, {
+        if (split) addView(spaceKey())
         addView(charKey(if (page == MORE_SYMBOLS) '>' else '.').apply { setBackgroundColor(SPECIAL_BG) })
         addView(iconKey(R.drawable.ic_enter, "Enter") { onSpecial(AndroidKey.ENTER, repeat = false) }.pill())
-    }
+    })
 
-    private fun backspaceKey() = heldKey("", 1.5f, AndroidKey.DEL, KEY_DP).apply {
-        icon = getDrawable(R.drawable.ic_backspace); contentDescription = "Backspace"
-    }
+    /** One for each thumb when the keys are in halves. */
+    private fun spaceKey() = specialKey("", if (split) 2.5f else 5f) { onSpace() }
+        .apply { movesCaret = true; contentDescription = "Space"; setBackgroundColor(KEY_BG) }
 
-    private fun iconKey(iconRes: Int, label: String, onClick: () -> Unit) =
-        specialKey("", 1.5f, onClick = onClick).apply { icon = getDrawable(iconRes); contentDescription = label }
+    /** The last row of characters, between a key made by [first] for its weight, and backspace. */
+    private fun lastRow(chars: String, first: (weight: Float) -> View) = halves({
+        addView(first(if (split) 1f else 1.5f))
+        for (c in chars.take(4)) addView(charKey(c))
+    }, {
+        for (c in chars.drop(4)) addView(charKey(c))
+        addView(heldKey("", if (split) 2f else 1.5f, AndroidKey.DEL, KEY_DP).apply {
+            icon = getDrawable(R.drawable.ic_backspace); contentDescription = "Backspace"
+        })
+    })
+
+    private fun iconKey(iconRes: Int, label: String, weight: Float = 1.5f, onClick: () -> Unit) =
+        specialKey("", weight, onClick = onClick).apply { icon = getDrawable(iconRes); contentDescription = label }
 
     /** Termux's extra-keys bar. */
     private fun extraKeyRows(): List<LinearLayout> {
@@ -633,29 +642,46 @@ class MainActivity : Activity() {
         fun LinearLayout.modifier(label: String, m: Modifier) =
             addView(specialKey(label, 1f, SMALL_KEY_DP) { toggleModifier(m) }.also { modifierKeys[m] = it })
         return listOf(
-            row {
+            halves({
                 tap("Escape", AndroidKey.ESCAPE); char('/'); char('-')
+            }, {
                 tap("Home", AndroidKey.MOVE_HOME); held("↑", AndroidKey.DPAD_UP); tap("End", AndroidKey.MOVE_END)
                 held("Page up", AndroidKey.PAGE_UP)
-            },
-            row {
+            }),
+            halves({
                 tap("Tab", AndroidKey.TAB); modifier("Control", Modifier.CTRL); modifier("Alt", Modifier.ALT)
+            }, {
                 held("←", AndroidKey.DPAD_LEFT); held("↓", AndroidKey.DPAD_DOWN); held("→", AndroidKey.DPAD_RIGHT)
                 held("Page down", AndroidKey.PAGE_DOWN)
-            },
+            }),
         )
     }
 
     private val letterKeys = mutableListOf<KeyButton>()
 
-    private fun keyRow(chars: String) = row { for (c in chars) addView(charKey(c)) }
+    private fun keyRow(chars: String) =
+        halves({ for (c in chars.take(5)) addView(charKey(c)) }, { for (c in chars.drop(5)) addView(charKey(c)) })
 
     /** Like [keyRow] but inset by half a key on each side, so a 9-key row centers under a 10-key one. */
-    private fun centeredKeyRow(chars: String) = row {
+    private fun centeredKeyRow(chars: String) = halves({
+        if (!split) addView(spacer(0.5f))
+        for (c in chars.take(5)) addView(charKey(c))
+    }, {
+        if (split) addView(spacer(0.5f))
+        for (c in chars.drop(5)) addView(charKey(c))
         addView(spacer(0.5f))
-        for (c in chars) addView(charKey(c))
-        addView(spacer(0.5f))
+    })
+
+    /** A row of keys, with its halves apart when the phone is on its side. */
+    private fun halves(left: LinearLayout.() -> Unit, right: LinearLayout.() -> Unit) = row {
+        if (!split) { left(); right(); return@row }
+        fun half(keys: LinearLayout.() -> Unit) = row(keys).also { it.layoutParams = LinearLayout.LayoutParams(halfWidth(), WRAP) }
+        addView(half(left).also { leftKeys += it })
+        addView(spacer(1f))
+        addView(half(right))
     }
+
+    private fun halfWidth() = if (split) dp(minOf(HALF_DP, (resources.configuration.screenWidthDp * HALF_FRACTION).toInt())) else 0
 
     // Space (not a bare View) shrink-wraps to zero height; a plain View would expand to fill the
     // row's available height and stretch the whole panel.
@@ -670,14 +696,18 @@ class MainActivity : Activity() {
         block()
     }
 
-    /** Keys shrink on short screens (landscape) so the panel leaves some trackpad free. */
+    /**
+     * Keys shrink on short screens so the panel leaves some trackpad free. In halves there is trackpad beside them, and
+     * they only have to stay below the top bar.
+     */
     private fun keyHeight(dp: Int): Int {
-        val room = resources.configuration.screenHeightDp * MAX_PANEL_FRACTION
-        return dp((dp * (room / PANEL_DP).coerceAtMost(1f)).toInt())
+        val height = resources.configuration.screenHeightDp
+        val fit = if (Look.onSide(resources.configuration)) (height - AROUND_DP) / KEYS_DP else height * MAX_PANEL_FRACTION / PANEL_DP
+        return dp((dp * fit.coerceAtMost(1f)).toInt())
     }
 
     private fun KeyButton.style(weight: Float, heightDp: Int, special: Boolean) = apply {
-        textSize = if (!special) 22f else if (heightDp == SMALL_KEY_DP) 12f else 15f
+        textSize = if (!special) (if (split) 20f else 22f) else if (heightDp != SMALL_KEY_DP) 15f else if (split) 11f else 12f
         setTextColor(if (special) MUTED else TEXT)
         setBackgroundColor(if (special) SPECIAL_BG else KEY_BG)
         layoutParams = LinearLayout.LayoutParams(0, keyHeight(heightDp), weight).apply { marginStart = dp(2); marginEnd = dp(3) }
@@ -798,9 +828,13 @@ class MainActivity : Activity() {
             guardTop()
             val nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
             navInset = nav
-            statusBar.setPadding(dp(14), top + dp(8), dp(14), dp(10))
-            dockPanel.appList.setPadding(0, top, 0, 0)
-            for (p in panels()) p.setPadding(dp(8), dp(8), dp(8), dp(12) + nav)
+            val side = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            statusBar.setPadding(side.left + dp(14), top + dp(8), side.right + dp(14), dp(10))
+            dockPanel.appList.setPadding(side.left, top, side.right, 0)
+            menu.setPadding(side.left, 0, side.right, 0)
+            val low = if (Look.onSide(resources.configuration)) 6 else 12
+            for (p in panels()) p.setPadding(side.left + dp(8), dp(8), side.right + dp(8), dp(low) + nav)
+            root.post(::refreshDraft)
             insets
         }
         return root
@@ -853,12 +887,16 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun freePad(): Pair<Float, Float>? {
+    /** There is trackpad between two halves of the keyboard. */
+    private val gapOpen get() = keyboardPanel.visibility == View.VISIBLE && split
+
+    private fun freePad(): RectF? {
         if (menu.isShown || dockPanel.appList.isShown) return null
-        val bottom = panels().first { it.isShown }.top
         val top = statusBar.bottom + if (draftCard.isShown) draftCard.height else 0
-        // Above the keyboard on its side there is only the top bar. It leaves room between its ends.
-        return (if (draftCard.isShown || bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat() to bottom.toFloat()
+        if (gapOpen) return RectF(keyboardPanel.gapLeft, top.toFloat(), keyboardPanel.gapRight, root.height.toFloat())
+        val bottom = panels().first { it.isShown }.top
+        // Above a keyboard in one piece on a short screen there is only the top bar. It leaves room between its ends.
+        return RectF(0f, (if (draftCard.isShown || bottom - top >= dp(LOW_PAD_DP)) top else topInset).toFloat(), root.width.toFloat(), bottom.toFloat())
     }
 
     private fun buildDockPanel(header: Header = Header(Panel.DOCK, flat = resources.configuration.screenWidthDp > 600)) = DockPanel(
@@ -1052,11 +1090,15 @@ class MainActivity : Activity() {
         const val SMALL_KEY_DP = 33
         const val KEY_GAP_DP = 7 // between rows
         const val TOOLBAR_DP = 40
-        const val PANEL_DP = 5 * KEY_DP + 2 * SMALL_KEY_DP + 7 * KEY_GAP_DP + TOOLBAR_DP + 20
+        const val KEYS_DP = 5f * KEY_DP + 2 * SMALL_KEY_DP + 7 * KEY_GAP_DP + TOOLBAR_DP
+        const val PANEL_DP = KEYS_DP + 20
         const val AGAIN_MS = 700L
         const val TOLD_MS = 4000L
         const val LOW_PAD_DP = 160
         const val MAX_PANEL_FRACTION = 0.7f
+        const val AROUND_DP = 116 // the top bar and system bars
+        const val HALF_DP = 260
+        const val HALF_FRACTION = 0.36f
 
     }
 }
