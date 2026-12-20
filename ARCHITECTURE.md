@@ -263,7 +263,7 @@ keeps the position and must **preserve it across display changes** (don't re-cen
 
 - **AccessibilityService** — the only meaningful permission; scoped to `canPerformGestures`,
   `canRetrieveWindowContent`, and `flagRetrieveInteractiveWindows`, told only of windows coming and going, so the
-  Dock knows what can quit.
+  Dock knows what can quit. It looks at windows only while `onScreen`, and `MainActivity` uses it only after `Consent`.
 - **RECORD_AUDIO** — requested the first time the microphone button is used.
 - **No** internet, foreground service, notifications, `SYSTEM_ALERT_WINDOW` or root.
 - What each is used for, and what is kept, is in [docs/PRIVACY.md](docs/PRIVACY.md).

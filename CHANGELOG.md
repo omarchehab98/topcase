@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.56
+Before you hand over the keys, we talk. Topcase now tells you what it does, what it can see and what it keeps, and waits for a yes. It also stops looking at your windows the moment you leave. Healthy boundaries, finally in writing. 🤝
+
 ## 1.55
 Icon, left, icon, right. Tap it like a drum solo, and your whole desk lands exactly as played. 🥁
 

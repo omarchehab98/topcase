@@ -16,14 +16,14 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.omarchehab.topcase"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.omarchehab.topcase"
         minSdk = 30
-        targetSdk = 35
-        versionCode = 94
-        versionName = "1.55"
+        targetSdk = 36
+        versionCode = 95
+        versionName = "1.56"
     }
 
     buildFeatures {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android shows this where Topcase is turned on. The same as in Consent.kt. -->
+    <string name="accessibility_description">Clicks, scrolls, types and moves windows on the monitor when you use the phone. To find the field you clicked, the window to move and the page to scroll, it can see the apps and windows on your screens and the text in them, and looks only while Topcase is open. Nothing from your screen is saved or sent. Topcase has no internet permission.</string>
+</resources>

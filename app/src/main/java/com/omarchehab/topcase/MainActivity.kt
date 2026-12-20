@@ -39,6 +39,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
 import com.omarchehab.topcase.Look.APP_BG
 import com.omarchehab.topcase.Look.ENGAGED
 import com.omarchehab.topcase.Look.KEY_BG
@@ -91,6 +92,7 @@ class MainActivity : Activity() {
     private lateinit var statusIcon: ImageView
     private var state: TopcaseService.State? = null
     private lateinit var menu: Menu
+    private lateinit var consent: Consent
     private lateinit var menuScroll: ScrollView
     private lateinit var menuCard: LinearLayout
     private lateinit var again: View
@@ -140,7 +142,8 @@ class MainActivity : Activity() {
     private var heldModifiers = emptySet<Modifier>()
     private val modifierKeys = mutableMapOf<Modifier, KeyButton>()
 
-    private val service get() = TopcaseService.instance
+    /** None until the person has agreed to what it does, even if it was turned on in Android's settings already. */
+    private val service get() = TopcaseService.instance?.takeIf { prefs.getBoolean(PREF_AGREED, false) }
     private val usage by lazy { UsageRecorder.get(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -162,6 +165,7 @@ class MainActivity : Activity() {
         setContentView(buildUi())
         root.onPadInView = ::shareEdges
         shareEdges()
+        takeBack()
         thread { wordOdds = WordOdds(assets.open("words.txt").bufferedReader().readLines()) }
     }
 
@@ -170,6 +174,7 @@ class MainActivity : Activity() {
         resumed = true
         handler.removeCallbacks(pollRunnable)
         pollForService()
+        service?.onScreen = true
         dockPanel.refresh() // apps may have come or gone
     }
 
@@ -182,6 +187,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         resumed = false
+        service?.onScreen = false
         dictation.cancel()
         disarm()
         endTold.run(); endOffer.run() // or they would still be there on return
@@ -378,6 +384,7 @@ class MainActivity : Activity() {
         applyReader()
         applyKeyboardPolicy()
         guardTop()
+        svc.onScreen = resumed
         svc.front = front // last, as it is told the state at once
         dockPanel.mark()
     }
@@ -439,10 +446,16 @@ class MainActivity : Activity() {
 
     private fun openAccessibilitySettings() {
         if (service == null) {
+            if (!prefs.getBoolean(PREF_AGREED, false)) return consent.open()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             // The only toast: it is for the settings, where nothing of Topcase shows.
             Toast.makeText(this, "Turn on Topcase, then come back", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun agree() {
+        prefs.edit().putBoolean(PREF_AGREED, true).apply()
+        if (service == null) openAccessibilitySettings() // else it was on already, and is found by itself
     }
 
     // ---- keyboard ----
@@ -1051,6 +1064,8 @@ class MainActivity : Activity() {
 
         menu = buildMenu()
         root.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
+        consent = Consent(this, ::agree)
+        root.addView(consent, FrameLayout.LayoutParams(MATCH, MATCH))
 
         placePanels(); dockPanel.refresh(); refreshDraft()
 
@@ -1068,6 +1083,7 @@ class MainActivity : Activity() {
             statusBar.setPadding(side.left + dp(14), top + dp(8), side.right + dp(14), dp(10))
             for (f in finders()) f.setPadding(side.left, top, side.right, 0)
             menu.setPadding(side.left, 0, side.right, 0)
+            consent.setPadding(side.left + dp(14), top + dp(14), side.right + dp(14), nav + dp(14))
             val low = if (Look.onSide(resources.configuration)) 6 else 12
             for (p in panels()) p.setPadding(side.left + dp(8), dp(8), side.right + dp(8), dp(low) + nav)
             root.post(::refreshDraft)
@@ -1076,9 +1092,17 @@ class MainActivity : Activity() {
         return root
     }
 
+    /** From Android 13 on, with what the manifest says, "back" comes only to what is registered here. */
+    @Suppress("DEPRECATION")
+    private fun takeBack() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::onBackPressed)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (dockPanel.menu.isOpen) dockPanel.menu.close()
+        if (consent.isOpen) consent.close()
+        else if (dockPanel.menu.isOpen) dockPanel.menu.close()
         else if (finder != null) finder?.close()
         else if (menu.isOpen) closeMenu()
         else @Suppress("DEPRECATION") super.onBackPressed()
@@ -1346,6 +1370,7 @@ class MainActivity : Activity() {
         const val REQUEST_MIC = 1
         const val PREF_PANEL = "keyboard_mode"
         const val PREF_READER = "reader"
+        const val PREF_AGREED = "agreed"
         const val PREF_GEAR = "gear"
         const val ASK_MS = 120L
         const val AFTER_ENTER_MS = 400L

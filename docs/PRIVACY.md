@@ -4,6 +4,9 @@ Topcase needs a powerful permission to work, so here is exactly what it does wit
 code, and the sentence that matters most is enforced by Android: **Topcase has no internet permission, so it can't send
 anything anywhere.** Nor does it hand what you say to anything that can.
 
+Topcase says the short version of this before you turn it on, and does nothing until you agree. It looks at the screen only while
+it is open on the phone.
+
 ## What it can see, and why
 
 | Access | Used for | Not used for |

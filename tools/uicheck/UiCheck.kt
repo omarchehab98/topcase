@@ -79,6 +79,23 @@ class UiCheck {
         sink.grab(4, 50f, 50f); sink.drop(50f, 50f); assertEquals(n + 3, shadow.gesturesDispatched.size); assertFalse(shadow.gesturesDispatched.last().description().getStroke(0).willContinue())
     }
     /** Turned on with the clipboard open, it shows what was copied before and what is copied next. */
+    /** "Back" as Android 16 sends it, to what was registered, and not by calling onBackPressed. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun backIsRegistered() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val menu = all(root).filterIsInstance<Popover>().last { it !is Consent }
+        fun back(): android.window.OnBackInvokedCallback {
+            val d = root.viewRootImplDispatcher()
+            return d.javaClass.getDeclaredMethod("getTopCallback").apply { isAccessible = true }.invoke(d) as android.window.OnBackInvokedCallback
+        }
+        all(root).first { it.contentDescription == "Menu" }.performClick(); repeat(8) { Thread.sleep(30); idle(40) }; assertTrue(menu.isOpen)
+        back().onBackInvoked(); assertFalse(menu.isOpen); assertFalse(a.isFinishing)
+    }
+
+    private fun View.viewRootImplDispatcher(): Any {
+        val r = View::class.java.getDeclaredMethod("getViewRootImpl").apply { isAccessible = true }.invoke(this)!!
+        return r.javaClass.getDeclaredMethod("getOnBackInvokedDispatcher").apply { isAccessible = true }.invoke(r)!!
+    }
+
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun clipsOpenBeforeTheService() {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
         val list = all(a.findViewById<ViewGroup>(android.R.id.content)).filterIsInstance<ClipList>().single(); list.open(); idle(900)
@@ -569,6 +586,43 @@ class UiCheck {
         }
         java.io.File(System.getenv("UICHECK_OUT"), "icon.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
+    private val kept get() = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("MainActivity", 0)
+    @org.junit.Before fun agreed() { kept.edit().putBoolean("agreed", true).commit() }
+
+    /** It looks at what is open on the monitor only while Topcase is on the phone's screen. */
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun looksOnlyWhileOpen() {
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        assertTrue(svc.onScreen); c.pause(); assertFalse(svc.onScreen); c.resume(); idle(50); assertTrue(svc.onScreen)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun consentPortrait() = consent("portrait")
+    @Test @Config(qualifiers = "w411dp-h923dp-port-notnight-420dpi") fun consentDay() = consent("day")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-420dpi") fun consentLandscape() = consent("landscape")
+
+    /** Nothing of the service before a yes, and only "Agree" is one. */
+    private fun consent(name: String) {
+        kept.edit().clear().commit()
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get(); val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val card = all(root).filterIsInstance<Consent>().single()
+        fun wait() = repeat(8) { Thread.sleep(30); idle(40) }
+        fun ask() { a.javaClass.getDeclaredMethod("openAccessibilitySettings").apply { isAccessible = true }.invoke(a); wait(); assertTrue(card.isOpen) }
+        fun tap(t: String) { val b = all(card).first { it is Button && it.text.toString() == t }; assertTrue(b.isShown && b.height >= 48 * a.resources.displayMetrics.density - 1); b.performClick(); wait() }
+        fun settings() = Shadows.shadowOf(a).nextStartedActivity?.action
+        val service = a.javaClass.getDeclaredMethod("getService").apply { isAccessible = true }
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, Robolectric.buildService(TopcaseService::class.java).get())
+        assertNull(service.invoke(a))
+        ask(); shot(root, "$name-consent")
+        all(card).filterIsInstance<android.widget.ScrollView>().single().let { assertFalse("all of it in sight", it.canScrollVertically(1)) }
+        tap("Not now"); assertFalse(card.isOpen); assertNull(settings())
+        ask(); a.onBackPressed(); wait(); assertFalse(card.isOpen); assertFalse(a.isFinishing)
+        ask(); card.performClick(); wait(); assertFalse(card.isOpen); assertNull(settings()); assertNull(service.invoke(a))
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        ask(); tap("Agree"); assertFalse(card.isOpen); assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, settings())
+        assertTrue(kept.getBoolean("agreed", false))
+    }
+
     @org.junit.After fun noService() { TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun ev(v: View, a: Int, x: Float = 5f) = MotionEvent.obtain(0, 0, a, x, 5f, 0).let { v.dispatchTouchEvent(it) }
@@ -603,7 +657,7 @@ class UiCheck {
         assertEquals(listOf(android.graphics.Rect(0, 0, root.width, root.height)), root.systemGestureExclusionRects)
         assertEquals(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, a.window.insetsController!!.systemBarsBehavior)
         // anywhere else the edges are Android's
-        val surface = root as LivingSurface; val menu = all(root).filterIsInstance<Popover>().last()
+        val surface = root as LivingSurface; val menu = all(root).filterIsInstance<Popover>().last { it !is Consent }
         fun open(yes: Boolean) { repeat(8) { Thread.sleep(30); idle(40) }; assertEquals(!yes, surface.padInView); assertEquals(yes, root.systemGestureExclusionRects.isEmpty()) }
         all(root).first { it.contentDescription == "Menu" }.performClick(); open(true); assertEquals(1f, menu.getChildAt(0).scaleX)
         a.onBackPressed(); assertFalse(menu.isOpen); open(false); assertEquals(View.GONE, menu.visibility)

@@ -204,7 +204,7 @@ class TopcaseService : AccessibilityService() {
     /** Ready before the next stroke, since looking takes too long to do as it starts. */
     fun findPageSoon() {
         main.removeCallbacks(findPage)
-        if (reader) main.postDelayed(findPage, LOOK_MS)
+        if (reader && onScreen) main.postDelayed(findPage, LOOK_MS)
     }
 
     /** Called on the main thread (touch events). Runs the whole pipeline inline. */
@@ -457,9 +457,17 @@ class TopcaseService : AccessibilityService() {
         main.post { if (display == targetDisplayId) { openApps.see(found); front?.openAppsChanged() } }
     }
 
+    /** Whether Topcase is on the phone's screen. Only then does it look at what is open on the monitor. */
+    var onScreen = false
+        set(on) {
+            if (field == on) return
+            field = on
+            if (on) { lookSoon(); findPageSoon() } else { looker.removeCallbacks(look); main.removeCallbacks(findPage) }
+        }
+
     private fun lookSoon() {
         looker.removeCallbacks(look)
-        looker.postDelayed(look, LOOK_MS)
+        if (onScreen) looker.postDelayed(look, LOOK_MS)
     }
 
     /** Quits an app on the monitor. [done] gets whether that worked. */
