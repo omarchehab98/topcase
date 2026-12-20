@@ -91,17 +91,8 @@ class TopcaseService : AccessibilityService() {
     private lateinit var displayManager: DisplayManager
     private val main = Handler(Looper.getMainLooper())
 
-    /** Called when the user types while the last words after a dictation are still to come. */
-    var onManualInput: (() -> Unit)? = null
-
-    /** Words may still come in. */
-    var isSpeaking: (() -> Boolean)? = null
-
-    /** More is being said. */
-    var isListening: (() -> Boolean)? = null
-
-    /** What is said from here on goes somewhere else than what was said. */
-    var onSplit: (() -> Unit)? = null
+    /** Set while Topcase's screen is in front. */
+    var dictation: Dictation? = null
 
     /** Called once a click on the monitor has had time to focus a field. */
     var onFieldChange: (() -> Unit)? = null
@@ -242,9 +233,9 @@ class TopcaseService : AccessibilityService() {
             // Somebody who clicks while speaking goes on speaking, into what is now clicked or over what is now selected. And a
             // key that waits for the last words is for where it was pressed.
             val ends = clicks || action == GestureAction.RightClick || action == GestureAction.DragEnd
-            if (ends || action == GestureAction.DragStart) onSplit?.invoke()
-            val says = clicks && writesDraft && isSpeaking?.invoke() == true
-            val listens = isListening?.invoke() == true
+            if (ends || action == GestureAction.DragStart) dictation?.split()
+            val says = clicks && writesDraft && dictation?.active == true
+            val listens = dictation?.listening == true
             if (clicks || action == GestureAction.RightClick || action == GestureAction.DragStart) leaveDraft()
             if (listens) when {
                 ends -> holdWords(FIELD_MS)
@@ -276,9 +267,9 @@ class TopcaseService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         // Topcase's own clicks and keys, an app it just opened, or a draft being written
         if (!gear.clicks || !hasMonitor || now - maxOf(lastDesktopTouchMs, ownMs) < OWN_MS || now - openedMs < OPENS_MS) return
-        onSplit?.invoke()
-        val listens = isListening?.invoke() == true
-        val says = writesDraft && isSpeaking?.invoke() == true
+        dictation?.split()
+        val listens = dictation?.listening == true
+        val says = writesDraft && dictation?.active == true
         leaveDraft()
         if (listens) holdWords(FIELD_MS) else if (!says) manualInput()
         dropProof()
@@ -762,7 +753,7 @@ class TopcaseService : AccessibilityService() {
      */
     private fun tryDeliver() {
         if (!draft.onItsWay) return
-        if (isSpeaking?.invoke() == true && isListening?.invoke() != true) { main.postDelayed(delivery, DELIVERY_RETRY_MS); return }
+        if (dictation?.active == true && dictation?.listening != true) { main.postDelayed(delivery, DELIVERY_RETRY_MS); return }
         val last = draft.look()
         val n = targetField() ?: focusedNode()?.takeIf { it.isEditable }?.also { followFocus = true }
         val ready = if (n != null) n.isFocused || last else inputConnection() != null
@@ -792,8 +783,8 @@ class TopcaseService : AccessibilityService() {
     /** What was said stays as it is. Listening goes on, and what is said from here on comes after what is done now. */
     private fun manualInput() {
         ownMs = SystemClock.uptimeMillis()
-        if (isListening?.invoke() == true) {
-            if (holdUntilMs == 0L) onSplit?.invoke() // else nothing has been written since the last time
+        if (dictation?.listening == true) {
+            if (holdUntilMs == 0L) dictation?.split() // else nothing has been written since the last time
             span = null
             spoken = null
             draft.endUtterance()
@@ -803,7 +794,7 @@ class TopcaseService : AccessibilityService() {
         span = null
         spoken = null
         draft.endUtterance()
-        onManualInput?.invoke()
+        dictation?.cancel()
     }
 
     // ---- typing straight into the field ----

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.48
+Enter has learned some manners. It lets you finish your sentence, every last word of it, and only then hits send. The Stop button is always telling the truth now, too. 🎙️
+
 ## 1.47
 Seven little ghosts, politely shown the door. Right clicks land after a flick, the overview stays shut once you've waved it off, a window on the move no longer grabs the app you just switched to, and the keyboard always greets you with letters. 👻
 

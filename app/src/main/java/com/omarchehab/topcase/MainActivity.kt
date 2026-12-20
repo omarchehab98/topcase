@@ -90,7 +90,7 @@ class MainActivity : Activity() {
     private lateinit var again: View
     private val headers = mutableMapOf<Panel, Header>()
     private lateinit var keysArea: KeySurface
-    private var listening = false
+    private val listening get() = dictation.listening
     private var draftInUse = false
     private lateinit var clipList: ClipList
     /** The list that is open. */
@@ -143,21 +143,21 @@ class MainActivity : Activity() {
         Look.follow(resources.configuration)
         shape.setTo(resources.configuration)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContentView(buildUi())
-        root.onPadInView = ::shareEdges
-        shareEdges()
-        thread { wordOdds = WordOdds(assets.open("words.txt").bufferedReader().readLines()) }
         dictation = Dictation(
             this,
             onWords = { words, final -> typedIn?.dictate(words, final) ?: service?.dictate(words, final) },
+            onKey = ::type,
             onListening = { on ->
-                listening = on
                 refreshDictation()
                 refreshDraft()
                 if (!on) autoShift()
             },
             onProblem = { tell(R.drawable.ic_mic, it) },
         )
+        setContentView(buildUi())
+        root.onPadInView = ::shareEdges
+        shareEdges()
+        thread { wordOdds = WordOdds(assets.open("words.txt").bufferedReader().readLines()) }
     }
 
     override fun onResume() {
@@ -192,10 +192,7 @@ class MainActivity : Activity() {
         wiredService?.onState = null
         wiredService?.onOpenApps = null
         wiredService?.onElsewhere = null
-        wiredService?.onManualInput = null
-        wiredService?.isSpeaking = null
-        wiredService?.isListening = null
-            wiredService?.onSplit = null
+        wiredService?.dictation = null
         wiredService?.onNoWindow = null
             wiredService?.onDraft = null
         wiredService?.onFieldChange = null
@@ -415,19 +412,13 @@ class MainActivity : Activity() {
             wiredService?.onState = null
             wiredService?.onOpenApps = null
             wiredService?.onElsewhere = null
-            wiredService?.onManualInput = null
-            wiredService?.isSpeaking = null
-            wiredService?.isListening = null
-            wiredService?.onSplit = null
+            wiredService?.dictation = null
             wiredService?.onNoWindow = null
             wiredService?.onDraft = null
             wiredService?.onFieldChange = null
             wiredService = svc
             if (svc != null) {
-                svc.onManualInput = { dictation.cancel() }
-                svc.isSpeaking = { dictation.active }
-                svc.isListening = { dictation.listening }
-                svc.onSplit = { dictation.split() }
+                svc.dictation = dictation
                 svc.onDraft = { refreshDraft() }
                 svc.onNoWindow = { tell(R.drawable.ic_window_full, "No window") }
                 svc.onFieldChange = { word = null; shift.used(); autoShift(); refreshDraft() }
@@ -645,6 +636,7 @@ class MainActivity : Activity() {
             return
         }
         dictation.hurry() // an Enter that waits goes first
+        if (key is Key.Press && key.code == AndroidKey.ENTER && !key.repeat) svc.settleWords()
         if (returning && !svc.draft.inUse) { held += key; return }
         val act = svc.actFor(key)
         val done = act != KeyAct.DRAFT && svc.act(act, key)
@@ -754,7 +746,7 @@ class MainActivity : Activity() {
         if (mods.isEmpty() && keyCode == AndroidKey.DEL && repeats > WORDS_AFTER && service?.inProse == true) {
             if (repeats % WORD_EVERY == 0) type(Key.Press(keyCode, setOf(Modifier.CTRL), repeat))
         } else if (keyCode == AndroidKey.ENTER && dictation.active) {
-            if (!repeat) dictation.finish { service?.settleWords(); type(Key.Press(keyCode, mods)) } // what was said goes along
+            if (!repeat) dictation.press(Key.Press(keyCode, mods)) // what was said goes along
         } else type(Key.Press(keyCode, mods, repeat))
         if (!repeat && (keyCode == AndroidKey.DEL || draftInUse)) autoShift()
         if (keyCode == AndroidKey.ENTER) { backToLetters(); handler.postDelayed({ autoShift() }, AFTER_ENTER_MS) } // sending empties the field

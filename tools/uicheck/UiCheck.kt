@@ -402,6 +402,28 @@ class UiCheck {
         // without a draft nothing comes along
         svc.clearDraft(); apps.open(); idle(900); assertEquals("", says(apps).text.toString()); assertEquals(6, tiles().size)
     }
+    /** Enter comes once, after the last words, also where writing them ends the utterance or listening can't go on. */
+    @Test fun enterWaitsForTheLastWords() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication(); org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        fun ear() = Shadows.shadowOf(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        fun words(s: String) = android.os.Bundle().apply { putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(s)) }
+        val enter = com.omarchehab.topcase.core.Key.Press(66); val stop = enter.copy(code = 67)
+        for (inside in listOf<Dictation.() -> Unit>({}, { split() }, { cancel() }, { hurry() })) {
+            val log = mutableListOf<String>(); lateinit var d: Dictation
+            d = Dictation(app, { w, f -> if (w.isNotEmpty()) { log += "$w $f"; if (f) d.inside() } }, { log += "key ${it.code}" }, { log += "listens $it" }, { log += it })
+            fun said() = log.toList().also { log.clear() }
+            d.start(); idle(50); assertEquals(listOf("listens true"), said())
+            ear().triggerOnPartialResults(words("on my")); d.press(enter); idle(50); assertEquals(listOf("on my false"), said()); assertTrue(d.listening)
+            ear().triggerOnResults(words("on my way")); idle(50); assertEquals(listOf("on my way true", "key 66"), said().filter { "listens" !in it })
+            if (!d.listening) { d.start(); idle(50); said() }
+            // another key before they are in
+            d.press(enter); d.press(stop); idle(2000); assertEquals(listOf("key 66", "key 67"), said()); assertTrue(d.listening)
+            // it can't go on
+            d.press(enter); org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(false); idle(2000)
+            assertFalse(d.listening); assertFalse(d.active); said().let { assertEquals("key 66", it[0]); assertTrue("$it", "listens false" in it) }; org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+            d.start(); idle(50); assertTrue(d.listening); d.cancel(); assertFalse(d.active)
+        }
+    }
     /** Nothing said is lost or written over, however it was cut short, and Enter waits for the last of it. */
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun spokenWordsAreKept() {
         sixApps(); Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
@@ -427,32 +449,32 @@ class UiCheck {
         assertEquals("One thought and another one and more", svc.draft.text); heard("and more still"); assertEquals("One thought and another one and more still\n", svc.draft.text)
         // or after a moment without them
         // and it goes on listening
-        assertTrue(svc.isListening!!.invoke()); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
-        assertTrue(svc.isListening!!.invoke()); mic("Stop dictation"); idle(2000)
+        assertTrue(svc.dictation!!.listening); hear("last"); all(root).first { it.isShown && it is KeyButton && it.contentDescription == "Enter" }.performClick(); idle(2000); assertTrue(svc.draft.text, svc.draft.text.endsWith("last\n"))
+        assertTrue(svc.dictation!!.listening); mic("Stop dictation"); idle(2000)
         // what plays is asked to pause while it listens, and no longer
         val audio = Shadows.shadowOf(a.getSystemService(android.media.AudioManager::class.java)); fun asked() = audio.lastAudioFocusRequest?.audioFocusRequest
         fun given() = audio.lastAbandonedAudioFocusRequest
         svc.clearDraft(); mic("Dictate"); assertEquals(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, asked()!!.focusGain)
         // silence, as while looking for a field, doesn't end it, and neither does a click: what was said stays, the rest comes after
         hear("buy milk"); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_NO_MATCH); idle(200); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200)
-        assertTrue(all(root).any { it.isShown && it.contentDescription == "Stop dictation" }); hear("and call"); svc.onSplit!!.invoke(); assertTrue(svc.isListening!!.invoke())
+        assertTrue(all(root).any { it.isShown && it.contentDescription == "Stop dictation" }); hear("and call"); svc.dictation!!.split(); assertTrue(svc.dictation!!.listening)
         val before = svc.draft.text; svc.changeDraft(com.omarchehab.topcase.core.TextEdit("")); hear("and call Sam"); idle(800); assertEquals("buy milk and call", before); assertEquals("Sam", svc.draft.text); heard("and call Sam today"); assertEquals("Sam today", svc.draft.text)
         hear("at noon"); assertEquals("Sam today at noon", svc.draft.text)
         // nobody there for long
         idle(61_000); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(200); assertTrue(all(root).any { it.isShown && it.contentDescription == "Dictate" }); assertTrue(asked() === given()); assertEquals("Sam today at noon", svc.draft.text)
         // just after a click, words wait for the field
         mic("Dictate"); TopcaseService::class.java.getDeclaredMethod("holdWords", Long::class.java).apply { isAccessible = true }.invoke(svc, 400L); svc.clearDraft()
-        hear("one"); hear("one two"); svc.onSplit!!.invoke(); hear("one two three"); assertEquals("", svc.draft.text); idle(500); assertEquals("one two three", svc.draft.text)
+        hear("one"); hear("one two"); svc.dictation!!.split(); hear("one two three"); assertEquals("", svc.draft.text); idle(500); assertEquals("one two three", svc.draft.text)
         // typing doesn't end it: what was said stays, and what is said meanwhile comes after what is typed, whole
         fun key(s: String) { all(root).first { it.isShown && it is KeyButton && (it.contentDescription == s || it.text.toString().equals(s, true)) }.performClick(); idle(20) }
         idle(800); svc.clearDraft(); heard("one two three"); svc.clearDraft(); hear("call"); key("Space"); key("m"); hear("call them"); key("e"); hear("call them now"); assertEquals("call me", svc.draft.text)
-        assertTrue(svc.isListening!!.invoke()); idle(800); assertEquals("call me them now", svc.draft.text)
+        assertTrue(svc.dictation!!.listening); idle(800); assertEquals("call me them now", svc.draft.text)
         key("Backspace"); heard("call them now please"); idle(800); assertEquals("call me them no please", svc.draft.text)
         // Enter right after a typed letter has what was said meanwhile before it, and a letter right after Enter comes after it
-        key("x"); hear("yes"); key("Enter"); key("y"); assertEquals("call me them no pleasex yes\ny", svc.draft.text); assertTrue(svc.isListening!!.invoke())
+        key("x"); hear("yes"); key("Enter"); key("y"); assertEquals("call me them no pleasex yes\ny", svc.draft.text); assertTrue(svc.dictation!!.listening)
         // into a search and out again
-        val list = all(root).filterIsInstance<AppList>().single(); idle(800); list.open(); idle(900); hear("app"); list.type('s'); assertTrue(svc.isListening!!.invoke()); hear("app store"); assertTrue(list.isOpen)
-        list.close(); idle(900); assertTrue(svc.isListening!!.invoke()); val kept = svc.draft.text; hear("app store bye"); assertEquals("$kept bye", svc.draft.text)
+        val list = all(root).filterIsInstance<AppList>().single(); idle(800); list.open(); idle(900); hear("app"); list.type('s'); assertTrue(svc.dictation!!.listening); hear("app store"); assertTrue(list.isOpen)
+        list.close(); idle(900); assertTrue(svc.dictation!!.listening); val kept = svc.draft.text; hear("app store bye"); assertEquals("$kept bye", svc.draft.text)
         // an icon picked up from the list takes the keys away from the search, and what was said there stays there
         heard(""); list.open(); idle(900); hear("clock"); list.stopTyping(); idle(20); val there = svc.draft.text; hear("clock too"); idle(800); assertFalse(svc.draft.text, svc.draft.text.drop(there.length).contains("clock")); heard("clock too"); list.close(); idle(900)
         // a caret moved by hand while speaking doesn't say it all again
@@ -467,12 +489,12 @@ class UiCheck {
         val pointer = field("pointer").get(svc) as com.omarchehab.topcase.core.PointerController; pointer.setBounds(3, com.omarchehab.topcase.core.Bounds(2560f, 1440f)); field("targetDisplayId").setInt(svc, 3)
         field("pipeline").set(svc, com.omarchehab.topcase.core.InputPipeline(sink, pointer)); val perform = TopcaseService::class.java.declaredMethods.first { it.name == "perform" }.apply { isAccessible = true }
         for (acts in with(com.omarchehab.topcase.core.GestureAction.LeftClick) { listOf(listOf(this), listOf(com.omarchehab.topcase.core.GestureAction.RightClick), listOf(com.omarchehab.topcase.core.GestureAction.DragStart, com.omarchehab.topcase.core.GestureAction.DragEnd), listOf(this, this)) }) {
-            perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.isListening!!.invoke()); idle(3500); assertTrue("$acts", svc.isListening!!.invoke())
+            perform.invoke(svc, 3, acts, 0L); assertTrue("$acts", svc.dictation!!.listening); idle(3500); assertTrue("$acts", svc.dictation!!.listening)
         }
         assertTrue(sent.contains("button")); val then = svc.draft.text; hear("app store bye for now"); assertEquals("$then for now", svc.draft.text)
         // a Stop that was still in sight doesn't start it
         val late = (Fan::class.java.getDeclaredField("buttons").apply { isAccessible = true }.get(all(root).filterIsInstance<Fan>().single()) as () -> List<Fan.Button>)().single { it.label == "Stop dictation" }
-        mic("Stop dictation"); idle(2000); assertFalse(svc.isListening!!.invoke()); late.run(); idle(100); assertFalse(svc.isListening!!.invoke())
+        mic("Stop dictation"); idle(2000); assertFalse(svc.dictation!!.listening); late.run(); idle(100); assertFalse(svc.dictation!!.listening)
     }
     @Test fun icon() {
         val app = RuntimeEnvironment.getApplication(); val b = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)

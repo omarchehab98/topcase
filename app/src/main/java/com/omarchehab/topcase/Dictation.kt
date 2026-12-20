@@ -12,6 +12,12 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import com.omarchehab.topcase.core.Key
+import com.omarchehab.topcase.core.Listening
+import com.omarchehab.topcase.core.Listening.Ending
+import com.omarchehab.topcase.core.Listening.Event
+import com.omarchehab.topcase.core.Listening.Off
+import com.omarchehab.topcase.core.Listening.On
 import com.omarchehab.topcase.core.Utterance
 
 /**
@@ -24,6 +30,7 @@ import com.omarchehab.topcase.core.Utterance
 class Dictation(
     private val context: Context,
     private val onWords: (words: String, final: Boolean) -> Unit,
+    private val onKey: (Key.Press) -> Unit,
     private val onListening: (Boolean) -> Unit,
     private val onProblem: (String) -> Unit,
 ) {
@@ -32,47 +39,29 @@ class Dictation(
     private val utterance = Utterance()
     private var heardMs = 0L
     private var recognizer: SpeechRecognizer? = null
-    private var stopping = false
-    private var again = false // asked to go on while the last words were still on their way
-    private var then: (() -> Unit)? = null
+    private var state: Listening = Off
 
     /** True while it takes in what is said. */
-    var listening = false
-        private set
+    val listening get() = state.hears
 
     /** True from [start] until the last words have arrived. */
-    val active: Boolean get() = recognizer != null
+    val active get() = state != Off
 
-    fun start() {
-        if (active) {
-            if (stopping && !again) { again = true; listen(true) }
-            return
-        }
-        onWords("", true) // whatever was cut short stays, and what is said now comes after it
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            onProblem("This phone can't dictate offline")
-            return
-        }
-        val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        recognizer = r
-        stopping = false
-        heardMs = SystemClock.uptimeMillis()
-        r.setRecognitionListener(Listener(r))
-        microphone.take()
-        listenWith(r)
-        listen(true)
-    }
+    fun start() = go(Event.Start)
 
-    private fun listenWith(r: SpeechRecognizer) {
-        utterance.end()
-        microphone.expect()
-        r.startListening(intent())
-    }
+    /** Stop listening but still deliver the words already spoken. */
+    fun stop() = go(Event.Stop)
 
-    private fun listen(on: Boolean) {
-        listening = on
-        if (on) microphone.take() else microphone.release()
-        onListening(on)
+    /** Stop at once; words not yet delivered are dropped. */
+    fun cancel() = go(Event.Cancel)
+
+    /** Something else is done already, so what waits for the last words waits no longer. */
+    fun hurry() = go(Event.Hurry, last = "")
+
+    /** Press [key] once the words said so far have arrived, and go on listening. */
+    fun press(key: Key.Press) {
+        hurry()
+        if (active) go(Event.Press(key)) else onKey(key)
     }
 
     /** What is said from here on goes elsewhere. Listening goes on, so nothing is missed. */
@@ -91,57 +80,55 @@ class Dictation(
         onProblem(TAKEN)
     }
 
-    /** Stop listening but still deliver the words already spoken. */
-    fun stop() {
-        if (!active) return
-        if (stopping) { if (again) { again = false; listen(false) }; return }
-        stopping = true
-        recognizer?.stopListening()
-        main.postDelayed(late, LATE_MS)
-        listen(false)
+    /**
+     * The only way from one state to another; what there is to do follows from the two. [last] are the last words, written
+     * before a key that waited for them is pressed. Writing them may lead back here, so [state] is read afresh after it.
+     */
+    private fun go(event: Event, last: String? = null) {
+        val was = state
+        state = was.on(event)
+        if (state == was) return
+        last?.let { onWords(it, true) }
+        val ended = was is Ending && state !is Ending
+        if (ended || state == Off) release()
+        if (was == On && state is Ending) { recognizer?.stopListening(); main.postDelayed(late, LATE_MS) }
+        if (ended) (was as Ending).key?.let(onKey)
+        if (state == On && recognizer == null) open()
+        if (listening) microphone.take() else microphone.release()
+        if (listening != was.hears) onListening(listening)
     }
 
-    /** Do [next] once the words said so far have arrived, and go on listening. */
-    fun finish(next: () -> Unit) {
-        hurry()
-        if (!active) return next()
-        then = next
-        if (stopping) return
-        stopping = true
-        again = true
-        recognizer?.stopListening()
-        main.postDelayed(late, LATE_MS)
+    private val late = Runnable { go(Event.Done, last = "") }
+
+    private fun open() {
+        onWords("", true) // whatever was cut short stays, and what is said now comes after it
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            cancel()
+            onProblem("This phone can't dictate offline")
+            return
+        }
+        val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        recognizer = r
+        heardMs = SystemClock.uptimeMillis()
+        r.setRecognitionListener(Listener(r))
+        microphone.take()
+        listenWith(r)
     }
 
-    /** Something else is done already, so what waits for the last words waits no longer. */
-    fun hurry() { if (then != null) late.run() }
-
-    private val late = Runnable { onWords("", true); ended() }
-
-    /** The last words are in. */
-    private fun ended() {
-        val more = again
-        release()
-        if (more) start() else listen(false)
-    }
-
-    /** Stop at once; words not yet delivered are dropped. */
-    fun cancel() {
-        if (!active) return
-        release()
-        listen(false)
+    private fun listenWith(r: SpeechRecognizer) {
+        utterance.end()
+        microphone.expect()
+        r.startListening(intent())
     }
 
     private fun release() {
         val r = recognizer ?: return
-        val next = then
-        recognizer = null; again = false; then = null
+        recognizer = null
         utterance.end()
         main.removeCallbacks(late)
         r.cancel()
         // destroy() from inside one of the recognizer's own callbacks is unsafe, so defer it.
         main.post { r.destroy() }
-        next?.invoke()
     }
 
     private fun intent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -166,31 +153,32 @@ class Dictation(
         private fun words(b: Bundle?) =
             b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
-        private fun tell(guess: String, final: Boolean) {
+        private fun heard(guess: String): String {
             if (guess.isNotBlank()) heardMs = SystemClock.uptimeMillis()
-            onWords(utterance.rest(guess), final)
+            return utterance.rest(guess)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (current) tell(words(partialResults), false)
+            if (current) onWords(heard(words(partialResults)), false)
         }
 
         override fun onResults(results: Bundle?) {
             if (!current) return
-            tell(words(results), true)
-            if (!current) return
-            if (stopping) ended() else listenWith(r)
+            val said = heard(words(results))
+            if (state is Ending) return go(Event.Done, said)
+            onWords(said, true)
+            if (current) listenWith(r)
         }
 
         override fun onError(error: Int) {
             if (!current) return
             Log.w(TAG, "speech error $error")
+            if (state is Ending) return go(Event.Done, last = "")
             onWords("", true) // end the utterance, keeping whatever was already written
             if (!current) return
-            if (stopping) return ended()
             val silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             if (silence && !microphone.shared && SystemClock.uptimeMillis() - heardMs < QUIET_MS) {
-                main.postDelayed({ if (current && !stopping) listenWith(r) }, AGAIN_MS)
+                main.postDelayed({ if (current && state == On) listenWith(r) }, AGAIN_MS)
                 return
             }
             cancel()
