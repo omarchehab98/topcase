@@ -5,7 +5,7 @@
 All it needs is a monitor and one cable. Topcase turns the phone itself into the trackpad and keyboard, so there is no
 mouse to find and no laptop to carry.
 
-<p align="center"><img src="docs/screenshot.png" width="280" alt="Topcase: a trackpad above a keyboard"></p>
+<p align="center"><img src="docs/screenshot.png" width="280" alt="Topcase: a trackpad with two fingers glowing on it, above the Dock and its window buttons"></p>
 
 - **Trackpad.** Tap to click, two fingers to right-click or scroll, tap and slide to drag.
 - **Keyboard.** Types into the field you clicked, with Escape, Control, arrows and a clipboard.
