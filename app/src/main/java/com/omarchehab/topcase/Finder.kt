@@ -10,8 +10,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.omarchehab.topcase.core.AndroidKey
 import com.omarchehab.topcase.core.Edit
+import com.omarchehab.topcase.core.Find
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.Modifier
+import com.omarchehab.topcase.core.Screen
 import com.omarchehab.topcase.core.TextEdit
 
 /**
@@ -22,11 +24,12 @@ import com.omarchehab.topcase.core.TextEdit
 @SuppressLint("ViewConstructor")
 abstract class Finder(
     context: Context,
+    val kind: Find,
     name: String,
     /** Said when there is nothing at all. */
     private val none: String,
-    /** It opened, closed, or put the keys away. */
-    private val onChange: (Finder) -> Unit,
+    /** It opens, closes and gets the keys only by way of the [Screen], which it then [follow]s. */
+    private val ask: (Screen.Event) -> Unit,
 ) : LinearLayout(context) {
 
     protected val list = LinearLayout(context).apply { orientation = VERTICAL }
@@ -125,40 +128,32 @@ abstract class Finder(
     /** Nothing is asked for, so of all there is it shows one at a time. */
     protected val single get() = compact && asked.isEmpty()
 
-    open fun open() {
+    fun open() {
+        if (isOpen) return type()
         whole = carried()
         edit = TextEdit(landed, 0, landed.length) // selected, so typing replaces it
-        isOpen = true; typing = true; said = null
-        visibility = VISIBLE
-        alpha = 0f; animate().alpha(1f).setDuration(APPEAR_MS).start()
-        onChange(this)
-        fill()
+        said = null
+        ask(Screen.Event.Opened(kind, searching = true))
         scroll.toTop()
     }
 
-    open fun close() {
-        if (!isOpen) return
-        isOpen = false; typing = false
-        visibility = GONE
-        list.removeAllViews(); items.clear()
-        onChange(this)
-    }
+    fun close() { if (isOpen) ask(Screen.Event.Closed(kind)) }
 
     /** Brings the keys up to type here. */
-    fun type() {
-        if (typing) return
-        typing = true
-        onChange(this)
-        fill()
-    }
+    fun type() { if (isOpen && !typing) ask(Screen.Event.Opened(kind, searching = true)) }
 
     /** Puts the keys away and keeps what was found, e.g. to drag one of them to the Dock. */
-    fun stopTyping() {
-        if (!typing) return
-        typing = false
-        onChange(this)
-        refreshField()
+    fun stopTyping() { if (typing) ask(Screen.Event.Opened(kind, searching = false)) }
+
+    fun follow(screen: Screen) {
+        val was = isOpen
+        isOpen = screen.open == kind; typing = screen.into == kind
+        if (isOpen == was) return refreshField()
+        visibility = if (isOpen) VISIBLE else GONE
+        if (isOpen) { alpha = 0f; animate().alpha(1f).setDuration(APPEAR_MS).start() } else empty()
     }
+
+    protected open fun empty() { list.removeAllViews(); items.clear() }
 
     private var under = 0
 

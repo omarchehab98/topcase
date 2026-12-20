@@ -43,6 +43,14 @@ data class Screen(
     /** Whether the keyboard is up, as the panel or for a list. */
     val keys get() = if (open != null) searching else panel == Panel.KEYBOARD
 
+    /** The list that gets what is typed and said. Without one, that is for the monitor or the draft. */
+    val into get() = open?.takeIf { searching }
+
+    /** Whether the panels change places in a wave on [event]. Not under an icon picked up from a list, or where the keyboard was anyway. */
+    fun waves(event: Event) = on(event).let { next ->
+        next.keys != keys && (event is Event.Show || event is Event.Beside || (open == null) != (next.open == null) && next.panel == Panel.DOCK)
+    }
+
     /** The row of three, the same in every view. Each button shows what pressing it does now. */
     fun row(listening: Boolean, next: Panel = panel.other) = listOf(
         Button.CLIPBOARD,

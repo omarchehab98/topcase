@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.53
+Changed your mind halfway? Flip between the Dock and the keyboard over an open list, and the keys turn around mid-air instead of jumping to the end first. 🌊
+
 ## 1.52
 Thirteen little wires between the screen and the engine are now one plug. Turn Topcase on with your clipboard already open, and new copies show up right away. 🔌
 

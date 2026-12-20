@@ -9,7 +9,9 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.omarchehab.topcase.core.Find
 import com.omarchehab.topcase.core.Found
+import com.omarchehab.topcase.core.Screen
 
 /** Every app. Tap to open, hold to drag onto the Dock, which comes back for that. */
 @SuppressLint("ViewConstructor")
@@ -19,13 +21,13 @@ class AppList(
     private val find: (String) -> List<Found>,
     private val onOpen: (AppCatalog.App, purposes: Set<String>) -> Unit,
     private val onLift: (AppCatalog.App, View) -> Unit,
-    onChange: (Finder) -> Unit,
-) : Finder(context, "Applications", "", onChange) {
+    ask: (Screen.Event) -> Unit,
+) : Finder(context, Find.APPS, "Applications", "", ask) {
 
     private var apps = emptyList<Pair<AppCatalog.App, Set<String>>>() // each with what it was found to be for
     private var shown: Any? = null // what the list holds, when that is every app
 
-    override fun close() { shown = null; super.close() }
+    override fun empty() { shown = null; super.empty() }
 
     override fun take(at: Int) { apps.getOrNull(at)?.let { (app, purposes) -> onOpen(app, purposes) } }
 

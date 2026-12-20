@@ -16,6 +16,7 @@ import com.omarchehab.topcase.core.DockApps
 import com.omarchehab.topcase.core.DockLayout
 import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.Reorder
+import com.omarchehab.topcase.core.Screen
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -34,12 +35,12 @@ class DockPanel(
     private val isOpen: (id: String) -> Boolean,
     private val onQuit: (id: String) -> Unit,
     private val onPlace: (Place, icon: Int) -> Unit,
-    private val onFinder: (Finder) -> Unit,
+    private val ask: (Screen.Event) -> Unit,
     private val onFull: () -> Unit,
     header: View,
 ) : LinearLayout(context) {
 
-    val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, onFinder)
+    val appList: AppList = AppList(context, catalog, { catalog.search.find(it, use, System.currentTimeMillis()) }, ::open, ::liftFound, ask)
     val menu = DockMenu(context)
     private val row = DockRow(context, { if (!appList.isOpen) appList.open() }, { open(it) }, ::lift, isOpen)
 

@@ -13,6 +13,8 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.omarchehab.topcase.core.Find
+import com.omarchehab.topcase.core.Screen
 
 /**
  * What was copied, the one used last first. Tap to paste, hold for more. The arrows go through them one by one, above the
@@ -25,8 +27,8 @@ class ClipList(
     private val clips: (query: String) -> List<String>,
     private val onPaste: (String) -> Unit,
     private val onHold: (String, View) -> Unit,
-    onChange: (Finder) -> Unit,
-) : Finder(context, "Clipboard", "Text you copy or cut here is kept here", onChange) {
+    ask: (Screen.Event) -> Unit,
+) : Finder(context, Find.CLIPS, "Clipboard", "Text you copy or cut here is kept here", ask) {
 
     private var found = emptyList<String>()
 

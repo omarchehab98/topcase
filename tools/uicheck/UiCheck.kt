@@ -420,7 +420,7 @@ class UiCheck {
         listOf("first one", "second two").forEach(svc.clips::add)
         // a message that finds nothing: it is there, all apps are too, and typing replaces it
         draft("See you\nat noon"); apps.open(); idle(900); assertEquals("See you at noon", says(apps).text.toString()); assertEquals(0 to 15, says(apps).selectionStart to says(apps).selectionEnd)
-        assertEquals(6, tiles().size); shot(root, "draft-along"); assertFalse("nothing to take", apps.press(android.view.KeyEvent.KEYCODE_ENTER, false))
+        assertTrue("seen to be selected", says(apps).isFocused); assertEquals(6, tiles().size); shot(root, "draft-along"); assertFalse("nothing to take", apps.press(android.view.KeyEvent.KEYCODE_ENTER, false))
         apps.type('b'); idle(50); assertEquals("b", says(apps).text.toString()); assertEquals(listOf("b"), tiles().map { it.contentDescription })
         tiles().single().performClick(); idle(900); assertFalse(apps.isOpen); assertEquals("See you\nat noon", svc.draft.text)
         // closed again, or erased there, it is still the draft
@@ -429,7 +429,7 @@ class UiCheck {
         // what finds the app has served
         draft("c"); apps.open(); idle(900); assertEquals(listOf("c"), tiles().map { it.contentDescription }); assertTrue(apps.press(android.view.KeyEvent.KEYCODE_ENTER, false)); idle(900); assertFalse(apps.isOpen); assertEquals("", svc.draft.text)
         // the same with clips: one that isn't found joins the draft, one that is found goes alone
-        draft("Meet at "); clips.open(); idle(900); assertEquals("Meet at", says(clips).text.toString()); shot(root, "draft-along-clips"); clips.press(android.view.KeyEvent.KEYCODE_ENTER, false); idle(1500); assertEquals("Meet at second two", svc.draft.text)
+        draft("Meet at "); clips.open(); idle(900); assertEquals("Meet at", says(clips).text.toString()); assertTrue(says(clips).isFocused); shot(root, "draft-along-clips"); clips.press(android.view.KeyEvent.KEYCODE_ENTER, false); idle(1500); assertEquals("Meet at second two", svc.draft.text)
         draft("first"); clips.open(); idle(900); clips.press(android.view.KeyEvent.KEYCODE_ENTER, false); idle(1500); assertEquals("first one", svc.draft.text)
         // what is copied there keeps its lines
         draft("One\ntwo"); clips.open(); idle(900); assertTrue(clips.shortcut(com.omarchehab.topcase.core.Key.Shortcut('c', setOf(com.omarchehab.topcase.core.Modifier.CTRL)))); assertEquals("One\ntwo", svc.clips.items.first()); clips.close(); idle(900); assertEquals("One\ntwo", svc.draft.text)

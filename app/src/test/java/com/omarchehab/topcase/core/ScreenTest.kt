@@ -56,6 +56,21 @@ class ScreenTest {
         for (s in all) assertEquals("$s", s.searching || s.open == null && s.panel == Panel.KEYBOARD, s.keys)
     }
 
+    @Test fun `a list gets what is typed exactly while it is open with the keys up`() {
+        for (s in all) { assertEquals("$s", s.open != null && s.keys, s.into != null); if (s.into != null) assertEquals(s.open, s.into) }
+    }
+
+    @Test fun `there is a wave only where the panels change places, and always for the switch`() {
+        for (s in all) for (e in events) {
+            if (s.waves(e)) assertTrue("$s $e", s.on(e).keys != s.keys)
+            if (e is Show) assertEquals("$s $e", s.on(e).keys != s.keys, s.waves(e))
+        }
+    }
+
+    @Test fun `an icon picked up from a list has no wave under it`() {
+        for (s in all) s.open?.let { assertFalse("$s", s.waves(Opened(it, false))) }
+    }
+
     @Test fun `what comes or goes changes the panel and nothing else`() {
         for (s in all) for (g in Gear.entries) assertEquals(s.copy(gear = g, panel = s.on(Beside(g)).panel), s.on(Beside(g)))
     }

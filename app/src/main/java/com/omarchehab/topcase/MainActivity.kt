@@ -100,10 +100,10 @@ class MainActivity : Activity() {
     private val draftInUse get() = service?.draft?.inUse == true
     private lateinit var clipList: ClipList
     /** The list that is open. */
-    private val finder get() = screen.open?.let { open -> finders().first { kind(it) == open } }
+    private val finder get() = screen.open?.let { open -> finders().first { it.kind == open } }
     /** The one open, while there is trackpad below it. */
     private val strip get() = finder?.takeIf { it.compact }
-    private val typedIn get() = finder?.takeIf { it.typing }
+    private val typedIn get() = finder?.takeIf { it.kind == screen.into }
     private var toFinder = false // where the special key held now goes
     private val split get() = Look.onSide(resources.configuration) // the keys are in two halves
     private lateinit var dictation: Dictation
@@ -281,11 +281,38 @@ class MainActivity : Activity() {
     private val screen get() = changed ?: Screen(Panel.of(prefs.getInt(PREF_PANEL, 0)), prefs.getBoolean(PREF_READER, false), gear = Gear.entries.firstOrNull { it.name == prefs.getString(PREF_GEAR, null) } ?: Gear.NONE).also { changed = it }
     private val panel get() = screen.panel
 
-    private fun on(event: Screen.Event) {
-        val next = screen.on(event)
-        if (next.panel != panel || next.reader != screen.reader || next.gear != screen.gear)
-            prefs.edit().putInt(PREF_PANEL, next.panel.saved).putBoolean(PREF_READER, next.reader).putString(PREF_GEAR, next.gear.name).apply()
-        changed = next
+    /** Everything that follows from a change, whoever asked for it. The panels turn in a wave from [x], [y], where the finger is. */
+    private fun on(event: Screen.Event, x: Float = root.fingerX, y: Float = root.fingerY) {
+        val was = screen; val now = was.on(event); val waves = was.waves(event)
+        if (now.panel != was.panel || now.reader != was.reader || now.gear != was.gear)
+            prefs.edit().putInt(PREF_PANEL, now.panel.saved).putBoolean(PREF_READER, now.reader).putString(PREF_GEAR, now.gear.name).apply()
+        if (now.open == was.open && now.keys == was.keys) { changed = now; return }
+        val turns = now.open != was.open
+        if (now.into != was.into) turnDictation() // what is said next goes where the keys do
+        changed = now
+        if (turns && Find.CLIPS in listOf(was.open, now.open)) service?.watchClips(if (now.open == Find.CLIPS) clipList::renew else null)
+        if (now.open == Find.CLIPS && focus.yields) focus(Needed(Need.ONCE)) // Android lets only the app with input focus see what was copied
+        if (turns) focus(Done(Need.SEARCH))
+        if (now.open == null) focus(Done(Need.ONCE))
+        disarm(); dockPanel.menu.close()
+        if (turns || now.open != null) word = null
+        for (f in finders()) f.follow(now)
+        if (now.keys && (turns || !was.keys)) turnTo(LETTERS)
+        if (now.into != null) { shift.reset(); refreshShift() } else autoShift()
+        placePanels()
+        finder?.let(::coverFinder)
+        if (waves && !now.keys) dockPanel.refresh()
+        if (waves) morph.turn(now.keys, x, y) else morph.finish()
+        if (now.open == null && now.keys) offerDraft() else refreshDraft()
+        if (now.into != was.into) typedIn?.fill() // after the draft, which lets go of the caret
+        val onKeys = now.keys && root.fingerY >= keyboardPanel.top && !keyboardPanel.inGap(root.fingerX)
+        if (turns && now.open == null && !onKeys) linger {} // a second tap isn't for what was behind it
+    }
+
+    /** Over a list with the keys up the Dock keeps its place, so an icon held there can be dropped on it at once. */
+    private fun placePanels() {
+        keyboardPanel.visibility = if (screen.keys) View.VISIBLE else View.GONE
+        dockPanel.visibility = if (!screen.keys) View.VISIBLE else if (screen.open != null) View.INVISIBLE else View.GONE
     }
 
     /** One finger scrolls and two move the pointer. */
@@ -306,78 +333,16 @@ class MainActivity : Activity() {
 
     private fun show(next: Panel) = change(next, root.fingerX, root.fingerY)
 
-    /** In a wave from [x], [y], where the finger is. */
     private fun change(next: Panel, x: Float, y: Float) {
-        val list = finder
-        if (list != null) {
-            if (screen.keys == (next == Panel.KEYBOARD)) return
-            turnDictation() // what is said next goes where the keys do
-            on(Screen.Event.Show(next))
-            if (next == Panel.KEYBOARD) list.type() else { dockPanel.refresh(); list.stopTyping() }
-            return morph.turn(next == Panel.KEYBOARD, x, y)
-        }
-        disarm()
-        val turns = next != panel
-        on(Screen.Event.Show(next))
-        refreshPanel()
-        if (turns) morph.turn(next == Panel.KEYBOARD, x, y)
-        if (panel == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift(); if (turns) offerDraft() }
+        on(Screen.Event.Show(next), x, y)
+        if (finder == null && next == Panel.KEYBOARD) { service?.resyncIfChanged(); autoShift() }
     }
 
     /** Something to type or point with came or went. Nothing moves under a finger or a text being written. */
     private fun refreshGear() {
         val now = state?.gear ?: return
         if (now == screen.gear || root.touched || draftInUse) return
-        val was = panel
-        on(Screen.Event.Beside(now))
-        if (panel == was || finder != null) return // a list leads back to it by itself
-        disarm()
-        refreshPanel()
-        morph.turn(panel == Panel.KEYBOARD, root.width / 2f, root.height.toFloat())
-    }
-
-    private fun refreshPanel() {
-        val mode = panel
-        if (mode == Panel.KEYBOARD && keyboardPanel.visibility != View.VISIBLE) turnTo(LETTERS)
-        keyboardPanel.visibility = if (mode == Panel.KEYBOARD) View.VISIBLE else View.GONE
-        dockPanel.visibility = if (mode == Panel.DOCK) View.VISIBLE else View.GONE
-        dockPanel.menu.close()
-        if (mode == Panel.DOCK) dockPanel.refresh()
-        refreshDraft()
-    }
-
-    /**
-     * The keyboard comes up, whole, to type in a [Finder], whichever panel was there. It is still the
-     * [panel], so closing leads back to it. With the keys put away the Dock is there, to drop an app on.
-     */
-    private fun finderChanged(f: Finder) {
-        if (f === clipList && !f.isOpen) service?.watchClips(null)
-        if (!f.isOpen && finder !== f) return // another has taken its place
-        val typed = keyboardPanel.visibility == View.VISIBLE
-        val opens = f.isOpen && finder == null
-        morph.finish()
-        if (f === clipList && f.isOpen) {
-            service?.watchClips(clipList::renew)
-            if (focus.yields) focus(Needed(Need.ONCE)) // Android lets only the app with input focus see what was copied
-        }
-        if (finder !== f || !f.isOpen) focus(Done(Need.SEARCH))
-        if (!f.isOpen) focus(Done(Need.ONCE))
-        dockPanel.menu.close()
-        val was = finder
-        if (was !== f || !f.isOpen || f.typing != screen.searching) turnDictation() // what is said next goes where the keys do
-        on(if (f.isOpen) Screen.Event.Opened(kind(f), f.typing) else Screen.Event.Closed(kind(f)))
-        if (was !== f) was?.close()
-        word = null; disarm()
-        if (f.isOpen || panel == Panel.KEYBOARD) turnTo(LETTERS) // the Dock is made of the keys there are
-        if (f.typing) { shift.reset(); refreshShift() } else autoShift()
-        keyboardPanel.visibility = if (screen.keys) View.VISIBLE else View.GONE
-        // Keeps its place, so an icon held in the list can be dropped on it at once.
-        dockPanel.visibility = if (f.typing) View.INVISIBLE else if (f.isOpen || panel == Panel.DOCK) View.VISIBLE else View.GONE
-        if (f.isOpen) coverFinder(f)
-        if (panel == Panel.DOCK && (opens || !f.isOpen && typed)) morph.turn(opens, root.fingerX, root.fingerY)
-        if (!f.isOpen && panel == Panel.KEYBOARD) offerDraft() else refreshDraft()
-        val onKeys = screen.keys && root.fingerY >= keyboardPanel.top && !keyboardPanel.inGap(root.fingerX)
-        if (!f.isOpen && was === f && !onKeys) linger {} // a second tap isn't for what was behind it
+        on(Screen.Event.Beside(now), root.width / 2f, root.height.toFloat())
     }
 
     /** Its rows stay above the panel or, with the keys in halves, between them all the way down. */
@@ -775,7 +740,7 @@ class MainActivity : Activity() {
         })
         root.keys = keysArea
         for (r in extraKeyRows()) keysArea.addView(r)
-        clipList = ClipList(this, { service?.clips?.find(it).orEmpty() }, ::paste, ::holdClip, ::finderChanged)
+        clipList = ClipList(this, { service?.clips?.find(it).orEmpty() }, ::paste, ::holdClip) { on(it) }
         rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keysArea.addView(rowsContainer)
         populateRows()
@@ -1087,7 +1052,7 @@ class MainActivity : Activity() {
         menu = buildMenu()
         root.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        refreshPanel()
+        placePanels(); dockPanel.refresh(); refreshDraft()
 
         // Inset the top bar below the status bar / cutout, and the keyboard panel above the
         // navigation bar (3-button or gesture), so its bottom row is never hidden.
@@ -1127,10 +1092,8 @@ class MainActivity : Activity() {
         // A keyboard or a mouse that comes or goes changes nothing here.
         if (shape.updateFrom(newConfig) and SHAPE == 0) return
         fan.stop()
-        morph.finish()
-        endAgain.run()
         finder?.close()
-        morph.finish()
+        morph.finish(); endAgain.run()
         val index = root.indexOfChild(finders().first())
         for (p in panels() + finders() + dockPanel.menu) root.removeView(p)
         keyboardPanel = buildKeyboardPanel()
@@ -1139,7 +1102,7 @@ class MainActivity : Activity() {
         for (p in panels()) root.addView(p, index + finders().size, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
         root.addView(dockPanel.menu, root.indexOfChild(keyPreview), FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
-        refreshPanel()
+        placePanels(); dockPanel.refresh(); refreshDraft()
         refreshModifiers()
         refreshDictation()
         refreshDraft()
@@ -1158,8 +1121,6 @@ class MainActivity : Activity() {
         f.field.copied = { service?.copied() }
         f.field.onTouch = { focus(Needed(Need.SEARCH)) }
     }
-
-    private fun kind(f: Finder) = if (f === clipList) Find.CLIPS else Find.APPS
 
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
     private fun fanButtons() = rowButtons(if (screen.keys) Panel.DOCK else Panel.KEYBOARD)
@@ -1201,7 +1162,7 @@ class MainActivity : Activity() {
         isOpen = { service?.isOpen(it) == true },
         onQuit = { id -> if (!nowhere()) service?.quitApp(id) { if (!it) tell(R.drawable.ic_apps, "Couldn't quit") } },
         onPlace = { place, icon -> if (!nowhere()) service?.placeWindow(place) { if (it) say(icon, "Again for another width") else tell(icon, "No window") } ?: tell(icon, "No window") },
-        onFinder = ::finderChanged,
+        ask = { on(it) },
         onFull = ::refuse,
         header = header,
     )
