@@ -211,8 +211,8 @@ class AccessibilityInputSink(
     }
 
     /** One drag by itself, e.g. of a title bar. [done] gets whether it ran to its end. */
-    fun drag(displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, ms: Long, done: (Boolean) -> Unit) {
-        val path = Path().apply { moveTo(clampX(fromX), clampY(fromY)); lineTo(clampX(toX), clampY(toY)) }
+    fun drag(displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, bend: Float, ms: Long, done: (Boolean) -> Unit) {
+        val path = Path().apply { moveTo(clampX(fromX), clampY(fromY)); if (bend > 0) lineTo(clampX(fromX), clampY(fromY + bend)); lineTo(clampX(toX), clampY(toY + bend)) }
         val started = dispatch(displayId, StrokeDescription(path, 0L, ms), object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(d: GestureDescription?) = done(true)
             override fun onCancelled(d: GestureDescription?) = done(false)

@@ -118,6 +118,9 @@ class MainActivity : Activity() {
     private var yieldingFocus = false
     private var topInset = 0
     private var edgeTouch = false
+    private var edgeMoved = false
+    private var edgeX = 0f
+    private var edgeY = 0f
     private val shift = ShiftState()
     private var word: String? = null     // so far, empty for a new one, null if unknown. Memory only
     @Volatile private var wordOdds: WordOdds? = null
@@ -216,7 +219,12 @@ class MainActivity : Activity() {
             e.setLocation(e.rawX - at[0], e.rawY - at[1])
             // Two windows can't share one touch, so a finger here while another is down doesn't count.
             if (e.actionMasked == MotionEvent.ACTION_DOWN) edgeTouch = !root.touched
-            if (edgeTouch) root.dispatchTouchEvent(e)
+            if (!edgeTouch) return@guardTopEdge
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) { edgeX = e.x; edgeY = e.y; edgeMoved = false }
+            else if (hypot(e.x - edgeX, e.y - edgeY) > dp(TAP_DP)) edgeMoved = true
+            // A tap up there is meant for what Android shows there, not for the monitor.
+            if (e.actionMasked == MotionEvent.ACTION_UP && !edgeMoved) e.action = MotionEvent.ACTION_CANCEL
+            root.dispatchTouchEvent(e)
         }
     }
 

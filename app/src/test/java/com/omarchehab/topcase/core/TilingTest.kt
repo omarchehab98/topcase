@@ -16,7 +16,8 @@ import org.junit.Test
 /** On the 2560x1902 monitor of [WindowPickerTest], where a window fills 38 to 1813 between status bar and taskbar. */
 class TilingTest {
     private val w = 2560
-    private val tiling = Tiling(w, 1902)
+    private var narrowest = 0 // of the app in a test, once it was asked for less
+    private val tiling = Tiling(w, 1902) { it.right - it.left == narrowest }
     private fun at(left: Int, right: Int, top: Int = 38, bottom: Int = 1813) = DeskWindow(1, "app", left, top, right, bottom)
 
     /** An app with a narrowest width, pressed as DesktopWindows does it. A refused edge stays where the width allows. */
@@ -32,6 +33,7 @@ class TilingTest {
                 val e = tiling.edge(now, place, tiling.goal(place, to), i) ?: break
                 now = if (e.left) now.copy(left = minOf(e.to, now.right - min)) else now.copy(right = maxOf(e.to, now.left + min))
             }
+            if (tiling.stopsShort(now, tiling.goal(place, to))) narrowest = now.right - now.left
             if (!tiling.same(now, from)) return now
             to = tiling.instead(now, place, to) ?: return now
         }
@@ -66,6 +68,11 @@ class TilingTest {
     @Test fun `a few px off still counts`() {
         assertEquals(THIRD, tiling.next(at(6, 1262), LEFT))
         assertEquals(TWO_THIRDS, tiling.next(at(0, w, 40, 1800), CENTER))
+    }
+
+    @Test fun `pulled narrower by hand, it goes to half first`() {
+        assertEquals(HALF, tiling.next(at(0, 1075), LEFT)); assertEquals(HALF, tiling.next(at(w - 1075, w), RIGHT))
+        narrowest = 1075; assertEquals(TWO_THIRDS, tiling.next(at(0, 1075), LEFT))
     }
 
     @Test fun `an app that stops short of a third goes on from there`() {

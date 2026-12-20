@@ -15,7 +15,12 @@ enum class Place(val steps: List<Width>) {
  * Works out the next width from where the window is, so it stays right when the person moves, resizes or
  * switches windows in between.
  */
-class Tiling(private val width: Int, private val height: Int) {
+class Tiling(
+    private val width: Int,
+    private val height: Int,
+    /** Whether the window was asked to be a third wide and stopped short, as some apps do. */
+    private val stoppedShort: (DeskWindow) -> Boolean = { false },
+) {
 
     /** One side of a window to move, and where to. */
     data class Edge(val left: Boolean, val to: Int)
@@ -70,8 +75,8 @@ class Tiling(private val width: Int, private val height: Int) {
         if (!isAt(w, place)) return null
         val part = part(w)
         return place.steps.firstOrNull { abs(part - it.part) <= NEAR }
-            // An app may not go as narrow as a third. Then this is its third, or the cycle would never get past it.
-            ?: Width.THIRD.takeIf { part < place.steps.map { s -> s.part }.sorted()[1] }
+            // Then this is its third, or the cycle would never get past it. A width chosen by hand isn't.
+            ?: Width.THIRD.takeIf { part < place.steps.map { s -> s.part }.sorted()[1] && stoppedShort(w) }
     }
 
     /**
@@ -144,6 +149,9 @@ class Tiling(private val width: Int, private val height: Int) {
         val to = if (place == Place.LEFT) beside.left else w.left
         return ((from + to) / 2).takeIf { to - from in SEAM..most }
     }
+
+    /** Whether a window that was to be a third wide isn't, though no more is under way. */
+    fun stopsShort(w: DeskWindow, to: Goal) = to.step == Width.THIRD && part(w) > Width.THIRD.part + NEAR
 
     /** The edge that the seam is at. */
     fun inner(place: Place, to: Goal) = if (place == Place.LEFT) Edge(false, to.right) else Edge(true, to.left)

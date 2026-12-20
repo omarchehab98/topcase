@@ -13,6 +13,7 @@ import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.Tiling
 import com.omarchehab.topcase.core.Width
 import com.omarchehab.topcase.core.WindowPicker
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -28,7 +29,8 @@ import kotlin.math.roundToInt
  */
 class DesktopWindows(
     private val service: AccessibilityService,
-    private val drag: (displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, ms: Long, done: (Boolean) -> Unit) -> Unit,
+    /** Goes down by [bend] first and then across. Android takes no notice of the first bit of a drag, and this way none of it is lost. */
+    private val drag: (displayId: Int, fromX: Float, fromY: Float, toX: Float, toY: Float, bend: Float, ms: Long, done: (Boolean) -> Unit) -> Unit,
     private val aside: (Runnable) -> Unit,
     /** The windows that those in sight cover. Android doesn't report them. */
     private val behind: (sight: List<DeskWindow>) -> List<DeskWindow>,
@@ -41,6 +43,12 @@ class DesktopWindows(
     private var move: Move? = null
     private var unpaired = 0 // how often Android joined no two windows that it should have
 
+    private var narrowest: DeskWindow? = null // where one stopped short of a third
+
+    private fun tiling(monitor: DisplayInfo) = Tiling(monitor.width, monitor.height) { w ->
+        narrowest?.let { it.app == w.app && abs((it.right - it.left) - (w.right - w.left)) <= monitor.width * 0.01f } == true
+    }
+
     /** The window in front, or of the app just [opened] once it is. */
     fun meant(displayId: Int, opened: String?) = WindowPicker.meant(on(displayId), opened)
 
@@ -51,7 +59,7 @@ class DesktopWindows(
         val windows = WindowPicker.titled(on(monitor.id))
         val front = windows.firstOrNull() ?: return false
         val sight = windows.map { it.window }
-        val to = Tiling(monitor.width, monitor.height).goal(front.window, place, sight + behind(sight), presses)
+        val to = tiling(monitor).goal(front.window, place, sight + behind(sight), presses)
         return Move(monitor, place, front.window).also { move = it }.go(windows, to, sight + behind(sight))
     }
 
@@ -60,19 +68,26 @@ class DesktopWindows(
         val startedMs = SystemClock.uptimeMillis()
         private var then: Place? = null // pressed meanwhile
         private var presses = 0
-        private val tiling = Tiling(monitor.width, monitor.height)
+        private val tiling = tiling(monitor)
         private var asked = 0
         private var retried = false
 
+        private var toThird = false // by way of the half
+
         fun press(place: Place, times: Int) {
+            // Pressed at the sight of the half, the button asks for what is coming already. Once, so more presses lead on.
+            if (toThird && place == this.place && then == null && isAtHalf()) { toThird = false; return }
             presses = if (place == then) presses + times else times
             then = place
         }
+
+        private fun isAtHalf() = WindowPicker.front(on(monitor.id))?.window?.let { tiling.isThere(it, tiling.goal(place, Width.HALF)) } == true
 
         /** [windows] are those with a title bar, the one to move first. */
         fun go(windows: List<WindowPicker.Titled>, to: Tiling.Goal, known: List<DeskWindow>): Boolean {
             val w = windows[0].window
             val snaps = to.step == place.steps[0]
+            toThird = to.step == Width.THIRD && place != Place.CENTER && !tiling.isThere(w, tiling.goal(place, Width.HALF))
             asked = ((to.right - to.left) * 100f / monitor.width).roundToInt()
             if (snaps && tiling.isThere(w, to)) { end(); return true } // full screen is a toggle
             val three = tiling.sharesMiddle(w, place, windows.map { it.window }) // one in the middle, so no two are joined
@@ -118,8 +133,8 @@ class DesktopWindows(
         }
 
         /** Drags something sideways. If a touch of the person's ended that, it is done [again] from wherever things are then, once. */
-        private fun pull(w: DeskWindow, x: Float, y: Float, toX: Float, ms: Long, again: (List<WindowPicker.Titled>) -> Unit, next: () -> Unit) = calm {
-            if (move === this) drag(monitor.id, x, y, toX, y, ms) { whole ->
+        private fun pull(w: DeskWindow, x: Float, y: Float, toX: Float, bend: Float, ms: Long, again: (List<WindowPicker.Titled>) -> Unit, next: () -> Unit) = calm {
+            if (move === this) drag(monitor.id, x, y, toX, y, bend, ms) { whole ->
                 if (whole) next() else if (retried) failed() else { retried = true; calm { settle(w, { true }, again) } }
             }
         }
@@ -127,20 +142,20 @@ class DesktopWindows(
         private fun raise(w: WindowPicker.Titled, next: () -> Unit) {
             if (WindowPicker.front(on(monitor.id))?.window?.id == w.window.id) return next()
             val (x, y) = grip(monitor.id, w) ?: return failed()
-            drag(monitor.id, x, y, x + 1, y, TAP_MS) { if (it) next() else failed() }
+            drag(monitor.id, x, y, x + 1, y, 0f, TAP_MS) { if (it) next() else failed() }
         }
 
-        /** Drags Android's resize bar. The first bit of a drag is lost on it, the more the faster it goes, so it may take another. */
+        /** Drags Android's resize bar. Another time, if it stopped on the way. */
         private fun tug(windows: List<WindowPicker.Titled>, to: Tiling.Goal, times: Int) {
             val (w, bar) = windows[0]
             val edge = tiling.inner(place, to)
             val x = seam(windows)
             if (x == null || times == TUGS || tiling.isThere(w, edge)) return arrived(windows, to)
             val y = (w.top + w.bottom) / 2f
-            val slop = (bar.bottom - bar.top) / 5f * if (edge.to < x) -1 else 1
-            pull(w, x.toFloat(), y, edge.to + slop, BAR_DRAG_MS, { tug(it, to, times) }) {
+            pull(w, x.toFloat(), y, edge.to.toFloat(), bar.bottom - bar.top.toFloat(), BAR_DRAG_MS, { tug(it, to, times) }) {
                 settle(w, { tiling.isThere(it, edge) }) { now ->
-                    if (times == 0 && sameSpot(now[0].window, w)) dragEdges(now, to, 0, false) else tug(now, to, times + 1)
+                    if (!sameSpot(now[0].window, w)) tug(now, to, times + 1)
+                    else if (times == 0) dragEdges(now, to, 0, false) else arrived(now, to)
                 }
             }
         }
@@ -160,7 +175,7 @@ class DesktopWindows(
             val at = if (edge.left) w.left else w.right
             val x = if (edge.left) at + inside else at - inside
             val y = w.bottom - inside
-            pull(w, x, y, x + edge.to - at, EDGE_MS, { dragEdges(it, to, if (tiling.isThere(it[0].window, edge)) moved + 1 else moved, joined) }) {
+            pull(w, x, y, x + edge.to - at, 0f, EDGE_MS, { dragEdges(it, to, if (tiling.isThere(it[0].window, edge)) moved + 1 else moved, joined) }) {
                 settle(w, { tiling.isThere(it, edge) }) { now ->
                     // The first edge didn't give, so the second won't either.
                     if (!tiling.same(now[0].window, w) || moved > 0) dragEdges(now, to, moved + 1, joined)
@@ -171,6 +186,7 @@ class DesktopWindows(
 
         private fun arrived(windows: List<WindowPicker.Titled>, to: Tiling.Goal) {
             val w = windows[0].window
+            if (tiling.stopsShort(w, to)) narrowest = w
             val wider = if (to.step != null && tiling.same(w, from)) tiling.instead(w, place, to.step) else null
             if (wider != null) go(windows, tiling.goal(place, wider), windows.map { it.window }) else end()
         }
@@ -235,7 +251,7 @@ class DesktopWindows(
             return maximize.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
         val (x, y) = grip(displayId, front) ?: return false
-        drag(displayId, x, y, if (place == Place.LEFT) 1f else width - 1f, y + front.titleBar.bottom - front.titleBar.top, TITLE_MS) {}
+        drag(displayId, x, y, if (place == Place.LEFT) 1f else width - 1f, y + front.titleBar.bottom - front.titleBar.top, 0f, TITLE_MS) {}
         return true
     }
 

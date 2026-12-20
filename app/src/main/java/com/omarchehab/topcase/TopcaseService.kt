@@ -256,7 +256,7 @@ class TopcaseService : AccessibilityService() {
     private val windows by lazy {
         DesktopWindows(
             this,
-            drag = { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) },
+            drag = { id, x1, y1, x2, y2, bend, ms, done -> sink.drag(id, x1, y1, x2, y2, bend, ms, done) },
             aside = { looker.post(it) },
             behind = { openApps.behind(it) },
             onStep = { place, asked, got -> usage.note(place.name.lowercase(), asked, got) },

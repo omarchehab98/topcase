@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.35
+Windows land where you meant. Going from a third to two thirds is one smooth move now, not a move and an "oops". A second press on the way no longer overshoots, and a width you pulled by hand goes to half first. Tapping your phone's status bar stopped clicking things on the monitor, too. 🎯
+
 ## 1.34
 The arrow keys finally look like arrows. The clip that Enter will paste now stands out, keys with nothing to do say so with a nudge, and "Tap to turn on" means tap anywhere. Big system text? Your keys keep their cool. 🏹
 

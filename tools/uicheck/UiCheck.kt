@@ -90,7 +90,7 @@ class UiCheck {
         val bar = node(false); Shadows.shadowOf(bar).addChild(node(true))
         val mail = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = "app.mail" }
         Shadows.shadowOf(svc).setWindowsOnDisplay(3, listOf(window(1, 208, bar), window(2, 1503, mail)))
-        val windows = DesktopWindows(svc, { _, _, _, _, _, _, _ -> drags++ }, { it.run() }, { emptyList() })
+        val windows = DesktopWindows(svc, { _, _, _, _, _, _, _, _ -> drags++ }, { it.run() }, { emptyList() })
         val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
         for ((place, name) in listOf("CENTER" to "Maximize or restore window size", "LEFT" to "Resize app window left", "RIGHT" to "Resize app window right")) {
             done.clear(); val found = windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(place)); assertEquals(listOf(name), done); assertTrue(found); DesktopWindows::class.java.getDeclaredField("move").apply { isAccessible = true }.set(windows, null)
@@ -128,7 +128,7 @@ class UiCheck {
             Shadows.shadowOf(svc).setWindowsOnDisplay(3, both(1, "mail", mail) + chat?.let { both(3, "chat", it) }.orEmpty())
         }
         show()
-        val windows = DesktopWindows(svc, { _, x1, y1, x2, y2, _, done ->
+        val windows = DesktopWindows(svc, { _, x1, y1, x2, y2, _, _, done ->
             drags++
             assertTrue("in a bottom corner", y1 > mail.bottom - 35 && y1 < mail.bottom && y1 == y2 && minOf(x1 - mail.left, mail.right - x1) in 1f..35f)
             val by = if (stuck && mail != full) 0 else (x2 - x1).toInt()
@@ -181,7 +181,7 @@ class UiCheck {
             open.see(seen.map { val r = desk[it]!!; com.omarchehab.topcase.core.DeskWindow(it.hashCode() * 2, it, r.left, r.top, r.right, r.bottom) })
         }
         fun open(app: String) { val others = LinkedHashMap(desk).apply { remove(app) }; desk.clear(); desk[app] = Rect(0, 38, 2560, 1813); desk.putAll(others); show() }
-        val windows = DesktopWindows(svc, { _, x1, _, x2, _, _, done ->
+        val windows = DesktopWindows(svc, { _, x1, _, x2, _, _, _, done ->
             drags++
             val was = desk.values.first(); val by = (x2 - x1).toInt()
             val now = if (x1 - was.left < 35) Rect(minOf(was.left + by, was.right - min), 38, was.right, 1813) else Rect(was.left, 38, maxOf(was.right + by, was.left + min), 1813)
@@ -231,12 +231,12 @@ class UiCheck {
             open.see(seen.map { val r = desk[it]!!; com.omarchehab.topcase.core.DeskWindow(it.hashCode() * 2, it, r.left, r.top, r.right, r.bottom) })
         }
         fun open(app: String) { desk.remove(app); kept.values.remove(app); desk[app] = Rect(0, 38, 2560, 1813); front(app); show() }
-        val windows = DesktopWindows(svc, { _, x1, y1, x2, _, _, done ->
+        val windows = DesktopWindows(svc, { _, x1, y1, x2, _, bend, _, done ->
             if (lost > 0) { lost--; done(false) } else {
             val hit = desk.entries.firstOrNull { it.value.contains(x1.toInt(), y1.toInt()) }?.key
             if (pair() && x1.toInt() in seam - 10 until seam + 10) {
-                tugs++; assertEquals("by its middle", 925f, y1, 60f); val lost = if (x2 > x1) 28 else -28
-                seam = (seam + (x2 - x1).toInt() - lost).coerceIn(min + 10, 2560 - min - 10); lay()
+                tugs++; assertEquals("by its middle", 925f, y1, 60f); assertTrue("down first, past what Android ignores", bend > 60)
+                seam = (seam + (x2 - x1).toInt()).coerceIn(min + 10, 2560 - min - 10); lay()
             } else if (hit == null) Unit // between the two, where nothing is
             else if (y1 < 38 + 75) front(hit) else {
                 corners++; assertTrue("never inside an app", y1 > 1813 - 35); val r = desk[hit]!!; val by = (x2 - x1).toInt(); kept.values.remove(hit)
@@ -251,8 +251,12 @@ class UiCheck {
             open("chat"); go("LEFT"); go("LEFT"); at("chat", 0, 853) // alone, by its corner
             open("code"); assertEquals("code", go("RIGHT")); at("code", 853, 2560); at("chat", 0, 853); assertTrue("raises $r", pair())
             // from here on the bar does it all, and both fit
-            for ((l, x) in listOf(1280 to 1280, 1707 to 1707, 853 to 853)) { assertEquals("code", go("RIGHT")); at("chat", 0, l); at("code", x, 2560); assertTrue(pair()); assertEquals(0, corners + snaps); assertTrue("$tugs", tugs in 1..2) }
+            for ((l, x) in listOf(1280 to 1280, 1707 to 1707, 853 to 853)) { assertEquals("code", go("RIGHT")); at("chat", 0, l); at("code", x, 2560); assertTrue(pair()); assertEquals(0, corners + snaps); assertEquals("each in one pull", 1, tugs) }
         }
+        // pressed again while it is at its half on the way to a third, that is the third asked for
+        desk.clear(); kept.clear(); open.clear(); open("chat"); desk["chat"] = Rect(500, 300, 1900, 1500); show(); assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.LEFT, 2)); var n = 0
+        while (desk["chat"]!!.right > 1300 && n++ < 50) idle(20); at("chat", 0, 1280); assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.LEFT)); repeat(120) { idle(60) }; at("chat", 0, 853)
+        desk.clear(); kept.clear(); open.clear(); open("chat"); go("LEFT"); go("LEFT"); open("code"); go("RIGHT"); go("RIGHT"); go("RIGHT"); go("RIGHT")
         // a touch that ends a pull doesn't end the move, but two in a row do
         lost = 1; go("RIGHT"); at("code", 1280, 2560); at("chat", 0, 1280); lost = 2; go("RIGHT"); at("code", 1280, 2560); assertEquals(0, lost); go("RIGHT"); go("RIGHT"); at("code", 853, 2560)
         // three side by side: one opened over a pair goes to the middle, and then both make room
