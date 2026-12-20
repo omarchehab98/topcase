@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.17.1
+Copy something, open the clipboard, and there it is, on top. It used to wait politely behind the previous one. We've talked. 🃏
+
 ## 1.17
 The clipboard now works from the keyboard, full time. Open it from anywhere and just type: it's already searching. Close it and you're back at the desk you came from.
 It also took the same movement class as the Dock and the keyboard, and its cards switched to small monospaced type, so nobody mistakes them for keys again. 🌊

@@ -328,6 +328,13 @@ class UiCheck {
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); idle(900); press("Clipboard"); idle(900); seen(); assertTrue(has("Search")); press("Space", "x"); assertTrue(has("x")); val field = all(root).filterIsInstance<SearchField>().single { it.isShown }; val x = all(field).single { it.contentDescription == "Clear" }; assertTrue(x.isShown); x.performClick(); idle(50); assertFalse(x.isShown); assertTrue(has("Copy")); assertEquals("Flight 117, seat 14C", deck().top)
         press("c", "Backspace"); assertTrue(has("Copy")); press("Backspace"); idle(900); assertFalse(has("Copy")); press("Clipboard"); idle(900); press("c"); a.onBackPressed(); idle(900); assertTrue(has("Escape")); assertFalse(has("Copy")); assertTrue(has("Enter")); assertEquals("Flight 117, seat 14C", svc.draft.text)
         press("Clipboard"); press("Dock"); idle(900); assertTrue(has("Add an application")); assertFalse(has("Copy"))
+        // however it was left, it opens on the newest, also one copied elsewhere in the meantime
+        press("Clipboard"); idle(900); swipe(-w * 0.4f, 400); assertNotEquals("Flight 117, seat 14C", deck().top); press("Back"); idle(900); press("Clipboard"); idle(900); assertEquals("Flight 117, seat 14C", deck().top); press("Back"); idle(900)
+        for (from in com.omarchehab.topcase.core.Panel.entries) {
+            show(a, from); idle(900)
+            (a.getSystemService("clipboard") as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(null, "Copied before $from"))
+            press("Clipboard"); idle(900); assertEquals("Copied before $from", deck().top); press("Back"); idle(900)
+        }
     }
     @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun deckPortrait() = deck("portrait")
     @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun deckLandscape() = deck("landscape")

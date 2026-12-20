@@ -49,12 +49,13 @@ class ClipDeck(
     /** [fresh]: the first one has just been copied, and lands on the stack. [marked] is what was searched for. */
     fun show(clips: List<String>, fresh: Boolean, marked: String) {
         settling?.cancel()
-        val before = top
+        val before = top; val first = cards.firstOrNull()?.clip
         removeAllViews()
         cards = clips.map { make(it, marked) }
         for (c in cards.asReversed()) addView(c.view, LayoutParams(cardWidth, LayoutParams.MATCH_PARENT))
         val stays = clips.indexOf(before).takeIf { it >= 0 } ?: at.roundToInt()
-        at = if (fresh || marked.isNotEmpty()) 0f else stays.coerceIn(0, maxOf(0, clips.size - 1)).toFloat()
+        val newer = clips.firstOrNull() != first && clips.indexOf(first) != -1 // than all that was here, so it is what shows
+        at = if (newer || marked.isNotEmpty()) 0f else stays.coerceIn(0, maxOf(0, clips.size - 1)).toFloat()
         if (fresh && isShown && clips.size > 1) { at = 1f; settle(0) }
         place()
     }
