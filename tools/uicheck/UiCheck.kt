@@ -121,6 +121,9 @@ class UiCheck {
         fun btn(t: String) = all(root).filterIsInstance<Button>().first { it.text.toString() == t }
         fun shown(t: String) = all(root).any { it is Button && it.text.toString() == t && it.isShown }
         idle(50); assertFalse(shown("q")); assertFalse(shown("Escape")); assertFalse(shown("Copy"))
+        // the sides are the trackpad's, all the way down, which takes the navigation bar away
+        assertEquals(listOf(android.graphics.Rect(0, 0, root.width, root.height)), root.systemGestureExclusionRects)
+        assertEquals(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, a.window.insetsController!!.systemBarsBehavior)
         shot(root, "$name-dock-empty"); show(a, com.omarchehab.topcase.core.Panel.KEYBOARD)
         assertTrue(shown("q")); assertTrue(shown("Escape")); assertFalse(shown("Copy"))
         btn("Control").performClick(); idle(50); shot(root, name)

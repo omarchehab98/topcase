@@ -3,6 +3,7 @@ package com.omarchehab.topcase
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -86,6 +87,12 @@ class LivingSurface(context: Context) : FrameLayout(context) {
     init {
         // Otherwise a second finger landing on a button would press it during a scroll.
         isMotionEventSplittingEnabled = false
+    }
+
+    /** A swipe from the side is the pointer's, not Android's "back". */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (changed) systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {

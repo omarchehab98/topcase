@@ -57,7 +57,7 @@ com.omarchehab.topcase
     ├── PointerOverlay.kt       the overlay window on the monitor
     ├── PointerView.kt          draws the pointer
     ├── TrackpadView.kt        captures phone touches → PadFrames
-    ├── LivingSurface.kt       the whole screen: who owns a touch, press feel, light
+    ├── LivingSurface.kt       the whole screen: who owns a touch, also at the sides where Android has "back", press feel, light
     ├── TouchGlow.kt           light under the fingers, colored by interaction
     ├── Fan.kt                the four buttons on top of the panels, brought to a finger as it lifts
     ├── TopEdgeGuard.kt        overlay over the phone's status bar, so a swipe there isn't the shade

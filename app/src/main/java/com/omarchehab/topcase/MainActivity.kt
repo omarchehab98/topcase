@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Insets
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -26,6 +27,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
@@ -127,6 +129,12 @@ class MainActivity : Activity() {
         Look.follow(resources.configuration)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
+        // With the bar away, Android lets an app keep the whole of both sides (see LivingSurface), rather than 200 dp of
+        // each. It also takes a first swipe up to bring the bar back before one can leave.
+        window.insetsController?.apply {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsets.Type.navigationBars())
+        }
         thread { wordOdds = WordOdds(assets.open("words.txt").bufferedReader().readLines()) }
         dictation = Dictation(
             this,
@@ -843,9 +851,11 @@ class MainActivity : Activity() {
             val top = insets.getInsets(WindowInsets.Type.statusBars()).top
             topInset = top
             guardTop()
-            val nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            // Its room is kept while it is away, so nothing moves when it comes.
+            val bar = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+            val nav = bar.bottom
             navInset = nav
-            val side = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val side = Insets.max(bar, insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()))
             statusBar.setPadding(side.left + dp(14), top + dp(8), side.right + dp(14), dp(10))
             dockPanel.appList.setPadding(side.left, top, side.right, 0)
             menu.setPadding(side.left, 0, side.right, 0)

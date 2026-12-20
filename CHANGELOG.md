@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.10.2
+Swiping in from the side no longer sends you back. The edges of your trackpad now report to the trackpad. 🧱
+
 ## 1.10.1
 Your Dock now comes to work prepared. Apps load ahead, and nobody pretends your pinned ones were never hired.
 The clipboard closes with an X. Reader mode steps out for the meeting and comes right back. 📋
