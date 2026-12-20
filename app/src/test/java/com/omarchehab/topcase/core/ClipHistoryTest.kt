@@ -1,6 +1,7 @@
 package com.omarchehab.topcase.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClipHistoryTest {
@@ -41,5 +42,11 @@ class ClipHistoryTest {
         h.add("1234"); h.add("12345678901"); h.add("€€€€"); assertEquals(listOf("1234"), h.items)
         h.add("1234567890"); assertEquals(listOf("1234567890"), h.items)
         val large = "x".repeat(20_000_001); ClipHistory().run { add("a"); add(large); assertEquals(listOf("a"), items); add(large.drop(1)); assertEquals(1, items.size) }
+    }
+
+    @Test fun `a search finds every word, newest first`() {
+        val h = ClipHistory(); for (c in listOf("Flight 117, seat 14C", "lemon cake", "Flight 22 to Rome")) h.add(c)
+        assertEquals(listOf("Flight 22 to Rome", "Flight 117, seat 14C"), h.find("flight")); assertEquals(listOf("Flight 117, seat 14C"), h.find(" SEAT fli "))
+        assertEquals(3, h.find("").size); assertTrue(h.find("train").isEmpty())
     }
 }

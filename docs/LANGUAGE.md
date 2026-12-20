@@ -22,6 +22,7 @@ One word per thing, in code, on screen and in docs. Add a word here before using
 | Half | A piece of the keyboard, one at each thumb, when the phone is on its side | split keyboard |
 | Dock | Pinned apps, recent apps and the window buttons | |
 | Slot | Room for one pinned app; an empty one has a dashed outline | |
+| Stack, card | What was copied, the one used last on top; one such text | carousel, queue, entry |
 | Pinned, recent | Put on the Dock by the user; there, in a frame, because it was opened or unpinned last | |
 | Pin, unpin | Put an app on the Dock to stay, or no longer | keep |
 | App list | Every app, over the whole screen. "Applications" on screen | selector |

@@ -226,7 +226,7 @@ class LivingSurface(context: Context) : FrameLayout(context) {
 
     private fun scrolls(v: View): Boolean {
         var p = v.parent
-        while (p is View) { if (p is ScrollView || p is HorizontalScrollView) return true; p = p.parent }
+        while (p is View) { if (p is ScrollView || p is HorizontalScrollView || p is ClipDeck) return true; p = p.parent }
         return false
     }
 

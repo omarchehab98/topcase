@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15
+Your clipboard is a stack of cards now. Swipe to flip through it, flick to skip a few, tap to paste.
+Looking for that one thing from earlier? Press the magnifier and type a bit of it: the newest match is on top, and Enter pastes it. 🃏
+
 ## 1.14
 Your draft moved desks. It now sits right above the Dock or the keyboard, next to the fingers doing the writing, and it only grows upwards. Career goals. 📈
 

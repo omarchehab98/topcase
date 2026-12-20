@@ -290,6 +290,46 @@ class UiCheck {
         idle(800); press(mid(find("Dock"))); assertFalse(has("Shift")); idle(800); press(spot); assertTrue(has("Shift")); idle(800)
         press(spot); assertTrue(has("Shift")) // later on it is a key again
     }
+    /** What was copied is a stack: swipes flip through it, a search goes back in time, and what is pasted comes out on top. */
+    private fun deck(name: String) {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LivingSurface
+        val svc = Robolectric.buildService(TopcaseService::class.java).get()
+        TopcaseService::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, svc); idle(1600)
+        fun named(d: String) = all(root).filter { it.isShown && (it.contentDescription == d || (it as? TextView)?.text?.toString() == d) }
+        fun has(d: String) = named(d).isNotEmpty()
+        fun press(vararg ds: String) { for (d in ds) { named(d).first { it.hasOnClickListeners() || it is KeyButton }.performClick(); idle(50) } }
+        fun deck() = all(root).filterIsInstance<ClipDeck>().single { it.isShown }
+        fun swipe(by: Float, ms: Long) {
+            val d = deck(); val at = IntArray(2).also(d::getLocationInWindow); val x = at[0] + d.width / 2f; val y = at[1] + d.height / 2f
+            val t = android.os.SystemClock.uptimeMillis()
+            fun send(act: Int, dx: Float, after: Long) = MotionEvent.obtain(t, t + after, act, x + dx, y, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+            send(0, 0f, 0); for (i in 1..8) send(2, by * i / 8, ms * i / 8)
+            shot(root, "$name-deck-swipe"); send(1, by, ms); idle(500)
+        }
+        fun seen() = deck().let { d -> val min = 40 * a.resources.displayMetrics.density; assertTrue("${d.height}", d.height >= min); assertTrue(d.topCard!!.isShown && d.topCard!!.height >= min) }
+        val clips = listOf("Flight 22 to Rome, gate 4", "lemon cake", "Flight 117, seat 14C", "See you at seven, by the fountain. Bring the blue umbrella and the two tickets, and call when you are at the bridge.", "Gate B12")
+        clips.forEach(svc.clips::add)
+        press("Clipboard"); idle(400); assertEquals("Gate B12", deck().top); seen(); shot(root, "$name-deck-dock")
+        val w = deck().width
+        swipe(-w * 0.4f, 400); assertEquals(clips[3], deck().top); swipe(w * 0.4f, 400); assertEquals("Gate B12", deck().top)
+        swipe(w * 0.4f, 400); assertEquals("Gate B12", deck().top) // nothing is newer
+        swipe(-w * 0.1f, 400); assertEquals("Gate B12", deck().top) // too little, so it falls back
+        swipe(-w * 0.45f, 60); assertTrue(deck().top in clips.take(4)); repeat(6) { swipe(-w * 0.45f, 60) }; assertEquals(clips[0], deck().top)
+        assertEquals(clips.size, svc.clips.items.size); assertTrue(svc.draft.isEmpty) // a swipe pastes nothing
+        // a search from the Dock borrows the keyboard
+        press("Search"); idle(800); assertTrue(has("q")); assertFalse(has("Escape")); assertFalse(has("Copy")); assertEquals("Gate B12", deck().top); seen(); shot(root, "$name-deck-search")
+        press("f", "l", "i"); assertTrue(has("fli")); assertEquals("Flight 117, seat 14C", deck().top); assertTrue(svc.draft.isEmpty); shot(root, "$name-deck-found")
+        press("Space", "r"); assertEquals(clips[0], deck().top); press("z"); assertEquals(null, deck().top); assertTrue(has("Nothing like it")); press("Enter"); assertTrue(svc.draft.isEmpty)
+        press("Backspace", "Backspace", "Enter"); idle(800)
+        assertEquals("Flight 117, seat 14C", svc.draft.text); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertTrue(has("Add an application")); assertFalse(has("Escape"))
+        // on the keyboard: backspace with nothing left ends the search, then "back" closes the clipboard
+        show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); press("Clipboard"); seen(); shot(root, "$name-deck-keys"); press("Search", "c", "Backspace", "Backspace"); assertTrue(has("Copy")); assertTrue(has("Clipboard"))
+        press("Search"); a.onBackPressed(); idle(50); assertTrue(has("Copy")); a.onBackPressed(); idle(50); assertTrue(has("Escape")); assertFalse(has("Copy")); assertTrue(has("Enter")); assertEquals("Flight 117, seat 14C", svc.draft.text)
+    }
+    @Test @Config(qualifiers = "w411dp-h923dp-port-night-420dpi") fun deckPortrait() = deck("portrait")
+    @Test @Config(qualifiers = "w923dp-h411dp-land-night-420dpi") fun deckLandscape() = deck("landscape")
+    @Test @Config(qualifiers = "w411dp-h923dp-port-420dpi") fun deckDay() = deck("day")
     /** The clipboard opens in place of the Dock, and leads back to it. */
     private fun dockClips(name: String) {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
@@ -313,7 +353,7 @@ class UiCheck {
         (a.getSystemService("clipboard") as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText(null, "From an app")); idle(400); assertTrue(has("From an app"))
         svc.clips.remove("From an app"); svc.takeCopied(); idle(50); assertFalse(has("From an app")) // and stays removed
         press(clip); assertTrue(has("Add an application")); assertEquals(clip, svc.draft.text)
-        val kept = svc.clips.items.size; press("Clipboard"); press("Flight 117, seat 14C"); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertEquals(kept, svc.clips.items.size) // used last, so first
+        val kept = svc.clips.items.size; press("Clipboard"); press("Flight 117, seat 14C"); idle(400); assertFalse(has("Add an application")); press("Flight 117, seat 14C"); assertEquals("Flight 117, seat 14C", svc.clips.items.first()); assertEquals(kept, svc.clips.items.size) // used last, so first
         press("Clipboard"); a.onBackPressed(); idle(50); assertTrue(has("Add an application")); assertFalse(a.isFinishing)
         show(a, com.omarchehab.topcase.core.Panel.KEYBOARD); assertEquals(at, middle("Clipboard"))
         press("Clipboard"); shot(root, "$name-clips"); press("Close clipboard"); assertTrue(has("Shift"))

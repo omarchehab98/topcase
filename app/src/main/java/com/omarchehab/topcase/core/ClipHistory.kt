@@ -9,6 +9,12 @@ class ClipHistory(private val max: Int = 20, private val maxBytes: Long = 20_000
 
     val items: List<String> get() = clips.toList()
 
+    /** Those with every word of [query] somewhere in them, newest first. */
+    fun find(query: String): List<String> {
+        val words = query.split(' ').filter { it.isNotEmpty() }
+        return clips.filter { c -> words.all { c.contains(it, ignoreCase = true) } }
+    }
+
     /** Runs when [items] are no longer what they were. */
     var onChanged: () -> Unit = {}
 

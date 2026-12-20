@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     private var listening = false
     private var draftInUse = false
     private var clipboardOpen = false
+    private var clipsFromDock = false // a search there borrowed the keyboard
     private var readAgain = false // reader mode was on when the clipboard opened
     private var searching = false // on the phone, with the keys
     private val split get() = Look.onSide(resources.configuration) && !searching // the keys are in two halves
@@ -464,6 +465,7 @@ class MainActivity : Activity() {
 
     private fun onKey(c: Char) {
         if (dockPanel.appList.typing) { dockPanel.appList.type(c); shift.used(); return refreshShift() }
+        clipQuery?.let { clipQuery = it + c; shift.used(); return refreshShift() }
         val mods = takeModifiers()
         val capital = if (mods.isEmpty()) shift.on else shift.chosen
         val ch = if (capital && c in 'a'..'z') c.uppercaseChar() else c
@@ -504,6 +506,7 @@ class MainActivity : Activity() {
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
         if (dockPanel.appList.typing) return dockPanel.appList.press(keyCode, repeat)
+        clipQuery?.let { return pressInClips(it, keyCode, repeat) }
         if (!repeat) {
             heldModifiers = takeModifiers()
             if (shift.chosen && keyCode != AndroidKey.DEL && keyCode != AndroidKey.ENTER) {
@@ -548,12 +551,14 @@ class MainActivity : Activity() {
 
         keysArea = KeySurface(this, odds = ::odds, moveCaret = { right ->
             word = null
-            if (!dockPanel.appList.typing) type(Key.Caret(right))
+            if (!dockPanel.appList.typing && clipQuery == null) type(Key.Caret(right))
         })
         root.keys = keysArea
         for (r in extraKeyRows()) { keysArea.addView(r); monitorKeys += r }
         rowsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keysArea.addView(rowsContainer)
+        // The clipboard may open together with the keyboard, before there is a size to go by.
+        rowsContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (clipboardOpen) root.post(::makeWay) }
         populateRows()
 
         panel.addView(FrameLayout(this).apply { addView(keysArea); addView(header.clips) })
@@ -582,12 +587,60 @@ class MainActivity : Activity() {
             if (show) { readAgain = reader; reader = false } else pickReader(reader || readAgain)
         }
         clipboardOpen = show
+        if (!show) { clipsFromDock = false; if (clipQuery != null) clipQuery = null }
         if (!show) { service?.watchClips(null); dockPanel.menu.close() }
         for ((on, h) in headers) h.showClips(show && on == panel)
         dockPanel.showClips(show && panel == Panel.DOCK)
-        if (show) headers.getValue(Panel.KEYBOARD).clips.layoutParams = FrameLayout.LayoutParams(if (split) halfWidth() else MATCH, keysArea.height)
-        // In two halves, only the one under its button makes way.
-        for (keys in if (split) leftKeys else listOf(keysArea)) keys.visibility = if (show) View.INVISIBLE else View.VISIBLE
+        makeWay()
+    }
+
+    /** The keys make way for the clipboard: in two halves, only the one under its button; in a search, only the top rows. */
+    private fun makeWay() {
+        val search = clipQuery != null
+        val extra = monitorKeys.drop(1)
+        val clips = headers.getValue(Panel.KEYBOARD).clips
+        val room = if (search) rowsContainer.top else keysArea.height
+        if (clipboardOpen && clips.layoutParams.height != room) clips.layoutParams = FrameLayout.LayoutParams(if (split) halfWidth() else MATCH, room)
+        val gone: List<View> = if (!clipboardOpen) emptyList() else if (!split) (if (search) extra else listOf(keysArea))
+            else leftKeys.filter { !search || extra.any { row -> row === it.parent } }
+        for (keys in leftKeys + extra + keysArea) keys.visibility = if (keys in gone) View.INVISIBLE else View.VISIBLE
+    }
+
+    /** What is searched for among the clips, as it is typed; null while not searching. */
+    private var clipQuery: String? = null
+        set(value) {
+            val turns = (value == null) != (field == null)
+            val pane = headers.getValue(Panel.KEYBOARD)
+            val some = pane.clips.found != null
+            field = value
+            pane.search(value)
+            if (some && value != null && pane.clips.found == null) refuse()
+            if (!turns) return
+            word = null; armed.clear(); refreshModifiers()
+            if (page != LETTERS) { page = LETTERS; populateRows() }
+            if (value != null) { shift.reset(); refreshShift() } else autoShift()
+            makeWay()
+        }
+
+    /** The keys are needed for it, so from the Dock it goes to the keyboard, and back when the clipboard closes. */
+    private fun searchClips() {
+        if (clipQuery != null) { clipQuery = null; return }
+        if (panel == Panel.DOCK) { show(Panel.KEYBOARD); showClipboard(true); clipsFromDock = true }
+        clipQuery = ""
+    }
+
+    /** Enter pastes the one on top; backspace with nothing left to erase ends the search. */
+    private fun pressInClips(query: String, keyCode: Int, repeat: Boolean) {
+        when (keyCode) {
+            AndroidKey.ENTER -> if (!repeat) headers.getValue(Panel.KEYBOARD).run { clips.found?.let(::paste) }
+            AndroidKey.DEL -> if (query.isNotEmpty()) clipQuery = query.dropLast(1) else if (!repeat) clipQuery = null
+        }
+    }
+
+    private fun closeClipboard() {
+        val back = clipsFromDock
+        showClipboard(false)
+        if (back) show(Panel.DOCK)
     }
 
     /**
@@ -596,18 +649,21 @@ class MainActivity : Activity() {
      */
     private inner class Header(private val on: Panel, private val flat: Boolean) : LinearLayout(this@MainActivity) {
         private val mode = iconButton(R.drawable.ic_reader, "Reader") { pickReader(!reader) }.also { readers += it; showReader(it) }
-        private val button = iconButton(R.drawable.ic_clipboard, "Clipboard") { showClipboard(!clipboardOpen) }
+        private val button = iconButton(R.drawable.ic_clipboard, "Clipboard") { if (clipboardOpen) closeClipboard() else showClipboard(true) }
+        private val find = iconButton(R.drawable.ic_search, "Search") { searchClips() }.apply { visibility = View.GONE }
         private val title = TextView(context).apply {
             setTextColor(TEXT); textSize = 14f
             gravity = Gravity.CENTER_VERTICAL
+            isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START
             setPadding(dp(6), 0, dp(6), 0)
         }
         val clips: ClipPane = ClipPane(
             context, if (flat) ClipPane.Shape.ROW else if (on == Panel.DOCK) ClipPane.Shape.SHELF else ClipPane.Shape.GRID,
-            { service?.clips?.items.orEmpty() },
+            { service?.clips?.find(it).orEmpty() },
+            key = { label, onPress -> KeyButton(context) { onPress() }.apply { text = label }.style(1f, SMALL_KEY_DP, special = true) },
             // Copy and cut stay, so the new clip shows; paste goes back.
             onAction = { type(it); if (it == Key.Edit.PASTE) pasted() },
-            onPaste = { type(Key.Text(it)); pasted(); service?.clips?.add(it) }, // used last, so first
+            onPaste = ::paste,
             onHold = ::holdClip,
         )
 
@@ -615,6 +671,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(button)
             addView(mode)
+            addView(find)
             addView(title, LayoutParams(0, MATCH, 1f))
             if (flat) addView(clips, LayoutParams(0, MATCH, 1f))
             val switch = iconButton(icon(on.other), on.other.label) {}
@@ -625,14 +682,29 @@ class MainActivity : Activity() {
             headers[on] = this
         }
 
-        val buttons get() = (0 until childCount).map(::getChildAt).filter { it is ImageButton }
+        val buttons get() = (0 until childCount).map(::getChildAt).filter { it is ImageButton && it !== find }
 
-        private fun pasted() { word = null; showClipboard(false); autoShift() }
+        private fun pasted() { word = null; closeClipboard(); autoShift() }
+
+        fun paste(clip: String) {
+            type(Key.Text(clip)); pasted()
+            service?.clips?.add(clip) // used last, so first
+        }
+
+        /** The search is typed where the title is. */
+        fun search(query: String?) {
+            clips.query = query
+            find.contentDescription = if (query == null) "Search" else "Close search"
+            find.setColorFilter(if (query == null) MUTED else TEXT)
+            title.text = if (query == null) (if (clipboardOpen) "Clipboard" else "") else query.ifEmpty { "Search" }
+            title.setTextColor(if (query == "" || query != null && clips.found == null) MUTED else TEXT)
+        }
 
         fun showClips(show: Boolean) {
             button.setImageResource(if (show) R.drawable.ic_close else R.drawable.ic_clipboard)
             button.contentDescription = if (show) "Close clipboard" else "Clipboard"
             mode.visibility = if (show) View.GONE else View.VISIBLE
+            find.visibility = if (show) View.VISIBLE else View.GONE
             title.text = if (show) "Clipboard" else ""
             if (flat) title.visibility = if (show) View.GONE else View.VISIBLE
             if (show) { clips.fill(); service?.watchClips { clips.fill() } }
@@ -923,7 +995,8 @@ class MainActivity : Activity() {
         if (dockPanel.menu.isOpen) dockPanel.menu.close()
         else if (dockPanel.appList.isShown) dockPanel.appList.back()
         else if (menu.isOpen) closeMenu()
-        else if (clipboardOpen) showClipboard(false)
+        else if (clipQuery != null) clipQuery = null
+        else if (clipboardOpen) closeClipboard()
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
@@ -956,7 +1029,7 @@ class MainActivity : Activity() {
     private fun fanButtons(): List<Fan.Button> {
         val next = panel.other
         return listOf(
-            if (clipboardOpen) Fan.Button(R.drawable.ic_close, "Close clipboard") { showClipboard(false) }
+            if (clipboardOpen) Fan.Button(R.drawable.ic_close, "Close clipboard") { closeClipboard() }
             else Fan.Button(R.drawable.ic_clipboard, "Clipboard") { showClipboard(true) },
             if (reader) Fan.Button(R.drawable.ic_pointer, "Pointer") { pickReader(false) }
             else Fan.Button(R.drawable.ic_reader, "Reader") { pickReader(true) },
