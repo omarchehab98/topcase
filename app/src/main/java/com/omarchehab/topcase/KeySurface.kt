@@ -20,7 +20,7 @@ import kotlin.math.abs
 @SuppressLint("ViewConstructor")
 class KeySurface(
     context: Context,
-    private val previous: () -> Char?,
+    private val odds: () -> ((Char) -> Float)?,
     private val moveCaret: (right: Boolean) -> Unit,
 ) : LinearLayout(context) {
 
@@ -39,7 +39,7 @@ class KeySurface(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 for (f in fingers.values) { f.key?.finish(); f.key = null }
-                val key = keyAt(e.getX(i), e.getY(i), previous())
+                val key = keyAt(e.getX(i), e.getY(i), odds())
                 fingers[e.getPointerId(i)] = Finger(key, e.getX(i))
                 key?.press()
             }
@@ -76,10 +76,10 @@ class KeySurface(
         f.key = if (key.isCharacter) keyAt(x, y, null)?.takeIf { it.isCharacter }?.also { it.press(quiet = true) } else null
     }
 
-    private fun keyAt(x: Float, y: Float, previous: Char?): KeyButton? {
+    private fun keyAt(x: Float, y: Float, odds: ((Char) -> Float)?): KeyButton? {
         val keys = mutableListOf<KeyButton>()
         collect(this, keys)
-        return KeyPicker.pick(keys.map(::spot), x, y, AIM_UP_DP * density, MAX_GAP_DP * density, previous)?.let { keys[it] }
+        return KeyPicker.pick(keys.map(::spot), x, y, AIM_UP_DP * density, MAX_GAP_DP * density, odds)?.let { keys[it] }
     }
 
     /** Only what is shown: a hidden row keeps its old place, on top of the keys that moved there. */

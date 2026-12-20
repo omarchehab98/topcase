@@ -53,9 +53,11 @@ import com.omarchehab.topcase.core.LongPressSymbols
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.ShiftState
 import com.omarchehab.topcase.core.TextEdit
+import com.omarchehab.topcase.core.WordOdds
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 
 /**
  * The whole phone screen. Touches on the trackpad drive [TopcaseService] (pointer + gestures on the
@@ -104,7 +106,8 @@ class MainActivity : Activity() {
     private var topInset = 0
     private var edgeTouch = false
     private val shift = ShiftState()
-    private var lastLetter: Char? = null // typed last; a space for a new word, null if unknown
+    private var word: String? = null     // so far, empty for a new one, null if unknown. Memory only
+    @Volatile private var wordOdds: WordOdds? = null
     private var spacedMs = 0L            // when space was last typed right after a letter
     private var repeats = 0              // of the key being held
     private var page = LETTERS // LETTERS, SYMBOLS, or MORE_SYMBOLS
@@ -121,6 +124,7 @@ class MainActivity : Activity() {
         Look.follow(resources.configuration)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
+        thread { wordOdds = WordOdds(assets.open("words.txt").bufferedReader().readLines()) }
         dictation = Dictation(
             this,
             onWords = { words, final -> service?.dictate(words, final) },
@@ -241,7 +245,7 @@ class MainActivity : Activity() {
     private fun onSearchTyping(on: Boolean) {
         if (clipboardOpen) showClipboard(false)
         for (v in monitorKeys) v.visibility = if (on) View.GONE else View.VISIBLE
-        shift.reset(); lastLetter = null
+        shift.reset(); word = null
         armed.clear(); refreshModifiers()
         if (page == LETTERS) refreshShift() else { page = LETTERS; populateRows() }
         keyboardPanel.visibility = if (on || panel == Panel.KEYBOARD) View.VISIBLE else View.GONE
@@ -262,7 +266,7 @@ class MainActivity : Activity() {
             if (svc != null) {
                 svc.onManualInput = { dictation.cancel() }
                 svc.onDraft = { refreshDraft() }
-                svc.onFieldChange = { lastLetter = null; autoShift() }
+                svc.onFieldChange = { word = null; autoShift() }
                 refreshDraft()
                 svc.reader = reader
                 applyKeyboardPolicy()
@@ -363,7 +367,7 @@ class MainActivity : Activity() {
         this,
         onTouch = {
             yieldFocus(false) // so Android's handles and toolbar stay while a finger works on the text
-            lastLetter = null
+            word = null
             service?.takeDraft()
         },
         onTap = { if (panel != Panel.KEYBOARD) show(Panel.KEYBOARD) else autoShift() },
@@ -405,7 +409,7 @@ class MainActivity : Activity() {
         val capital = if (mods.isEmpty()) shift.on else shift.chosen
         val ch = if (capital && c in 'a'..'z') c.uppercaseChar() else c
         type(if (mods.isEmpty()) Key.Text(ch.toString()) else Key.Shortcut(ch, mods))
-        lastLetter = ch.takeIf { it.isLetter() || it == ' ' }
+        word = when { ch.isLetter() -> (word ?: WordOdds.UNKNOWN.toString()) + ch; ch == ' ' -> ""; else -> null }
         shift.used()
         autoShift()
     }
@@ -413,15 +417,15 @@ class MainActivity : Activity() {
     /** Two quick spaces after a word end the sentence. */
     private fun onSpace() {
         val now = SystemClock.uptimeMillis()
-        val after = lastLetter
-        if (after == ' ' && armed.isEmpty() && now - spacedMs <= DOUBLE_SPACE_MS &&
+        val after = word
+        if (after == "" && armed.isEmpty() && now - spacedMs <= DOUBLE_SPACE_MS &&
             (if (service?.draft?.inUse == true) draftCard.endSentence() else service?.endSentence() == true)) {
             spacedMs = 0L
             autoShift()
             return
         }
         onKey(' ')
-        spacedMs = if (after != null && after != ' ') now else 0L
+        spacedMs = if (!after.isNullOrEmpty()) now else 0L
     }
 
     /** Capital for a new sentence, where the field asks for it. */
@@ -431,8 +435,11 @@ class MainActivity : Activity() {
     }
 
     /** For the smart tap targets: only in sentences, and not for a shortcut. */
-    private fun oddsAfter(): Char? =
-        if (page == LETTERS && armed.isEmpty() && service?.inProse == true) lastLetter else null
+    private fun odds(): ((Char) -> Float)? {
+        val begun = word?.takeIf { page == LETTERS && armed.isEmpty() && service?.inProse == true } ?: return null
+        val words = wordOdds ?: return null
+        return { words.after(begun, it) }
+    }
 
     /** A key with no character. While it's held, repeats keep the modifiers it was pressed with. */
     private fun onSpecial(keyCode: Int, repeat: Boolean) {
@@ -443,9 +450,9 @@ class MainActivity : Activity() {
                 heldModifiers = heldModifiers + Modifier.SHIFT // e.g. shift+arrow selects
                 shift.used(); refreshShift()
             }
-            lastLetter = null
+            word = word?.takeIf { keyCode == AndroidKey.DEL && heldModifiers.isEmpty() && it.any(Char::isLetter) }?.dropLast(1)
             repeats = 0
-        } else repeats++
+        } else { repeats++; word = null }
         val mods = heldModifiers
         // Held for a while, backspace goes on by whole words.
         if (mods.isEmpty() && keyCode == AndroidKey.DEL && repeats > WORDS_AFTER && service?.inProse == true) {
@@ -493,8 +500,8 @@ class MainActivity : Activity() {
             monitorKeys = listOf(this)
         })
 
-        keysArea = KeySurface(this, previous = ::oddsAfter, moveCaret = { right ->
-            lastLetter = null
+        keysArea = KeySurface(this, odds = ::odds, moveCaret = { right ->
+            word = null
             if (!dockPanel.appList.typing) type(Key.Caret(right))
         })
         root.keys = keysArea
@@ -560,7 +567,7 @@ class MainActivity : Activity() {
         minHeight = dp(56)
         setOnClickListener {
             type(Key.Text(clip))
-            lastLetter = null; showClipboard(false); autoShift()
+            word = null; showClipboard(false); autoShift()
         }
         setOnLongClickListener { service?.clips?.remove(clip); populateClips(); true }
     }
@@ -629,7 +636,7 @@ class MainActivity : Activity() {
     private fun actionsRow() = row {
         fun action(label: String, key: Key.Edit) = addView(specialKey(label, 1f, SMALL_KEY_DP) {
             type(key)
-            if (key == Key.Edit.PASTE) { lastLetter = null; showClipboard(false); autoShift() }
+            if (key == Key.Edit.PASTE) { word = null; showClipboard(false); autoShift() }
             else populateClips()
         })
         action("Copy", Key.Edit.COPY)

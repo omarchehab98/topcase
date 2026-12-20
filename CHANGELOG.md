@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.7
+The keyboard used to listen to your last letter. Now it listens to the whole word. After "tomo", an R that lands a little off is still an R.
+The middle of every key still types that key. Empowerment, but with boundaries. 🎯
+
 ## 1.8.6
 Every key had a shadow nobody hired, and the row below kept cutting its corners. We have parted ways. The keys are now as flat as our org chart. ⌨️
 

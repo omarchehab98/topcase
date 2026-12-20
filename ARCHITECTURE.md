@@ -35,7 +35,7 @@ com.omarchehab.topcase
 │   ├── ScrollTouch.kt        plans a two-finger scroll as one held touch
 │   ├── MonitorPicker.kt      which display is the monitor
 │   ├── KeyMapper.kt          character/modifier mapping helpers
-│   ├── KeyPicker.kt          which key a touch meant; LetterOdds.kt has the odds
+│   ├── KeyPicker.kt          which key a touch meant; WordOdds.kt and LetterOdds.kt have the odds
 │   ├── KeyRoute.kt           what each key does: in a field, in the draft, or on the monitor without either
 │   ├── Draft.kt              text waiting on the phone for a field
 │   ├── ShiftState.kt         shift, caps lock and automatic capitals
@@ -132,8 +132,9 @@ moment after a click, dictation, and fields that never get focus:
   asynchronous, re-reading the node every keystroke drops characters, so the service keeps a local
   `StringBuilder` mirror of the field's text, synced when you click the field.
 - `KeySurface` takes every touch on the keys and asks `KeyPicker` which key was meant: the nearest one, aiming a
-  little higher than the touch, with borders between letters moved by up to a fifth of a key towards the likelier
-  letter (`LetterOdds`, from `tools/letter_odds.py`). The odds apply only in fields that ask for sentence capitals.
+  little higher than the touch, with borders between letters moved by up to a quarter of a key towards the letter
+  likelier to come next in the word (`WordOdds`, from `tools/word_odds.py`). Where few words begin that way, as in a
+  name, the last letter decides (`LetterOdds`, from `tools/letter_odds.py`). The odds apply only in fields that ask for sentence capitals.
 - On-screen keys are `Button`s (they never take input focus), so clicking them doesn't steal the
   desktop field's selection. The keyboard layout mirrors Gboard (letters / `?123` / `=\<` pages).
 

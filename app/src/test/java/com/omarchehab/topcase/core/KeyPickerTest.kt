@@ -14,7 +14,7 @@ class KeyPickerTest {
 
     private fun key(c: Char) = keys.first { it.letter == c }
     private fun pick(x: Float, y: Float, prev: Char? = null, up: Float = 0f) =
-        KeyPicker.pick(keys, x, y, up, 60f, prev)?.let { keys[it].letter ?: '_' }
+        KeyPicker.pick(keys, x, y, up, 60f, prev?.let { p -> { c -> LetterOdds.after(p, c).toFloat() } })?.let { keys[it].letter ?: '_' }
 
     @Test fun `gaps belong to the nearest key`() {
         assertEquals('q', pick(104f, 60f)); assertEquals('w', pick(106f, 60f))
@@ -39,6 +39,12 @@ class KeyPickerTest {
             for (dx in listOf(-w, 0f, w)) for (dy in listOf(-40f, 0f, 40f)) {
                 assertEquals("$prev ${k.letter} $dx $dy", k.letter ?: '_', pick(k.x + dx, k.y + dy, prev))
             }
+        }
+    }
+
+    @Test fun `no odds, however strong, take the middle half of a key`() {
+        for (k in keys.filter { it.letter != null }) for (dx in listOf(-24f, 24f)) {
+            assertEquals(k.letter, KeyPicker.pick(keys, k.x + dx, k.y, 0f, 60f) { c -> if (c == k.letter) -99f else 99f }?.let { keys[it].letter })
         }
     }
 
