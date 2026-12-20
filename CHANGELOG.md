@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.31
+Three's company again. Put an app in the middle and one on each side, and they all stay. Start scrolling while a window is still on its way? It waits for your finger, then finishes the job. And quitting an app no longer leaves the window buttons daydreaming. 🪟
+
 ## 1.30
 Drags went to laptop school. Ran out of trackpad? Put another finger down and keep pulling. Tap, then hold, and the monitor feels you holding, so you can pick up a word and pull. And a swipe right after a click is just a swipe. ✌️
 

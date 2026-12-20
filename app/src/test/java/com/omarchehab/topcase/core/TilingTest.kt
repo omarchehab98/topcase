@@ -165,6 +165,13 @@ class TilingTest {
         assertEquals(TWO_THIRDS, tiling.next(at(0, 1280), LEFT, presses = 2))
     }
 
+    @Test fun `one in the middle shares the monitor, one over all of it or at a side doesn't`() {
+        val side = at(0, 1280); val mid = DeskWindow(2, "b", 853, 38, 1707, 1813)
+        assertTrue(tiling.sharesMiddle(side, Place.LEFT, listOf(side, mid))); assertFalse(tiling.sharesMiddle(mid, Place.CENTER, listOf(side, mid)))
+        for (r in listOf(0 to 2560, 427 to 2133, 1280 to 2560)) assertFalse(tiling.sharesMiddle(side, Place.LEFT, listOf(side, DeskWindow(2, "b", r.first, 38, r.second, 1813))))
+        assertFalse(tiling.sharesMiddle(side, Place.LEFT, listOf(side, DeskWindow(2, "b", 853, 335, 1707, 1500)))) // as Android opens them
+    }
+
     @Test fun `the resize bar is in the gap between two, and nowhere else`() {
         val a = at(0, 1270); val b = at(1290, w).copy(id = 2)
         assertEquals(1280, tiling.seam(a, b, LEFT, 37)); assertEquals(1280, tiling.seam(b, a, RIGHT, 37))

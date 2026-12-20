@@ -112,7 +112,8 @@ Holding an icon opens its actions, and moving on
 drags it instead, so one gesture serves both. A window button puts the app just opened, or else the one in front, at that side, in the room
 its neighbor leaves, or half. Pressing it again takes the next width: half, a third, two thirds at the sides; full screen, two thirds, a third in the center. Between two
 windows the center goes to and fro between full screen and the room they leave. Neighbors count even while the window lies over them. Two side by side are joined the way Android joins
-them, so its own resize bar is between them and one press sizes both. Window lists stay out until daily use asks for them.
+them, so its own resize bar is between them and one press sizes both. With a third one in the middle none are joined, and each keeps its own width.
+A move waits for a finger on the trackpad, since Android carries out one touch at a time. Window lists stay out until daily use asks for them.
 
 The two are one material. Pressing the switch sends a wave from the finger: icons and buttons come apart into keys, or
 gather again, lit as it passes. It takes a third of a second, never makes anyone wait, and turns round when pressed again.

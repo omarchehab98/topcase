@@ -201,6 +201,8 @@ class TopcaseService : AccessibilityService() {
             if (gestures.onFrame(frame).any { it == GestureAction.LeftClick || it == GestureAction.RightClick }) onRefused?.invoke()
             return
         }
+        fingerDown = frame.phase != PadPhase.UP || frame.pointerCount > 1 && !frame.cancelled
+        if (!fingerDown) liftedMs = SystemClock.uptimeMillis()
         if (frame.phase == PadPhase.DOWN) { monitorKeys.stop(); stopWaiting(); landedMs = frame.timeMs }
         perform(displayId, gestures.onFrame(frame), frame.timeMs)
         main.removeCallbacks(rest)
@@ -255,7 +257,22 @@ class TopcaseService : AccessibilityService() {
             drag = { id, x1, y1, x2, y2, ms, done -> sink.drag(id, x1, y1, x2, y2, ms, done) },
             aside = { looker.post(it) },
             behind = { openApps.behind(it) },
-        ) { place, asked, got -> usage.note(place.name.lowercase(), asked, got) }
+            onStep = { place, asked, got -> usage.note(place.name.lowercase(), asked, got) },
+            calm = ::whenCalm,
+        )
+    }
+
+    private var fingerDown = false
+    private var liftedMs = 0L
+
+    /** Once the trackpad has been left alone for a moment, or after a while if it isn't. */
+    private fun whenCalm(then: () -> Unit) {
+        val since = SystemClock.uptimeMillis()
+        fun look() {
+            val now = SystemClock.uptimeMillis()
+            if (!fingerDown && now - liftedMs >= CALM_MS || now - since >= CALM_WAIT_MS) then() else main.postDelayed(::look, CALM_LOOK_MS)
+        }
+        look()
     }
 
     // An app takes a moment to come to the front. A window button pressed in that moment is for it.
@@ -328,14 +345,14 @@ class TopcaseService : AccessibilityService() {
         val app = ComponentName.unflattenFromString(id)?.packageName
         if (app == null || !hasMonitor) return done(false)
         leaveClickedField()
-        if (windows.close(targetDisplayId, app)) return done(true)
+        if (windows.close(targetDisplayId, app)) { opened = null; return done(true) } // a window button pressed next is for what is left
         // Behind other windows: bring it to the front first.
         if (!openApp(id)) return done(false)
         var tries = CLOSE_TRIES
         fun retry() {
             main.postDelayed({
                 if (!hasMonitor) done(false)
-                else if (windows.close(targetDisplayId, app)) done(true)
+                else if (windows.close(targetDisplayId, app)) { opened = null; done(true) }
                 else if (--tries > 0) retry() else done(false)
             }, CLOSE_RETRY_MS)
         }
@@ -1114,6 +1131,9 @@ class TopcaseService : AccessibilityService() {
         private const val SENSITIVE = "android.content.extra.IS_SENSITIVE" // has a name from Android 13 on
         private const val INVALID = -1
         private const val IME_ENTER_RETRY_MS = 180L
+        const val CALM_MS = 250L // a tap sent to the monitor is over by then
+        const val CALM_WAIT_MS = 3000L
+        const val CALM_LOOK_MS = 60L
         const val HEAR_MS = 1700L // a little longer than Dictation waits
         private const val DELIVERY_RETRY_MS = 250L
         private const val DELIVERY_TRIES = 10

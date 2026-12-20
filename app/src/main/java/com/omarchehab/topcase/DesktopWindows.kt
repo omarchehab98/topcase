@@ -32,6 +32,8 @@ class DesktopWindows(
     private val aside: (Runnable) -> Unit,
     /** The windows that those in sight cover. Android doesn't report them. */
     private val behind: (sight: List<DeskWindow>) -> List<DeskWindow>,
+    /** Runs its argument once no finger is on the trackpad: Android carries out one touch at a time, so either would end the other. */
+    private val calm: (() -> Unit) -> Unit = { it() },
     /** After each step: the width gone for and the one it has, in percent of the monitor. 0 if that can't be told. */
     private val onStep: (place: Place, asked: Int, got: Int) -> Unit = { _, _, _ -> },
 ) {
@@ -60,6 +62,7 @@ class DesktopWindows(
         private var presses = 0
         private val tiling = Tiling(monitor.width, monitor.height)
         private var asked = 0
+        private var retried = false
 
         fun press(place: Place, times: Int) {
             presses = if (place == then) presses + times else times
@@ -72,8 +75,9 @@ class DesktopWindows(
             val snaps = to.step == place.steps[0]
             asked = ((to.right - to.left) * 100f / monitor.width).roundToInt()
             if (snaps && tiling.isThere(w, to)) { end(); return true } // full screen is a toggle
-            if (seam(windows) != null) { tug(windows, to, 0); return true }
-            if (!snaps && canPair(windows, known) && snap(monitor.id, monitor.width, place)) { pair(w, to); return true }
+            val three = tiling.sharesMiddle(w, place, windows.map { it.window }) // one in the middle, so no two are joined
+            if (seam(windows) != null) { if (three) part(w, to) else tug(windows, to, 0); return true }
+            if (!snaps && !three && canPair(windows, known) && snap(monitor.id, monitor.width, place)) { pair(w, to); return true }
             if (!snaps && !tiling.isAt(w, place)) { // it has to be there before it can be sized
                 if (!snap(monitor.id, monitor.width, place)) { failed(); return false }
                 settle(w, { tiling.isThere(it, tiling.goal(place, place.steps[0])) }) { now ->
@@ -113,6 +117,13 @@ class DesktopWindows(
             }
         }
 
+        /** Drags something sideways. If a touch of the person's ended that, it is done [again] from wherever things are then, once. */
+        private fun pull(w: DeskWindow, x: Float, y: Float, toX: Float, ms: Long, again: (List<WindowPicker.Titled>) -> Unit, next: () -> Unit) = calm {
+            if (move === this) drag(monitor.id, x, y, toX, y, ms) { whole ->
+                if (whole) next() else if (retried) failed() else { retried = true; calm { settle(w, { true }, again) } }
+            }
+        }
+
         private fun raise(w: WindowPicker.Titled, next: () -> Unit) {
             if (WindowPicker.front(on(monitor.id))?.window?.id == w.window.id) return next()
             val (x, y) = grip(monitor.id, w) ?: return failed()
@@ -127,8 +138,8 @@ class DesktopWindows(
             if (x == null || times == TUGS || tiling.isThere(w, edge)) return arrived(windows, to)
             val y = (w.top + w.bottom) / 2f
             val slop = (bar.bottom - bar.top) / 5f * if (edge.to < x) -1 else 1
-            drag(monitor.id, x.toFloat(), y, edge.to + slop, y, BAR_DRAG_MS) { whole ->
-                if (!whole) failed() else settle(w, { tiling.isThere(it, edge) }) { now ->
+            pull(w, x.toFloat(), y, edge.to + slop, BAR_DRAG_MS, { tug(it, to, times) }) {
+                settle(w, { tiling.isThere(it, edge) }) { now ->
                     if (times == 0 && sameSpot(now[0].window, w)) dragEdges(now, to, 0, false) else tug(now, to, times + 1)
                 }
             }
@@ -149,8 +160,8 @@ class DesktopWindows(
             val at = if (edge.left) w.left else w.right
             val x = if (edge.left) at + inside else at - inside
             val y = w.bottom - inside
-            drag(monitor.id, x, y, x + edge.to - at, y, EDGE_MS) { whole ->
-                if (!whole) failed() else settle(w, { tiling.isThere(it, edge) }) { now ->
+            pull(w, x, y, x + edge.to - at, EDGE_MS, { dragEdges(it, to, if (tiling.isThere(it[0].window, edge)) moved + 1 else moved, joined) }) {
+                settle(w, { tiling.isThere(it, edge) }) { now ->
                     // The first edge didn't give, so the second won't either.
                     if (!tiling.same(now[0].window, w) || moved > 0) dragEdges(now, to, moved + 1, joined)
                     else if (joined) part(now[0].window, to) else arrived(now, to)

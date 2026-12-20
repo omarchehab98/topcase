@@ -127,6 +127,14 @@ class Tiling(private val width: Int, private val height: Int) {
     }
 
     /**
+     * Whether a window stands in the middle that has others at its sides, or room for them. Two that Android has joined
+     * always fill the monitor, so beside it none are.
+     */
+    fun sharesMiddle(w: DeskWindow, place: Place, others: List<DeskWindow>) = place != Place.CENTER && others.any {
+        it.id != w.id && isAt(it, Place.CENTER) && part(it) <= Width.HALF.part
+    }
+
+    /**
      * The middle of the gap between a window at [place] and the one [beside] it. Android leaves one, no wider than [most],
      * between two it has paired, and its resize bar is in it. No window is, so a touch there can't be meant for an app.
      */

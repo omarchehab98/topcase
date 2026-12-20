@@ -152,8 +152,8 @@ class UiCheck {
         go("LEFT"); chat = Rect(1280, 38, 2560, 1813); stuck = true; show(); snaps = 0; drags = 0
         steps.clear(); assertEquals(0 to 853, go("LEFT")); assertEquals(1 to 2, snaps to drags)
         assertEquals("every step is told, the one over the full screen too", listOf(33 to 50, 33 to 100, 33 to 33), steps); stuck = false; chat = null; show()
-        // a drag cut short ends it there
-        go("CENTER"); whole = false; drags = 0; assertEquals(427 to 2560, go("CENTER")); assertEquals(1, drags); assertEquals(67 to 0, steps.last()); whole = true
+        // a drag cut short is followed by one more, for what is left to do, and then it ends
+        go("CENTER"); whole = false; drags = 0; assertEquals(427 to 2133, go("CENTER")); assertEquals(2, drags); assertEquals(67 to 0, steps.last()); whole = true
     }
     /** A narrated recording of 1.21, replayed: what lies behind isn't reported, and a window's place comes late. */
     @Test fun windowButtonsKnowTheNeighbors() {
@@ -208,7 +208,7 @@ class UiCheck {
         val svc = Robolectric.buildService(TopcaseService::class.java).get()
         val monitor = com.omarchehab.topcase.core.DisplayInfo(3, 2560, 1902, false)
         val desk = LinkedHashMap<String, Rect>(); val kept = HashMap<Boolean, String>() // at the left, or not
-        var seam = 1280; var min = 600; var joins = true; var raises = true; var tugs = 0; var corners = 0; var snaps = 0
+        var seam = 1280; var min = 600; var joins = true; var raises = true; var tugs = 0; var corners = 0; var snaps = 0; var lost = 0
         val open = com.omarchehab.topcase.core.OpenApps()
         fun pair() = joins && kept.size == 2
         fun front(app: String) { val r = desk.remove(app)!!; val rest = LinkedHashMap(desk); desk.clear(); desk[app] = r; desk.putAll(rest) }
@@ -232,6 +232,7 @@ class UiCheck {
         }
         fun open(app: String) { desk.remove(app); kept.values.remove(app); desk[app] = Rect(0, 38, 2560, 1813); front(app); show() }
         val windows = DesktopWindows(svc, { _, x1, y1, x2, _, _, done ->
+            if (lost > 0) { lost--; done(false) } else {
             val hit = desk.entries.firstOrNull { it.value.contains(x1.toInt(), y1.toInt()) }?.key
             if (pair() && x1.toInt() in seam - 10 until seam + 10) {
                 tugs++; assertEquals("by its middle", 925f, y1, 60f); val lost = if (x2 > x1) 28 else -28
@@ -241,7 +242,7 @@ class UiCheck {
                 corners++; assertTrue("never inside an app", y1 > 1813 - 35); val r = desk[hit]!!; val by = (x2 - x1).toInt(); kept.values.remove(hit)
                 desk[hit] = if (x1 - r.left < 35) Rect(minOf(r.left + by, r.right - min), 38, r.right, 1813) else Rect(r.left, 38, maxOf(r.right + by, r.left + min), 1813)
             }
-            show(); done(true)
+            show(); done(true) }
         }, { it.run() }, { open.behind(it) })
         fun go(p: String): String { tugs = 0; corners = 0; snaps = 0; assertTrue(windows.place(monitor, com.omarchehab.topcase.core.Place.valueOf(p))); repeat(120) { idle(60) }; return desk.keys.first() }
         fun at(app: String, left: Int, right: Int) { val r = desk[app]!!; assertEquals("$app $r", left.toFloat(), r.left.toFloat(), 40f); assertEquals("$app $r", right.toFloat(), r.right.toFloat(), 40f) }
@@ -252,6 +253,14 @@ class UiCheck {
             // from here on the bar does it all, and both fit
             for ((l, x) in listOf(1280 to 1280, 1707 to 1707, 853 to 853)) { assertEquals("code", go("RIGHT")); at("chat", 0, l); at("code", x, 2560); assertTrue(pair()); assertEquals(0, corners + snaps); assertTrue("$tugs", tugs in 1..2) }
         }
+        // a touch that ends a pull doesn't end the move, but two in a row do
+        lost = 1; go("RIGHT"); at("code", 1280, 2560); at("chat", 0, 1280); lost = 2; go("RIGHT"); at("code", 1280, 2560); assertEquals(0, lost); go("RIGHT"); go("RIGHT"); at("code", 853, 2560)
+        // three side by side: one opened over a pair goes to the middle, and then both make room
+        desk.clear(); kept.clear(); open.clear(); open("chat"); go("LEFT"); open("code"); go("RIGHT"); assertTrue(pair())
+        open("mail"); go("CENTER"); go("CENTER"); at("mail", 853, 1707)
+        front("chat"); show(); go("LEFT"); at("chat", 0, 853); front("code"); show(); go("RIGHT"); at("code", 1707, 2560); at("chat", 0, 853); at("mail", 853, 1707)
+        front("mail"); show(); go("CENTER"); at("mail", 0, 2560); go("CENTER"); at("mail", 853, 1707) // full screen and back between them
+        desk.clear(); kept.clear(); open.clear(); open("chat"); go("LEFT"); go("LEFT"); open("code"); go("RIGHT")
         // one that can't get narrower goes on to the next width
         min = 1000; go("RIGHT"); at("code", 1280, 2560); go("RIGHT"); assertTrue("${desk["code"]}", desk["code"]!!.width() >= 1000); min = 600
         // where Android joins none, it is tried twice and then left
