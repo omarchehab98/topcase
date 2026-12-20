@@ -23,6 +23,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.textclassifier.TextClassifier
 import android.widget.EditText
 import com.omarchehab.topcase.core.AndroidKey
+import com.omarchehab.topcase.core.Edit
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyMapper
 import com.omarchehab.topcase.core.Modifier
@@ -75,8 +76,7 @@ class DraftCard(
         if (inUse != field.isFocused) if (inUse) field.requestFocus() else field.clearFocus()
         field.inUse = inUse
         field.setTextColor(if (inUse) Look.TEXT else Look.MUTED)
-        val wait = if (listening) "Listening…" else "Draft"
-        if (field.hint != wait) field.hint = wait
+        waits(field, listening)
         // Above the panel on a short screen it has one line and half the width, so there is trackpad to click a field with.
         val short = resources.configuration.screenHeightDp < SHORT_DP && between == null
         val lines = if (short) 1 else 5
@@ -99,17 +99,18 @@ class DraftCard(
             is Key.Caret -> field.press(if (key.right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet())
             is Key.Press ->
                 if (key.code == AndroidKey.ENTER) field.insert("\n") else field.press(key.code, key.modifiers)
-            is Key.Shortcut -> when (key.char.lowercaseChar()) {
-                'a' -> type(Key.Edit.SELECT_ALL)
-                'c' -> type(Key.Edit.COPY)
-                'x' -> type(Key.Edit.CUT)
-                'v' -> type(Key.Edit.PASTE)
-                'z' -> field.onTextContextMenuItem(if (Modifier.SHIFT in key.modifiers) android.R.id.redo else android.R.id.undo)
-            }
-            Key.Edit.SELECT_ALL -> Selection.selectAll(field.text)
-            Key.Edit.COPY -> field.selected()?.let(copy)
-            Key.Edit.CUT -> field.selected()?.let { copy(it); field.insert("") }
-            Key.Edit.PASTE -> copied()?.let(field::insert)
+            is Key.Shortcut -> key.edit?.let(::edit) ?: if (key.char.lowercaseChar() == 'z') {
+                field.onTextContextMenuItem(if (Modifier.SHIFT in key.modifiers) android.R.id.redo else android.R.id.undo)
+            } else Unit
+        }
+    }
+
+    private fun edit(which: Edit) {
+        when (which) {
+            Edit.SELECT_ALL -> Selection.selectAll(field.text)
+            Edit.COPY -> field.selected()?.let(copy)
+            Edit.CUT -> field.selected()?.let { copy(it); field.insert("") }
+            Edit.PASTE -> copied()?.let(field::insert)
         }
     }
 
@@ -205,9 +206,9 @@ class DraftCard(
         /** From Android's own toolbar. */
         override fun onTextContextMenuItem(id: Int): Boolean {
             when (id) {
-                android.R.id.copy -> { type(Key.Edit.COPY); setSelection(selectionEnd) }
-                android.R.id.cut -> type(Key.Edit.CUT)
-                android.R.id.paste, android.R.id.pasteAsPlainText -> type(Key.Edit.PASTE)
+                android.R.id.copy -> { edit(Edit.COPY); setSelection(selectionEnd) }
+                android.R.id.cut -> edit(Edit.CUT)
+                android.R.id.paste, android.R.id.pasteAsPlainText -> edit(Edit.PASTE)
                 else -> return super.onTextContextMenuItem(id)
             }
             return true

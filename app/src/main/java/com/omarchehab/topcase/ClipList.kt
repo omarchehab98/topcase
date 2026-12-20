@@ -26,22 +26,25 @@ class ClipList(
 
     private var found = emptyList<String>()
 
-    override fun take() { found.firstOrNull()?.let(onPaste) }
+    override fun take(at: Int) { found.getOrNull(at)?.let(onPaste) }
+
+    override fun look(item: View, lit: Boolean) {
+        item.background = GradientDrawable().apply { setColor(if (lit) Look.KEY_BG else Look.SPECIAL_BG); cornerRadius = dp(DockPanel.ROUND_DP).toFloat() }
+    }
 
     override fun show(query: String): Boolean {
         val all = clips("")
         found = if (query.isEmpty()) all else clips(query)
-        list.removeAllViews()
+        list.removeAllViews(); items.clear()
         val words = query.split(' ').filter { it.isNotEmpty() }
-        for (clip in found) list.addView(row(clip, all.indexOf(clip) + 1, words, first = clip === found.first()))
+        for (clip in found) row(clip, all.indexOf(clip) + 1, words).let { list.addView(it); items += it }
         return found.isNotEmpty()
     }
 
-    /** The [first] one is lit: it is what Enter pastes. */
-    private fun row(clip: String, number: Int, words: List<String>, first: Boolean) = LinearLayout(context).apply {
+    private fun row(clip: String, number: Int, words: List<String>) = LinearLayout(context).apply {
         gravity = Gravity.TOP
         setPadding(dp(12), dp(14), dp(12), dp(14))
-        background = GradientDrawable().apply { setColor(if (first) Look.KEY_BG else Look.SPECIAL_BG); cornerRadius = dp(DockPanel.ROUND_DP).toFloat() }
+        look(this, lit = false)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_clipboard); setColorFilter(Look.MUTED) }, LayoutParams(dp(20), dp(20)))
         addView(small(excerpt(clip, words), Look.TEXT).apply {

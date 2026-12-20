@@ -22,36 +22,42 @@ class AppList(
     onChange: (Finder) -> Unit,
 ) : Finder(context, "Applications", "", onChange) {
 
-    private var found = emptyList<Pair<AppCatalog.App, Found>>()
+    private var apps = emptyList<Pair<AppCatalog.App, Set<String>>>() // each with what it was found to be for
     private var shown: Any? = null // what the list holds, when that is every app
 
     override fun close() { shown = null; super.close() }
 
-    override fun take() { found.firstOrNull()?.let { (app, why) -> onOpen(app, why.purposes) } }
+    override fun take(at: Int) { apps.getOrNull(at)?.let { (app, purposes) -> onOpen(app, purposes) } }
+
+    override val across get() = (room / dp(CELL_DP)).coerceAtLeast(3)
+
+    override val offers get() = false // all of them are no answer
+
+    override fun look(item: View, lit: Boolean) {
+        item.background = if (lit) GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(DockPanel.ROUND_DP).toFloat() } else null
+        ((item as LinearLayout).getChildAt(1) as TextView).setTextColor(if (lit) Look.TEXT else Look.MUTED)
+    }
 
     override fun show(query: String): Boolean {
         val byId = catalog.apps.associateBy { it.id }
-        found = if (query.isEmpty()) emptyList() else find(query).mapNotNull { f -> byId[f.id]?.let { it to f } }
-        val columns = (room / dp(CELL_DP)).coerceAtLeast(3)
+        val columns = across
         val now = if (query.isEmpty()) catalog.apps to columns else null
-        val apps = if (query.isEmpty()) catalog.apps.map { it to emptySet<String>() } else found.map { (app, f) -> app to f.purposes }
+        apps = if (query.isEmpty()) catalog.apps.map { it to emptySet() } else find(query).mapNotNull { f -> byId[f.id]?.let { it to f.purposes } }
         if (now != null && now == shown) return true
         shown = now
-        list.removeAllViews()
+        list.removeAllViews(); items.clear()
         for (some in apps.chunked(columns)) list.addView(LinearLayout(context).apply {
-            for ((app, purposes) in some) addView(tile(app, purposes, first = app === found.firstOrNull()?.first), cell())
+            for ((app, purposes) in some) tile(app, purposes).let { addView(it, cell()); items += it }
             repeat(columns - some.size) { addView(View(context), cell()) }
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(ROW_DP)))
         return apps.isNotEmpty() || query.isEmpty()
     }
 
-    /** The [first] one found is lit: it is what Enter opens. */
-    private fun tile(app: AppCatalog.App, purposes: Set<String>, first: Boolean) = LinearLayout(context).apply {
+    private fun tile(app: AppCatalog.App, purposes: Set<String>) = LinearLayout(context).apply {
         orientation = VERTICAL; gravity = Gravity.CENTER; contentDescription = app.label
-        if (first) background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(DockPanel.ROUND_DP).toFloat() }
         addView(ImageView(context).apply { setImageDrawable(app.icon) }, LayoutParams(dp(48), dp(48)))
         addView(TextView(context).apply {
-            text = app.label; setTextColor(if (first) Look.TEXT else Look.MUTED); textSize = 12f
+            text = app.label; setTextColor(Look.MUTED); textSize = 12f
             isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER
             setPadding(dp(4), dp(6), dp(4), 0)
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

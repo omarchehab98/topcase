@@ -50,6 +50,12 @@ abstract class TextBox(context: Context, icon: Int, private val name: String, on
         addView(words, 1, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
     }
 
+    /** What it says with no words in it yet. */
+    protected fun waits(words: TextView, listening: Boolean) {
+        val says = if (listening) "Listening…" else name
+        if (words.hint != says) words.hint = says
+    }
+
     /** At [x] in the text of [words]. Android stops its own caret while the monitor has input focus; this one doesn't. */
     protected fun drawCaret(canvas: Canvas, words: TextView, x: Float, line: Int = 0) {
         val lines = words.layout ?: return

@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.OverScroller
@@ -44,6 +45,16 @@ class RowScroll(context: Context) : ScrollView(context) {
         val rows = getChildAt(0) as? ViewGroup ?: return emptyList()
         var y = 0
         return (0 until rows.childCount).map(rows::getChildAt).map { v -> y.also { y += v.measuredHeight + (v.layoutParams as MarginLayoutParams).run { topMargin + bottomMargin } } }
+    }
+
+    /** Goes no further than it takes to have the whole of [row] in sight. */
+    fun show(row: View) {
+        val rows = getChildAt(0) as? ViewGroup ?: return
+        val tops = tops(); val top = tops.getOrNull(rows.indexOfChild(row)) ?: return
+        val seen = height - paddingTop - paddingBottom
+        moving?.cancel()
+        if (top < scrollY) scrollTo(0, top)
+        else if (top + row.height > scrollY + seen) scrollTo(0, (tops.firstOrNull { it >= top + row.height - seen } ?: top).coerceAtMost(top))
     }
 
     fun toTop() { moving?.cancel(); scrollTo(0, 0) }

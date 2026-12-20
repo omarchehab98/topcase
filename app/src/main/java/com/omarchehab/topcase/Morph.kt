@@ -31,7 +31,6 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
     /** What it is made of. The buttons of both headers are the same, with the switch and the microphone last. */
     class Parts(
         val dock: View, val tiles: List<View>, val divider: View, val dockButtons: List<View>,
-        /** Without [keyboardButtons] they type in a [Finder], and the Dock's own fade. */
         val keyboard: KeyboardPanel, val keys: List<KeyButton>, val keyboardButtons: List<View>,
     )
 
@@ -111,8 +110,7 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
         private val keys = p.keys.map { boxOf(it, parent) }
         private val tiles = p.tiles.map { Tile(boxOf(it, parent), pictureOf(it), (it.parent as View).alpha) }
         private val pieces = Pieces.cut(tiles.map { it.box }, keys)
-        private val leave = p.keyboardButtons.isEmpty()
-        private val buttons = p.dockButtons.map { boxOf(it, parent).middle }.let { from -> from.zip(if (leave) from else p.keyboardButtons.map { boxOf(it, parent).middle }) }
+        private val buttons = p.dockButtons.map { boxOf(it, parent).middle }.zip(p.keyboardButtons.map { boxOf(it, parent).middle })
         private val divider = boxOf(p.divider, parent)
         private val low = height.toFloat()
         private val places = ArrayList<Point>()
@@ -220,13 +218,11 @@ class Morph(context: Context, private val parts: () -> Parts) : View(context) {
                 val (a, b) = way
                 canvas.save()
                 canvas.translate(a.x + (b.x - a.x) * x, a.y + (b.y - a.y) * x)
-                val v = if (leave) p.dockButtons[n] else p.keyboardButtons[n]
-                if (leave) canvas.saveLayerAlpha(-v.width / 2f, -v.height / 2f, v.width / 2f, v.height / 2f, (255 * (1 - ramp(x, 0f, 0.4f))).toInt())
-                if (!leave && n == buttons.size - 2) drawSwitch(canvas, x, 1 + 0.15f * springs.speed(keys.size + n)) else {
+                if (n == buttons.size - 2) drawSwitch(canvas, x, 1 + 0.15f * springs.speed(keys.size + n)) else {
+                    val v = p.keyboardButtons[n]
                     canvas.translate(-v.width / 2f, -v.height / 2f)
                     v.draw(canvas)
                 }
-                if (leave) canvas.restore()
                 canvas.restore()
             }
         }

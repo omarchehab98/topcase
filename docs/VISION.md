@@ -61,8 +61,10 @@ icon or a word, muted until it is on.
 - The X clears text, and nothing else. The arrow leads back to where one was. The bin deletes. Plus and minus pin and unpin.
 - Text is always written in a `TextBox`: the icon of what it is for, the words or else its name, X. A search has the magnifier, the draft TT.
 - Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight, and already searching, so
-  the keys are up. What Enter takes is lit. Tap takes, hold offers more. The arrow, or backspace with nothing left to erase, leads back
-  to where it was opened.
+  the keys are up. What Enter takes is lit, and the arrow keys move it. Tap takes, hold offers more. The back arrow, Escape, or backspace with
+  nothing left to erase leads back to where it was opened.
+- There is one keyboard. Whatever it types into, every key and button of it is there, in its place, and does there what it means everywhere.
+  Nothing gets a row of its own.
 - Text to type in is 16, a menu 15, small text 12. Cards have corners of 12 dp; icons are 24, in a menu or list 20, beside small text 16. What is at the side of the screen stands 14 dp from it.
 - What lies over the rest, a menu or the preview of a key, is `Look.raised`, so it stands out from all of it. It doesn't cover what it is about.
 
@@ -80,7 +82,7 @@ expects of any app: that is the default for a new view, not something to add to 
 of "Moving the pointer". A control stays where the hand found it: what turned a mode on turns it off, in the same spot.
 
 **The clipboard** is a list, the one used last on top, each with its number, which it keeps in a search. Nothing is hidden behind
-anything: a person finds by looking, and has to know how far there is to look. What acts on the monitor's text is keys, above the others.
+anything: a person finds by looking, and has to know how far there is to look. Copy, cut and paste are Control with C, X and V, as anywhere.
 Things and actions never look alike, so what was copied is small, plain type.
 
 **Words.** Say only what the place doesn't already: a Dock icon's menu has "Quit", not "Quit application". Never
@@ -108,7 +110,7 @@ gather again, lit as it passes. It takes a third of a second, never makes anyone
 
 It borrows what phone keyboards proved and stops where effort outgrows comfort: forgiving targets, no lost letters
 when typing fast, automatic capitals, a space bar that moves the caret. The odds may move a border, never a key: the
-middle of a key always types that key. Backspace gets more than its share, since fingers fall short of it when something just went wrong. Only typing lives on the keys; editing sits behind the clipboard button. Swipe typing, autocorrect and suggestions are out; for anything long there is the
+middle of a key always types that key. Backspace gets more than its share, since fingers fall short of it when something just went wrong. Only typing lives on the keys; editing is Control with a letter, as on any computer. Swipe typing, autocorrect and suggestions are out; for anything long there is the
 microphone.
 
 What is typed or said before a field is chosen is a draft, right above the Dock or the keyboard: close to the fingers that write

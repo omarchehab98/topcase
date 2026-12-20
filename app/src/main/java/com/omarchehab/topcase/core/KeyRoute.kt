@@ -6,12 +6,21 @@ sealed interface Key {
     data class Text(val text: String) : Key
     data class Press(val code: Int, val modifiers: Set<Modifier> = emptySet(), val repeat: Boolean = false) : Key
     /** A character with Control or Alt. */
-    data class Shortcut(val char: Char, val modifiers: Set<Modifier>) : Key
+    data class Shortcut(val char: Char, val modifiers: Set<Modifier>) : Key {
+        val edit get() = if (modifiers != setOf(Modifier.CTRL)) null else when (char.lowercaseChar()) {
+            'a' -> Edit.SELECT_ALL
+            'c' -> Edit.COPY
+            'x' -> Edit.CUT
+            'v' -> Edit.PASTE
+            else -> null
+        }
+    }
     /** Sliding along the space bar. */
     data class Caret(val right: Boolean) : Key
-    /** The buttons above the clips. */
-    enum class Edit : Key { COPY, CUT, PASTE, SELECT_ALL }
 }
+
+/** What Control does with C, X, V and A. */
+enum class Edit { COPY, CUT, PASTE, SELECT_ALL }
 
 /** What would take a typed letter now. A terminal is a field that handles every key itself. */
 enum class KeysGoTo { FIELD, TERMINAL, DRAFT, NOTHING }
@@ -49,7 +58,7 @@ object KeyRoute {
     }
 
     private fun inDraft(key: Key) = when (key) {
-        is Key.Text, is Key.Caret, is Key.Edit -> KeyAct.DRAFT
+        is Key.Text, is Key.Caret -> KeyAct.DRAFT
         is Key.Shortcut -> if (key.isEditing("acvxz")) KeyAct.DRAFT else KeyAct.NOTHING
         is Key.Press -> when (key.code) {
             AndroidKey.ESCAPE -> KeyAct.LEAVE_DRAFT
@@ -60,8 +69,7 @@ object KeyRoute {
 
     /** Only what nothing on the monitor could want. */
     private fun resumesDraft(key: Key) = when (key) {
-        is Key.Text, is Key.Caret, Key.Edit.PASTE, Key.Edit.SELECT_ALL -> true
-        is Key.Edit -> false
+        is Key.Text, is Key.Caret -> true
         is Key.Shortcut -> key.isEditing("avz")
         is Key.Press -> key.code == AndroidKey.DEL
     }
@@ -69,11 +77,6 @@ object KeyRoute {
     private fun onMonitor(key: Key): KeyAct = when (key) {
         is Key.Text -> if (key.text == " ") KeyAct.SPACE else KeyAct.DRAFT
         is Key.Caret -> KeyAct.NOTHING
-        is Key.Edit -> when (key) {
-            Key.Edit.PASTE -> KeyAct.DRAFT
-            Key.Edit.COPY -> KeyAct.COPY
-            else -> KeyAct.NOTHING
-        }
         is Key.Shortcut -> if (key.isEditing("v")) KeyAct.DRAFT else if (key.isEditing("c")) KeyAct.COPY else KeyAct.NOTHING
         is Key.Press -> press(key.code, key.modifiers)
     }

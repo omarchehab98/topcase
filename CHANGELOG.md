@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19
+One keyboard, everywhere. The clipboard's private row of buttons has been let go, and the regular team is back in full: four buttons, two rows, same seats. The arrows now walk through your clips and your apps, and the microphone searches both. Humbled and excited for this next chapter. ⌨️
+
 ## 1.18
 After careful reflection, the clipboard has left the card-flipping industry. Everything you copied is now one list, in plain sight, each with a number, newest first. Open it and type to find the rest. 📋
 Applications saw this and felt seen: it now opens already searching, too. Same field, same arrow, same Enter.

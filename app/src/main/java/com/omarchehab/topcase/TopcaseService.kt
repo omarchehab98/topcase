@@ -39,6 +39,7 @@ import com.omarchehab.topcase.core.PadPhase
 import com.omarchehab.topcase.core.GestureAction
 import com.omarchehab.topcase.core.GestureRecognizer
 import com.omarchehab.topcase.core.InputPipeline
+import com.omarchehab.topcase.core.Edit
 import com.omarchehab.topcase.core.Key
 import com.omarchehab.topcase.core.KeyAct
 import com.omarchehab.topcase.core.KeyMapper
@@ -595,7 +596,6 @@ class TopcaseService : AccessibilityService() {
     private fun toField(key: Key): Boolean {
         when (key) {
             is Key.Text -> return typeText(key.text)
-            is Key.Edit -> editAction(key)
             is Key.Caret -> pressKey(if (key.right) AndroidKey.DPAD_RIGHT else AndroidKey.DPAD_LEFT, emptySet(), key)
             is Key.Shortcut -> pressChar(key)
             is Key.Press ->
@@ -693,7 +693,10 @@ class TopcaseService : AccessibilityService() {
         if (sendKey(keyCode, modifiers)) return
         targetField()?.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         main.postDelayed({
-            if (!sendKey(keyCode, modifiers)) act(KeyRoute.of(key, KeysGoTo.NOTHING, draftWaits = false), key)
+            if (sendKey(keyCode, modifiers)) return@postDelayed
+            val edit = (key as? Key.Shortcut)?.edit
+            if (edit != null && targetField() != null) editAction(edit)
+            else act(KeyRoute.of(key, KeysGoTo.NOTHING, draftWaits = false), key)
         }, IME_ENTER_RETRY_MS)
     }
 
@@ -768,18 +771,18 @@ class TopcaseService : AccessibilityService() {
         return null
     }
 
-    /** The buttons above the clips. A terminal has no text to select, but can be pasted into. */
-    private fun editAction(which: Key.Edit) {
+    /** For a field that takes no keys, the same by way of Android. */
+    private fun editAction(which: Edit) {
         manualInput()
         dropProof()
         val n = targetField()
         when (which) {
-            Key.Edit.COPY, Key.Edit.CUT -> n?.let {
+            Edit.COPY, Edit.CUT -> n?.let {
                 rememberSelection(it)
-                it.performAction(if (which == Key.Edit.CUT) AccessibilityNodeInfo.ACTION_CUT else AccessibilityNodeInfo.ACTION_COPY)
+                it.performAction(if (which == Edit.CUT) AccessibilityNodeInfo.ACTION_CUT else AccessibilityNodeInfo.ACTION_COPY)
             }
-            Key.Edit.PASTE -> if (n?.performAction(AccessibilityNodeInfo.ACTION_PASTE) != true) copied()?.let(::typeText)
-            Key.Edit.SELECT_ALL -> n?.performAction(
+            Edit.PASTE -> if (n?.performAction(AccessibilityNodeInfo.ACTION_PASTE) != true) copied()?.let(::typeText)
+            Edit.SELECT_ALL -> n?.performAction(
                 AccessibilityNodeInfo.ACTION_SET_SELECTION,
                 Bundle().apply {
                     putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
@@ -820,7 +823,7 @@ class TopcaseService : AccessibilityService() {
         clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
     }
 
-    /** While the clipboard is open, text copied in other ways than with Topcase's buttons joins it too. */
+    /** While the clipboard is open, text copied in other ways than with Topcase's keys joins it too. */
     fun watchClips(onChanged: (() -> Unit)?) {
         watching = onChanged != null
         clips.onChanged = onChanged ?: {}

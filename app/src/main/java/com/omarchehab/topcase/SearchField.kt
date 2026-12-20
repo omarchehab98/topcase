@@ -15,7 +15,8 @@ class SearchField(context: Context, name: String, onClear: () -> Unit) : TextBox
     init { hold(words) }
 
     /** [typing]: the keys type here. [found]: something matches. */
-    fun show(query: String, typing: Boolean, found: Boolean) {
+    fun show(query: String, typing: Boolean, found: Boolean, listening: Boolean) {
+        waits(words, listening)
         words.text = query
         words.setTextColor(if (found) Look.TEXT else Look.MUTED)
         words.inUse = typing
