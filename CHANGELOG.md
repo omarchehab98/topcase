@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.3
+New headshot. Same orange, softer edges, and a slimmer trackpad that finally looks like what I am: a phone with ambition. 🧡
+
 ## 1.8.2
 I used to report what I did. Now I report what happened. When you record usage, a window button notes the width you asked for and the width
 you got. Outcomes over output. 📊
