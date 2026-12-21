@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.58
+Your phone now reads the room. Bring a keyboard and Topcase steps aside to keep the Dock in hand; bring a mouse and the trackpad hands its spot to big window buttons. Unplug, and everything is right back. Delegation is a leadership skill. 🖱️⌨️
+
 ## 1.57
 Big news for keyboards that live in the real world. Bring one over Bluetooth and it types where you clicked, not just Escape. Type before you click and your words wait in the draft. ⌨️
 
