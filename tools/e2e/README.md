@@ -7,9 +7,10 @@ export ANDROID_HOME=/path/to/android-sdk
 sdkmanager --install "emulator" "system-images;android-36.1;google_apis;x86_64"
 ./gradlew :app:assembleDebug
 tools/e2e/up.sh                       # starts it, or installs the new build; `up.sh down` ends it
-tools/e2e/desk.py check               # what a person does with a real keyboard; `check mouse` for one story
+tools/e2e/desk.py check               # what a person does with a real keyboard and mouse; `check mouse` for those stories
 tools/e2e/desk.py play keyboard open:topcase tap type:hello state   # one step at a time
 tools/e2e/desk.py shot build/e2e/now  # the phone and the monitor, as PNGs
+tools/e2e/desk.py play mouse looks     # what the phone keeps beside it
 ```
 
 - **Monitor**: an overlay display, trusted and with system decorations, in desktop mode.
@@ -19,4 +20,6 @@ tools/e2e/desk.py shot build/e2e/now  # the phone and the monitor, as PNGs
 
 Known limits: Android doesn't let a mouse cross to an overlay display, so `click` injects the click there while the uinput
 mouse stays connected. Saving a snapshot breaks the graphics, so every start boots, in about a minute. A key event sent to the
-phone's display while Topcase yields focus makes an ANR, so `home` goes there the way the gesture does.
+phone's display while Topcase yields focus makes an ANR, so `home` goes there the way the gesture does. The phone is read from
+`dumpsys activity top`: `uiautomator` would take Topcase's accessibility service away while it looks. A window button
+doesn't move a window here: confirm that on a phone.

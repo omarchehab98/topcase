@@ -3,12 +3,10 @@ package com.omarchehab.topcase
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.drawable.GradientDrawable
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.omarchehab.topcase.core.AppUse
@@ -44,7 +42,7 @@ class DockPanel(
     val menu = DockMenu(context)
     private val row = DockRow(context, { if (!appList.isOpen) appList.open() }, { open(it) }, ::lift, isOpen)
 
-    private val places = LinearLayout(context)
+    private val places = WindowButtons(context, onPlace, gap = 3)
     private val wide = resources.configuration.screenWidthDp > 600 // room for the header beside the icons
     private val single = Look.onSide(resources.configuration) // everything in one row
     private val placesDp = if (resources.configuration.screenWidthDp < 700) 104 else 150 // its window buttons, after the first two tools
@@ -71,11 +69,7 @@ class DockPanel(
         val high = dp(if (single) SINGLE_DP else ROW_DP)
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, high).apply { if (wide) { leftMargin = dp(2 * TOOL_DP + if (single) placesDp else 0); rightMargin = dp(2 * TOOL_DP) } })
         if (wide) addView(header, LayoutParams(LayoutParams.MATCH_PARENT, high).apply { topMargin = -high })
-        addView(places.apply {
-            addView(place(R.drawable.ic_window_left, "Left", Place.LEFT), cell())
-            addView(place(R.drawable.ic_window_full, "Center", Place.CENTER), cell())
-            addView(place(R.drawable.ic_window_right, "Right", Place.RIGHT), cell())
-        }, if (single) LayoutParams(dp(placesDp), dp(TOOL_DP)).apply { setMargins(dp(2 * TOOL_DP), -(high + dp(TOOL_DP)) / 2, 0, (high - dp(TOOL_DP)) / 2) }
+        addView(places, if (single) LayoutParams(dp(placesDp), dp(TOOL_DP)).apply { setMargins(dp(2 * TOOL_DP), -(high + dp(TOOL_DP)) / 2, 0, (high - dp(TOOL_DP)) / 2) }
         else LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACES_DP)))
         catalog.onChanged = onRead
         changed()
@@ -103,7 +97,10 @@ class DockPanel(
     val divider get() = row.line
 
     /** All the icons, empty places and window buttons. */
-    val tiles get() = row.tiles + List(places.childCount, places::getChildAt)
+    val tiles get() = row.tiles + if (places.visibility == VISIBLE) List(places.childCount, places::getChildAt) else emptyList()
+
+    /** Beside a mouse they are in the trackpad's place instead. On its side the icons keep theirs. */
+    fun showPlaces(on: Boolean) { places.visibility = if (on) VISIBLE else if (single) INVISIBLE else GONE }
 
     /** [purposes]: what the list found it for, if it was taken from there. */
     private fun open(app: AppCatalog.App, purposes: Set<String>? = null) {
@@ -251,16 +248,10 @@ class DockPanel(
         }
     }
 
-    private fun place(icon: Int, label: String, place: Place) = ImageButton(context).apply {
-        setImageResource(icon); setColorFilter(Look.TEXT); contentDescription = label; isFocusable = false
-        background = GradientDrawable().apply { setColor(Look.KEY_BG); cornerRadius = dp(ROUND_DP).toFloat() }
-        setOnClickListener { onPlace(place, icon) }
-    }
-
-    private fun cell() = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+
         private const val PREF = "dock_apps"
         private const val PREF_USE = "app_use"
         private const val LIFTED = 1.15f

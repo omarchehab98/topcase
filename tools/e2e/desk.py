@@ -3,11 +3,12 @@
 
     tools/e2e/desk.py play keyboard open:field open:topcase tap type:hello press:ctrl+a state
     tools/e2e/desk.py shot /tmp/desk        the phone and the monitor, as PNGs
-    tools/e2e/desk.py check [words]         what a person does with a real keyboard, checked; exits 1 on a failure
+    tools/e2e/desk.py check [words]         what a person does with a real keyboard and mouse, checked; exits 1 on a failure
 
-Steps: keyboard, mouse, unplug:keyboard, on (Topcase's service), open:field|topcase, stop:field|topcase, home, tap[:x,y]
-(a finger on the phone), touch:x,y and click:x,y (on the monitor), type:text, press:ctrl+a, phone:keycode, sh:command,
-wait:seconds, clear (the field's log), shot:path, state (where keys go, and what reached the field).
+Steps: keyboard, mouse, unplug:keyboard, on (Topcase's service), open:field|topcase, stop:field|topcase, home, dock,
+tap[:x,y] (a finger on the phone), button:switch|left|center|right (Topcase's), touch:x,y and click:x,y (on the monitor),
+type:text, press:ctrl+a, phone:keycode, sh:command, wait:seconds, clear (the field's log), shot:path, looks (what Topcase
+shows), field (where its window is), state (where keys go, and what reached the field).
 
 The keyboard and the mouse are made in /dev/uinput, so they come in where real ones do, through the system keyboard and
 input focus. `adb shell input` does not: it picks a display itself.
@@ -117,11 +118,16 @@ def calm():
 
 
 def agree():
-    """As if "Agree" was tapped on Topcase's consent card: Topcase uses the service only then. Topcase must be stopped."""
+    """As if "Agree" was tapped on Topcase's consent card: Topcase uses the service only then."""
     d = f"/data/data/{TOPCASE}/shared_prefs"; p = f"{d}/MainActivity.xml"
-    if 'name="agreed" value="true"' in sh(f"cat {p} 2>/dev/null"): return
-    sh(f"mkdir -p {d}; [ -f {p} ] || echo '<map></map>' > {p}; sed -i 's#<map */>#<map></map>#; s#</map>#<boolean name=\"agreed\" value=\"true\" /></map>#' {p}; "
-       f"u=$(stat -c %u {d}/..); chown -R $u:$u {d}; restorecon -R {d}")
+    agreed = lambda: 'name="agreed" value="true"' in sh(f"cat {p} 2>/dev/null")
+    for _ in range(3):
+        if agreed(): return
+        sh(f"mkdir -p {d}; [ -f {p} ] || echo '<map></map>' > {p}; sed -i 's#<map */>#<map></map>#; s#</map>#<boolean name=\"agreed\" value=\"true\" /></map>#' {p}; "
+           f"u=$(stat -c %u {d}/..); chown -R $u:$u {d}; restorecon -R {d}")
+        # Android may have started its service again already, with what was saved before, and that would write it over
+        sh(f"am force-stop {TOPCASE}"); time.sleep(1)
+    raise AssertionError("Topcase doesn't keep the agreement")
 
 
 def turn_on():
@@ -146,6 +152,49 @@ def tap(x=540, y=900):
     sh(f"input -d 0 tap {x} {y}"); time.sleep(0.8)
 
 
+def views():
+    """Topcase's views on the phone, as Android lists them: class, visibility (V, I or G), where on the screen and
+    the path of classes to them. Reading what they say would take Topcase's accessibility service away for a while."""
+    out, at = [], []  # at: the left and top of each ancestor
+    lines = sh("dumpsys activity top").split(f"ACTIVITY {TOPCASE}/")[-1].splitlines()
+    for line in lines:
+        m = re.match(r"( *)([\w.$]+)\{\w+ ([VIG])\S* \S+ (-?\d+),(-?\d+)-(-?\d+),(-?\d+)", line)
+        if not m: continue
+        depth = len(m[1]); l, t, r, b = map(int, m.groups()[3:])
+        while at and at[-1][0] >= depth: at.pop()
+        x, y = (at[-1][1], at[-1][2]) if at else (0, 0)
+        shown = m[3] if not at or at[-1][3] == "V" else at[-1][3]
+        out.append({"cls": m[2].split(".")[-1], "vis": shown, "box": (x + l, y + t, x + r, y + b), "path": [a[4] for a in at]})
+        at.append((depth, x + l, y + t, shown, m[2].split(".")[-1]))
+    return out
+
+
+def looks():
+    """What the gear left on the phone: the panel, the switch, and where the window buttons are."""
+    v = views()
+    shown = lambda c: [w for w in v if w["cls"] == c and w["vis"] == "V"]
+    panel = "Dock" if shown("DockPanel") else "keyboard" if shown("KeyboardPanel") else "none"
+    switch = len([w for w in shown("ImageButton") if w["path"][-1:] == ["MainActivity$Header"]]) == 3
+    places = "trackpad" if any(w["path"][-1:] == ["LivingSurface"] for w in shown("WindowButtons")) else "Dock" if shown("WindowButtons") else "none"
+    pad = bool(shown("Plate"))
+    return {"panel": panel, "switch": switch, "window buttons": places, "trackpad": pad}
+
+
+def button(name):
+    """A finger on one of Topcase's buttons: the switch, or Left, Center or Right where the window buttons are."""
+    v = [w for w in views() if w["vis"] == "V" and w["cls"] == "ImageButton"]
+    if name == "switch": w = [w for w in v if w["path"][-1:] == ["MainActivity$Header"]][1]
+    else: w = [w for w in v if w["path"][-1:] == ["WindowButtons"]][["left", "center", "right"].index(name)]
+    l, t, r, b = w["box"]
+    sh(f"input -d 0 tap {(l + r) // 2} {(t + b) // 2}"); time.sleep(0.8)
+
+
+def field():
+    """Where the field's window is on the monitor: left and right."""
+    m = re.search(r"FieldActivity.*?mBounds=Rect\((-?\d+), -?\d+ - (-?\d+)", sh("dumpsys activity activities"), re.S)
+    return m and (int(m[1]), int(m[2]))
+
+
 def shot(where):
     ids = re.findall(r"Display (\d+) \(", sh("dumpsys SurfaceFlinger --display-id"))
     for i, n in enumerate(ids):
@@ -153,7 +202,8 @@ def shot(where):
     print(f"{where}-*.png", ids)
 
 
-def play(steps):
+def play(steps, then=lambda: None):
+    """Plays [steps], then [then] while what was plugged in still is. Returns what [then] does."""
     kept = {}
     for s in steps:
         what, _, arg = s.partition(":")
@@ -168,6 +218,11 @@ def play(steps):
         elif what == "type": kept["keyboard"].type(arg)
         elif what == "press": kept["keyboard"].press(*(f"KEY_{SIDE.get(k, k).upper()}" for k in arg.split("+")))
         elif what == "click": kept["mouse"].click(*map(int, arg.split(",")))
+        elif what == "button": button(arg)
+        elif what == "dock":  # Topcase remembers the panel
+            if looks()["panel"] != "Dock": button("switch")
+        elif what == "looks": print("  phone:", looks())
+        elif what == "field": print("  field window:", field())
         elif what == "home": sh("am start -W --display 0 -a android.intent.action.MAIN -c android.intent.category.HOME"); time.sleep(0.5)  # as the gesture does: no key event
         elif what == "phone": sh(f"input -d 0 keyevent {arg.upper()}")
         elif what == "sh": sh(arg)
@@ -176,7 +231,9 @@ def play(steps):
         elif what == "shot": shot(arg)
         elif what == "state": settled(); f = focus(); print("  keys go to", f["display"], [w.split(" ")[-1].strip("}") for w in f["windows"]]); print("  field:", *log(), sep="  ")
         else: sys.exit(f"no step {what}")
-    for d in kept.values(): d.close()
+    try: return then()
+    finally:
+        for d in kept.values(): d.close()
 
 
 def anrs():
@@ -206,10 +263,39 @@ CHECKS = [
 ]
 
 
+# What the phone keeps beside what: (story, steps, what it shows then). Each starts with Topcase open on the phone, nothing
+# beside it and the Dock up. A keyboard takes Topcase's keyboard and the switch to it, a mouse the trackpad: the window
+# buttons take its place. What leaves gives it back.
+PHONE = lambda panel, switch, buttons, pad: {"panel": panel, "switch": switch, "window buttons": buttons, "trackpad": pad}
+GEAR = [
+    ("Nothing beside it", [], PHONE("Dock", True, "Dock", True)),
+    ("A keyboard: the Dock, and no switch", ["keyboard"], PHONE("Dock", False, "Dock", True)),
+    ("A keyboard comes while Topcase's is up", ["button:switch", "keyboard"], PHONE("Dock", False, "Dock", True)),
+    ("A mouse: the window buttons in the trackpad's place", ["mouse"], PHONE("Dock", True, "trackpad", False)),
+    ("A mouse while Topcase's keyboard is up", ["button:switch", "mouse"], PHONE("keyboard", True, "trackpad", False)),
+    ("Both", ["keyboard", "mouse"], PHONE("Dock", False, "trackpad", False)),
+    ("Both, then the keyboard leaves", ["keyboard", "mouse", "wait:2", "unplug:keyboard"], PHONE("Dock", True, "trackpad", False)),
+    ("Both, then the mouse leaves", ["keyboard", "mouse", "wait:2", "unplug:mouse"], PHONE("Dock", False, "Dock", True)),
+    ("Both leave", ["keyboard", "mouse", "wait:2", "unplug:keyboard", "unplug:mouse"], PHONE("Dock", True, "Dock", True)),
+]
+
+
+def shows(steps, want):
+    """Plays [steps] on a fresh Topcase. Returns what the phone shows if it isn't [want]."""
+    def seen():
+        try: until(lambda: looks() == want, "the phone to show it", 8); return ""
+        except AssertionError: return str(looks())
+    return play(["stop:topcase", "on", "open:topcase", "wait:1", "dock", *steps], seen)
+
+
 def check(only=""):
     failed = 0
     for story, steps, want in (c for c in CHECKS if only.lower() in c[0].lower()):
         wrong = typed(["clear", *steps, "wait:5"], want)
+        print("FAIL" if wrong else "ok  ", story, wrong and f"-> {wrong}", flush=True)
+        failed += bool(wrong)
+    for story, steps, want in (c for c in GEAR if only.lower() in c[0].lower()):
+        wrong = shows(steps, want)
         print("FAIL" if wrong else "ok  ", story, wrong and f"-> {wrong}", flush=True)
         failed += bool(wrong)
     sys.exit(1 if failed else 0)

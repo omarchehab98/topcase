@@ -22,4 +22,10 @@ class GearTest {
     @Test fun `the system keyboard is there for real keys to pass through, and for nothing else`() {
         assertEquals(listOf(Gear.KEYBOARD, Gear.BOTH), Gear.entries.filterNot { it.hidesSystemKeyboard })
     }
+
+    @Test fun `the phone keeps what only it does, a keyboard takes Topcase's keyboard and a mouse the trackpad`() {
+        assertEquals(listOf(Gear.KEYBOARD, Gear.BOTH), Gear.entries.filterNot { it.keys })
+        assertEquals(listOf(Gear.MOUSE, Gear.BOTH), Gear.entries.filterNot { it.pad })
+        for (g in Gear.entries) if (!g.keys) assertEquals(Panel.DOCK, g.panel)
+    }
 }

@@ -27,6 +27,7 @@ The code splits along a hard boundary so the interesting logic is testable witho
 com.omarchehab.topcase
 ├── core/                     ← pure Kotlin. NO android.* imports. JUnit tests.
 │   ├── Screen.kt             what the phone shows and what each press makes of it: panel, reader mode, open list, the row
+│   ├── Gear.kt               what a keyboard or a mouse beside the phone brings up and takes off it
 │   ├── Gestures.kt           PadFrame, PadPhase, GestureAction, GestureConfig, GestureRecognizer
 │   ├── GestureRecognizer     touch-frame stream → semantic GestureActions
 │   ├── InputPipeline.kt      GestureAction → InputSink calls
@@ -77,6 +78,7 @@ com.omarchehab.topcase
     ├── WindowInUse.kt        the window the keys belong to, and what has focus in it
     ├── MonitorKeys.kt        what keys do on the monitor without a field: scroll, go back, move focus
     ├── DockPanel.kt           the Dock: apps, dragging them, window places
+    ├── WindowButtons.kt       left, center, right: on the Dock, or beside a mouse where the trackpad was
     ├── KeyboardPanel.kt       the ground under the keys, in two halves when the phone is on its side
     ├── Morph.kt               draws the Dock and the keyboard turning into each other
     ├── DockRow.kt             its icons, gliding into place

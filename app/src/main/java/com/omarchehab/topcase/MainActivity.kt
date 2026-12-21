@@ -65,6 +65,7 @@ import com.omarchehab.topcase.core.Focus.Event.Taken
 import com.omarchehab.topcase.core.Focus.Need
 import com.omarchehab.topcase.core.Gear
 import com.omarchehab.topcase.core.Panel
+import com.omarchehab.topcase.core.Place
 import com.omarchehab.topcase.core.LongPressSymbols
 import com.omarchehab.topcase.core.Modifier
 import com.omarchehab.topcase.core.RealKey
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
 
     private lateinit var trackpad: TrackpadView
     private lateinit var plate: Plate
+    private lateinit var places: View
     private lateinit var statusText: TextView
     private lateinit var statusDot: StatusDot // only while recording
     private lateinit var statusIcon: ImageView
@@ -294,6 +296,7 @@ class MainActivity : Activity() {
         val was = screen; val now = was.on(event); val waves = was.waves(event)
         if (now.panel != was.panel || now.reader != was.reader || now.gear != was.gear)
             prefs.edit().putInt(PREF_PANEL, now.panel.saved).putBoolean(PREF_READER, now.reader).putString(PREF_GEAR, now.gear.name).apply()
+        if (now.gear != was.gear) { changed = now; applyGear() }
         if (now.open == was.open && now.keys == was.keys) { changed = now; return }
         val turns = now.open != was.open
         if (now.into != was.into) turnDictation() // what is said next goes where the keys do
@@ -323,6 +326,39 @@ class MainActivity : Activity() {
         dockPanel.visibility = if (!screen.keys) View.VISIBLE else if (screen.open != null) View.INVISIBLE else View.GONE
     }
 
+    /** The trackpad, unless a mouse took its place. Until Topcase is on it is there, as it says how. */
+    private val padHere get() = screen.gear.pad || service == null
+
+    private var applied: Pair<Boolean, Boolean>? = null
+
+    /**
+     * What the gear leaves on the phone: the trackpad with its modes or, beside a mouse, the window buttons in its place;
+     * the switch only where Topcase's keyboard can come. Its place stays free, so nothing moves under the thumb.
+     */
+    private fun applyGear() {
+        val now = padHere to screen.switches
+        if (now == applied) return
+        applied = now
+        plate.visibility = if (padHere) View.VISIBLE else View.GONE
+        places.visibility = if (padHere) View.GONE else View.VISIBLE
+        dockPanel.showPlaces(padHere)
+        if (!padHere) fan.stop()
+        refreshRow()
+        applyReader()
+        placePlaces()
+    }
+
+    /** The window buttons where the trackpad would be, across the middle of it. */
+    private fun placePlaces() {
+        if (places.visibility != View.VISIBLE) return
+        val at = placeOfPlate().first ?: return
+        val width = minOf(at.width(), dp(PLACES_WIDTH_DP).toFloat()).toInt(); val height = dp(PLACES_HEIGHT_DP)
+        val lp = places.layoutParams as FrameLayout.LayoutParams
+        val left = (at.centerX() - width / 2f).toInt(); val top = (at.centerY() - height / 2f).toInt()
+        if (lp.width == width && lp.height == height && lp.leftMargin == left && lp.topMargin == top) return
+        places.layoutParams = lp.apply { this.width = width; this.height = height; leftMargin = left; topMargin = top }
+    }
+
     /** One finger scrolls and two move the pointer. */
     private fun read(on: Boolean) {
         if (on != screen.reader) usage.note(if (on) "reader" else "pointer")
@@ -332,7 +368,7 @@ class MainActivity : Activity() {
 
     private fun applyReader() {
         val on = screen.reader
-        service?.reader = on
+        service?.reader = on && padHere
         service?.findPageSoon()
         root.reader = on
         fan.reader = on
@@ -355,10 +391,10 @@ class MainActivity : Activity() {
 
     /** Its rows stay above the panel or, with the keys in halves, between them all the way down. */
     private fun coverFinder(f: Finder) {
-        val under = if (f.typing) keyboardPanel else dockPanel
+        val under = if (screen.keys) keyboardPanel else dockPanel
         under.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         val width = root.width - f.paddingLeft - f.paddingRight
-        if (f.typing && split) keyboardPanel.reach.let { (l, r) -> f.cover(width, l.toInt() - f.paddingLeft, r.toInt() - f.paddingRight, navInset) }
+        if (screen.keys && split) keyboardPanel.reach.let { (l, r) -> f.cover(width, l.toInt() - f.paddingLeft, r.toInt() - f.paddingRight, navInset) }
         else f.cover(width, 0, 0, under.measuredHeight)
     }
 
@@ -399,6 +435,7 @@ class MainActivity : Activity() {
             refreshDraft()
         }
         refreshGear() // what had to wait
+        applyGear() // Topcase came on or went
         if (svc == null) focus(Gone) else if (focus.yields && svc.phoneSystemUiFocused()) focus(Needed(Need.ONCE))
         handler.postDelayed(pollRunnable, POLL_MS)
     }
@@ -431,6 +468,7 @@ class MainActivity : Activity() {
         state == null -> Hint(R.drawable.ic_power, "Tap to turn on", missing = true)
         state?.monitor == null -> Hint(R.drawable.ic_monitor, "Connect a monitor", missing = true)
         draftCard.visibility == View.VISIBLE -> Hint(R.drawable.ic_text, "Click a text field to insert")
+        !padHere -> Hint(R.drawable.ic_window_full, "Place the front window")
         screen.reader -> Hint(R.drawable.ic_reader, "Scrolling. Two fingers move")
         usage.enabled -> Hint(0, "Recording") // its light is the icon
         else -> Hint(R.drawable.ic_pointer, "Moving. Two fingers scroll")
@@ -837,6 +875,7 @@ class MainActivity : Activity() {
                 v.setImageResource(b.icon); v.contentDescription = b.label
                 v.setColorFilter(if (b.icon == R.drawable.ic_stop) WARN else MUTED)
                 v.setOnClickListener { if (b.label == on.other.label) switchAt(it, on.other) else b.run() }
+                v.visibility = if (b.label == on.other.label && !screen.switches) View.INVISIBLE else View.VISIBLE
             }
         }
     }
@@ -1061,17 +1100,19 @@ class MainActivity : Activity() {
         root.pad = trackpad
         plate = Plate(this).apply { place = ::placeOfPlate }
         root.addView(plate, FrameLayout.LayoutParams(MATCH, MATCH))
+        places = WindowButtons(this, ::place, gap = 6).apply { visibility = View.GONE }
+        root.addView(places, FrameLayout.LayoutParams(0, 0))
         fan = Fan(this, ::fanButtons, ::freePad) { usage.note(it) }
         root.addView(fan, FrameLayout.LayoutParams(MATCH, MATCH))
         root.onControl = { fan.stop() }
-        trackpad.takes = { x -> !split || keyboardPanel.visibility != View.VISIBLE || keyboardPanel.inGap(x) }
+        trackpad.takes = { x -> padHere && (!split || keyboardPanel.visibility != View.VISIBLE || keyboardPanel.inGap(x)) }
         trackpad.onPadFrame = { f -> if (service == null) turnOn(f) else fan.onFrame(f) { service?.submitPadFrame(it) } }
 
         statusBar = buildStatusBar()
         draftCard = buildDraftCard()
         root.addView(statusBar, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
         root.addView(draftCard, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeDraft(); plate.invalidate() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeDraft(); plate.invalidate(); root.post(::placePlaces) }
 
         keyboardPanel = buildKeyboardPanel()
         dockPanel = buildDockPanel()
@@ -1100,7 +1141,7 @@ class MainActivity : Activity() {
         consent = Consent(this, ::agree)
         root.addView(consent, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        placePanels(); dockPanel.refresh(); refreshDraft()
+        placePanels(); dockPanel.refresh(); refreshDraft(); applyGear()
 
         // Inset the top bar below the status bar / cutout, and the keyboard panel above the
         // navigation bar (3-button or gesture), so its bottom row is never hidden.
@@ -1160,6 +1201,7 @@ class MainActivity : Activity() {
         root.addView(dockPanel.menu, root.indexOfChild(keyPreview), FrameLayout.LayoutParams(MATCH, MATCH))
         root.panels = panels()
         placePanels(); dockPanel.refresh(); refreshDraft()
+        applied = null; applyGear()
         refreshModifiers()
         refreshDictation()
         refreshDraft()
@@ -1180,7 +1222,7 @@ class MainActivity : Activity() {
     }
 
     /** The same as the [Header], in the same order, so the hand learns them once. Each shows what it switches to. */
-    private fun fanButtons() = rowButtons(if (screen.keys) Panel.DOCK else Panel.KEYBOARD)
+    private fun fanButtons() = rowButtons(if (screen.keys) Panel.DOCK else Panel.KEYBOARD).filter { screen.switches || it.label != Panel.KEYBOARD.label }
 
     /** The three, wherever they show: on the Dock, on the keyboard, over a list and around a finger. Only the switch depends on where. */
     private fun rowButtons(next: Panel) = screen.row(listening, next).map { b ->
@@ -1218,11 +1260,16 @@ class MainActivity : Activity() {
         },
         isOpen = { service?.isOpen(it) == true },
         onQuit = { id -> if (!nowhere()) service?.quitApp(id) { if (!it) tell(R.drawable.ic_apps, "Couldn't quit") } },
-        onPlace = { place, icon -> if (!nowhere()) service?.placeWindow(place) { if (it) say(icon, "Again for another width") else tell(icon, "No window") } ?: tell(icon, "No window") },
+        onPlace = ::place,
         ask = { on(it) },
         onFull = ::refuse,
         header = header,
     )
+
+    /** A window button, on the Dock or in the trackpad's place. */
+    private fun place(place: Place, icon: Int) {
+        if (!nowhere()) service?.placeWindow(place) { if (it) say(icon, "Again for another width") else tell(icon, "No window") } ?: tell(icon, "No window")
+    }
 
     /** Without a monitor every press gets the same answer. Why is already said at the top, and stays there. */
     private fun nowhere() = (state?.monitor == null && service?.hasMonitor != true).also { if (it) refuse() }
@@ -1310,8 +1357,10 @@ class MainActivity : Activity() {
 
     private fun fillMenu(logBytes: Long) {
         menuCard.removeAllViews()
-        menuItem(R.drawable.ic_reader, "Reader", if (screen.reader) "On" else "Off") { read(!screen.reader) }
-        menuDivider()
+        if (padHere) {
+            menuItem(R.drawable.ic_reader, "Reader", if (screen.reader) "On" else "Off") { read(!screen.reader) }
+            menuDivider()
+        }
         menuItem(R.drawable.ic_feedback, "Feedback") { openLink(R.drawable.ic_feedback, "$REPO/issues") }
         menuItem(R.drawable.ic_record, "Record trace", if (usage.enabled) "On" else "Off") {
             usage.setEnabled(!usage.enabled)
@@ -1429,6 +1478,8 @@ class MainActivity : Activity() {
         const val DRAFT_GAP_DP = 14 // inside the plate
         const val PLATE_INSET_DP = 8
         const val PLATE_LEAST_DP = 48
+        const val PLACES_WIDTH_DP = 420
+        const val PLACES_HEIGHT_DP = 88
         const val DRAFT_MS = 260L
         const val TOLD_MS = 4000L
         const val LOW_PAD_DP = 160

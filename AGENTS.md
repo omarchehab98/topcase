@@ -20,7 +20,7 @@ Comes before your freedom to decide.
 - `ANDROID_HOME=/path/to/android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
 - After any UI change run `tools/uicheck/run.sh` and look at the PNGs of every screen you touched; passing tests don't show whether it is readable. Extend `UiCheck.kt` for new screens.
 - Before every release compare siblings, not just what you touched: `*-siblings.png` has them side by side. Same purpose, different look, words or way out is a bug: fix it in this release, tell the user what you caught, and teach the `siblings` check to catch it.
-- After a change to keys, focus or the monitor, run `tools/e2e/up.sh` and `tools/e2e/desk.py check`, and add the story you fixed to its `CHECKS`.
+- After a change to keys, focus, the monitor or what a keyboard or mouse changes, run `tools/e2e/up.sh` and `tools/e2e/desk.py check`, and add the story you fixed to its `CHECKS` or `GEAR`.
 - Say what only a phone can confirm.
 
 ## Commit and release

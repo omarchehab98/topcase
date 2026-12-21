@@ -69,11 +69,17 @@ Check this first for anything new that covers it.
 - Alt with a letter arrives as from a real keyboard.
 
 **Bring a keyboard.** A real one on Bluetooth, the phone as trackpad, and sometimes a mouse.
+- The phone keeps the Dock, with no switch to Topcase's keyboard. Applications searches with the real keys.
 - Its keys reach the field that was clicked, by the trackpad or by a mouse, Escape included. They once got only Escape there.
 - Typed before any click, letters go to the draft, and Escape stays on the monitor rather than leaving Topcase.
 - Android's own keyboard stays down. Its small button for a real keyboard may show, on the phone or the monitor. *Where, to confirm on a phone.*
 - A key in the half second after the click that takes the draft may land before it.
 - `tools/e2e/desk.py check` plays all of this on an emulator.
+
+**Bring a mouse.** It points on the monitor; the phone is for the rest.
+- The trackpad goes, and reader mode with it. The window buttons take its place, large, and leave the Dock.
+- With a keyboard too, the phone is the Dock and the window buttons. Unplug either and what it took comes back.
+- Pressing a window button moves the window. *Not on the emulator, whose monitor has no title bars to drag: to confirm on a phone.*
 
 **Watch, then go on.** Scroll a feed, open something, come back.
 - Nothing the hand does on the trackpad leads out of the app by itself. One did, in a web feed; it hasn't happened again and its cause isn't known.

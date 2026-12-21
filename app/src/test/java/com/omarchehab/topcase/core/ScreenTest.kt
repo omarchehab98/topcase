@@ -17,8 +17,8 @@ class ScreenTest {
     /** Every screen there can be: whatever is reached from the first by any presses in any order. */
     private val all = generateSequence(setOf(Screen())) { seen -> (seen + seen.flatMap { s -> events.map(s::on) }).takeIf { it.size > seen.size } }.last()
 
-    @Test fun `there are twenty screens for each gear, and no impossible one`() {
-        assertEquals(Gear.entries.size * 2 * 2 * (1 + 2 * 2), all.size)
+    @Test fun `there are twenty screens for each gear with Topcase's keyboard, ten without, and no impossible one`() {
+        assertEquals(Gear.entries.count { it.keys } * 2 * 2 * (1 + 2 * 2) + Gear.entries.count { !it.keys } * 2 * (1 + 2 * 2), all.size)
         for (s in all) if (s.open == null) assertFalse("$s", s.searching)
     }
 
@@ -43,7 +43,7 @@ class ScreenTest {
     }
 
     @Test fun `the switch does what it shows, and a list stays`() {
-        for (s in all) for (p in Panel.entries) s.on(Show(p)).let { assertEquals("$s $p", p == Panel.KEYBOARD, it.keys); assertEquals(s.open, it.open) }
+        for (s in all.filter { it.gear.keys }) for (p in Panel.entries) s.on(Show(p)).let { assertEquals("$s $p", p == Panel.KEYBOARD, it.keys); assertEquals(s.open, it.open) }
     }
 
     @Test fun `keys that came for a search go with it`() {
@@ -53,11 +53,12 @@ class ScreenTest {
     }
 
     @Test fun `the keys are up for the keyboard and for a search`() {
-        for (s in all) assertEquals("$s", s.searching || s.open == null && s.panel == Panel.KEYBOARD, s.keys)
+        for (s in all) assertEquals("$s", s.gear.keys && (s.searching || s.open == null && s.panel == Panel.KEYBOARD), s.keys)
     }
 
-    @Test fun `a list gets what is typed exactly while it is open with the keys up`() {
-        for (s in all) { assertEquals("$s", s.open != null && s.keys, s.into != null); if (s.into != null) assertEquals(s.open, s.into) }
+    @Test fun `a list gets what is typed exactly while it is open and searching, on Topcase's keys or real ones`() {
+        for (s in all) { assertEquals("$s", s.open != null && s.searching, s.into != null); if (s.into != null) assertEquals(s.open, s.into) }
+        for (s in all.filter { it.gear.keys }) assertEquals("$s", s.open != null && s.keys, s.into != null)
     }
 
     @Test fun `there is a wave only where the panels change places, and always for the switch`() {
@@ -75,8 +76,20 @@ class ScreenTest {
         for (s in all) for (g in Gear.entries) assertEquals(s.copy(gear = g, panel = s.on(Beside(g)).panel), s.on(Beside(g)))
     }
 
+    @Test fun `a real keyboard keeps Topcase's away, the Dock stays and a list searches with the real keys`() {
+        for (s in all.filter { !it.gear.keys }) {
+            assertFalse("$s", s.keys)
+            for (e in events.filter { it !is Beside || !it.gear.keys }) assertFalse("$s $e", s.on(e).keys)
+        }
+        for (s in all) for (g in Gear.entries.filter { !it.keys }) assertEquals("$s $g", s.copy(panel = Panel.DOCK, gear = g), s.on(Beside(g)))
+    }
+
+    @Test fun `the switch shows only where it can go`() {
+        for (s in all) assertEquals("$s", s.gear.keys, s.switches)
+    }
+
     @Test fun `the hand has the last word until something comes that has another answer`() {
-        for (s in all) for (p in Panel.entries) for (g in Gear.entries.filter { it.panel == s.gear.panel }) s.copy(open = null, searching = false).on(Show(p)).let { assertEquals("$s $g", p, it.on(Beside(g)).panel) }
+        for (s in all.filter { it.gear.keys }) for (p in Panel.entries) for (g in Gear.entries.filter { it.panel == s.gear.panel && it.keys }) s.copy(open = null, searching = false).on(Show(p)).let { assertEquals("$s $g", p, it.on(Beside(g)).panel) }
     }
 
     @Test fun `what leaves takes nothing along`() {

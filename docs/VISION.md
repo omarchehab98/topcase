@@ -67,7 +67,7 @@ icon or a word, muted until it is on.
 - Text is always written in a `TextBox`: the icon of what it is for, the words or else its name, X. A search has the magnifier, the draft TT.
   It is a real text field: Control with A, C, X, V and Z, and a finger held on it, do there what they do anywhere.
 - Everything of one kind, to take one from, is a `Finder`: over the whole screen, all of it in sight (the clipboard, when there is too much for a strip), and already searching, so
-  the keys are up. What Enter takes is lit, and the arrow keys move it. Tap takes, hold offers more. The back arrow or Escape leads
+  the keys are up, Topcase's or a real keyboard's. What Enter takes is lit, and the arrow keys move it. Tap takes, hold offers more. The back arrow or Escape leads
   back to where it was opened. Backspace only ever erases: held a little too long, it must not take the view away.
 - There is one keyboard. Whatever it types into, every key and button of it is there, in its place, and does there what it means everywhere.
   Nothing gets a row of its own.
@@ -115,9 +115,11 @@ windows the center goes to and fro between full screen and the room they leave. 
 them, so its own resize bar is between them and one press sizes both. With a third one in the middle none are joined, and each keeps its own width.
 A move waits for a finger on the trackpad, since Android carries out one touch at a time. Window lists stay out until daily use asks for them.
 
-A real keyboard or a mouse beside the phone changes what comes up, never what is possible: with a keyboard the Dock, with a
-mouse only one pointer on the monitor. The hand has the last word, nothing moves under a finger, and what leaves takes nothing
-along, since such things doze off. All of it is one table, `core/Gear.kt`.
+A real keyboard or a mouse beside the phone does its own job better, so while it is there the phone gives that job up and
+keeps what only it does. Beside a keyboard Topcase's keys go, with the switch to them, and the Dock stays; a list searches with
+the real keys. Beside a mouse the trackpad goes, with pointer and reader mode, and the window buttons take its place; the
+monitor has one pointer. Unplugged, each comes back as it was. Where a choice is left the hand has the last word, nothing
+moves under a finger, and what leaves takes nothing along, since such things doze off. All of it is one table, `core/Gear.kt`.
 
 The two are one material. Pressing the switch sends a wave from the finger: icons and buttons come apart into keys, or
 gather again, lit as it passes. It takes a third of a second, never makes anyone wait, and turns round when pressed again.
